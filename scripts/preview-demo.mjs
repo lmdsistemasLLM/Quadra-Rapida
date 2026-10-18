@@ -15,8 +15,7 @@ const admin={name:'Admin Demonstração',email:'admin@demo.local',password:'admi
 const mails=[];
 const server=await createPlatform({dataDirectory:directory,mode:'test',secureCookies:false,requireEmailVerification:!autoVerify,
  smtpFactory:()=>({verify:async()=>true,sendMail:async message=>{mails.push(message);console.log(`[e-mail fictício] para ${message.to}: ${message.subject}\n${message.text}\n`);return {messageId:'preview'};}}),
- fetchImpl:async()=>{throw new Error('Pré-visualização sem chamadas ao Mercado Pago.');},
- cepLookup:async cep=>cep==='01310100'?{found:true,street:'Avenida Paulista',district:'Bela Vista',city:'São Paulo',state:'SP'}:{found:false}});
+ fetchImpl:async()=>{throw new Error('Pré-visualização sem chamadas ao Mercado Pago.');},});
 await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
 const {store}=server.platform,origin='http://127.0.0.1:'+port;
 if(!store.db.prepare('SELECT id FROM accounts WHERE superadmin=1').get()){

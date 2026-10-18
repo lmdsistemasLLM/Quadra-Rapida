@@ -1,0 +1,87 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {createPlatform} from '../platform.mjs';
+import {cancellationFor} from '../portal-policy.mjs';
+
+const password='Senha-Teste-2026';
+const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});};
+const profile={document:'52998224725',phone:'11988887777',cep:'01310100',street:'Rua A',number:'1',complement:'',district:'Centro',city:'são paulo',state:'SP',courts:[{name:'Q1',sport:'Beach Tennis',floor:'Areia'},{name:'Q2',sport:'Beach Tennis',floor:'Areia'}],hours:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map(d=>({day:d,start:'07:00',end:'22:00'})),hourlyPrice:'100',planId:''};
+async function fixture(t){
+ const directory=await mkdtemp(join(tmpdir(),'quadra-portal-'));
+ const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',requireEmailVerification:false,fetchImpl:async()=>{throw new Error('offline');},smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'x'})})});
+ server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
+ t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
+ const client=()=>{let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET'){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const data=await response.json();if(data?.csrf)csrf=data.csrf;return {status:response.status,data};}};};
+ const {store}=server.platform;store.initializeAdmin({name:'Admin',email:'admin@example.com',password});
+ const admin=client();await admin.request('/api/auth/login',{email:'admin@example.com',password});
+ const owner=client();assert.equal((await owner.request('/api/auth/register',{name:'Dona',company:'Arena Sol',slug:'arena-sol',email:'dona@example.com',password,profile})).status,201);
+ const tenant=store.bySlug('arena-sol');await admin.request('/api/admin/tenants/'+tenant.id+'/access',{mode:'manual'});await owner.request('/api/auth/login',{email:'dona@example.com',password});
+ const app='/app/arena-sol/api',portal='/reservar/arena-sol/api';
+ const save=async extra=>{const current=(await owner.request(app+'/portal')).data;const r=await owner.request(app+'/portal',{...current,published:true,...extra},'PUT');assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
+ await save({});
+ const player=client();await player.request(portal+'/session');assert.equal((await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password})).status,201);assert.equal((await player.request(portal+'/login',{email:'jogador@example.com',password})).status,200);
+ const engine=await server.platform.engine(tenant);
+ return {store,owner,player,app,portal,save,engine,tenant};
+}
+const pick=async(f,date,n)=>{const courts=(await f.player.request(f.portal+'/availability?date='+date)).data.courts;return courts[0].slots.slice(0,n).map(s=>({date,courtId:courts[0].id,start:s.start,tariffId:s.tariffId}));};
+
+test('cliente reserva vários horários de uma vez e a reserva é tudo ou nada',async t=>{
+ const f=await fixture(t),date=day(3);
+ const items=await pick(f,date,4);const twoApart=[items[0],items[2]];
+ const created=await f.player.request(f.portal+'/bookings',{items:twoApart,idempotencyKey:randomUUID()});assert.equal(created.status,201,JSON.stringify(created.data));assert.equal(created.data.length,2);
+ const again=await f.player.request(f.portal+'/bookings',{items:twoApart,idempotencyKey:randomUUID()});assert.equal(again.status,409,'horários já reservados');
+ const overlap=await f.player.request(f.portal+'/bookings',{items:[items[1],items[3]].map(x=>({...x})).concat([{...items[3]}]),idempotencyKey:randomUUID()});assert.equal(overlap.status,409);
+ const before=f.engine.business.rows('agenda').length;
+ const mixed=await f.player.request(f.portal+'/bookings',{items:[items[3],{...items[0]}],idempotencyKey:randomUUID()});assert.equal(mixed.status,409,'um horário ocupado derruba o pedido inteiro');
+ assert.equal(f.engine.business.rows('agenda').length,before,'nada gravado pela metade');
+ await f.save({maxSlots:2});const three=await pick(f,day(4),5);
+ assert.equal((await f.player.request(f.portal+'/bookings',{items:[three[0],three[2],three[4]],idempotencyKey:randomUUID()})).status,400,'limite de horários por reserva');
+ const key=randomUUID();const first=await f.player.request(f.portal+'/bookings',{items:[three[0],three[2]],idempotencyKey:key});const repeat=await f.player.request(f.portal+'/bookings',{items:[three[0],three[2]],idempotencyKey:key});
+ assert.deepEqual(repeat.data.map(x=>x.id),first.data.map(x=>x.id),'repetição devolve as mesmas reservas');
+});
+
+test('cancelamento segue a política: libera horário, reembolso integral, parcial ou nenhum',async t=>{
+ const f=await fixture(t),date=day(5);
+ await f.save({cancel:{allowed:true,untilHours:2,refund:'integral',refundUntilHours:24}});
+ const [slot]=await pick(f,date,1);const booking=(await f.player.request(f.portal+'/bookings',{...slot,idempotencyKey:randomUUID()})).data;
+ assert.equal(booking.cancellation.allowed,true);
+ const cancelled=await f.player.request(f.portal+'/bookings/'+booking.id+'/cancel',{reason:'Chuva'});assert.equal(cancelled.status,200);assert.equal(cancelled.data.status,'Cancelado');
+ assert.ok((await pick(f,date,40)).some(x=>x.start===slot.start),'horário volta a ficar livre');
+ assert.equal((await f.player.request(f.portal+'/bookings/'+booking.id+'/cancel',{})).status,409,'não cancela duas vezes');
+ // reserva paga (recebida pela arena) gera solicitação de reembolso integral
+ const [slot2]=await pick(f,day(6),1);const paid=(await f.player.request(f.portal+'/bookings',{...slot2,idempotencyKey:randomUUID()})).data;
+ const row=f.engine.business.get('agenda',paid.id);f.engine.business.put('agenda',paid.id,{...row,status:'Recebido'});
+ const paidCancel=await f.player.request(f.portal+'/bookings/'+paid.id+'/cancel',{});assert.equal(paidCancel.status,200,JSON.stringify(paidCancel.data));assert.equal(paidCancel.data.refund.amountCents,10000);assert.equal(paidCancel.data.refund.status,'pendente');
+ const refunds=(await f.owner.request(f.app+'/refunds')).data;assert.equal(refunds.length,1);assert.equal(refunds[0].amount_cents,10000);
+ assert.equal((await f.owner.request(f.app+'/refunds/'+refunds[0].id,{status:'reembolsado',note:'Pix devolvido'})).status,200);const expense=f.engine.business.get('lancamentos','refund-'+refunds[0].id);assert.equal(expense.kind,'Despesa');assert.equal(expense.value,100);
+ assert.equal((await f.owner.request(f.app+'/refunds/'+refunds[0].id,{status:'recusado'})).status,409,'resolve uma vez');
+ assert.equal((await f.player.request(f.app+'/refunds')).status,401,'jogador não acessa reembolsos da gestão');
+ // parcial e sem reembolso (regra pura)
+ const future={date:day(10),start:'10:00',status:'Recebido',value:120};
+ assert.equal(cancellationFor({allowed:true,untilHours:0,refund:'parcial',refundPercent:50,refundUntilHours:24},future).refundCents,6000);
+ assert.equal(cancellationFor({allowed:true,untilHours:0,refund:'sem',refundUntilHours:0},future).refundCents,0);
+ assert.equal(cancellationFor({allowed:true,untilHours:0,refund:'integral',refundUntilHours:100000/3600*1000},future).refundCents,0,'fora do prazo do reembolso cancela sem devolver');
+ assert.equal(cancellationFor({allowed:false},future).allowed,false);
+ assert.equal(cancellationFor({allowed:true,untilHours:720,refund:'sem',refundUntilHours:720},future).allowed,false,'prazo para cancelar já passou');
+});
+
+test('personalização da página é validada e cidade precisa existir na UF',async t=>{
+ const f=await fixture(t);
+ const saved=await f.save({theme:'claro',accent:'#ff5a1f',instagram:'@arena.sol',whatsapp:'(11) 98888-7777',welcome:'Bem-vindo!',rules:'Use calçado adequado.',showPhone:false,daysAhead:30});
+ assert.equal(saved.instagram,'arena.sol');assert.equal(saved.whatsapp,'11988887777');assert.equal(saved.showPhone,false);assert.equal(saved.daysAhead,30);
+ assert.match((await f.player.request(f.portal+'/session')).data.portal.policyText,/Cancelamento pela página/);
+ for(const bad of [{accent:'vermelho'},{theme:'neon'},{instagram:'nome com espaço'},{whatsapp:'123'},{daysAhead:0},{cancel:{refund:'dobro'}},{cancel:{refund:'parcial',refundPercent:120}},{cancel:{untilHours:48,refundUntilHours:12}}]){
+  const current=(await f.owner.request(f.app+'/portal')).data;assert.equal((await f.owner.request(f.app+'/portal',{...current,...bad},'PUT')).status,400,JSON.stringify(bad));
+ }
+ assert.equal((await f.player.request(f.portal+'/availability?date='+day(45))).status,400,'respeita antecedência máxima');
+ const png='data:image/png;base64,'+Buffer.from('imagem').toString('base64');
+ assert.equal((await f.owner.request(f.app+'/portal/image',{kind:'logo',dataUrl:png},'PUT')).data.logo,png);
+ assert.equal((await f.owner.request(f.app+'/portal/image',{kind:'logo',dataUrl:'data:image/svg+xml;base64,PHN2Zz4='},'PUT')).status,400,'SVG não é aceito');
+ assert.equal((await f.owner.request(f.app+'/portal/image',{kind:'logo',dataUrl:''},'PUT')).data.logo,'');
+ assert.equal(f.store.db.prepare('SELECT city FROM tenant_profiles WHERE tenant_id=?').get(f.tenant.id).city,'São Paulo','nome oficial gravado');
+});

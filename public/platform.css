@@ -581,6 +581,43 @@ th{font-size:12.5px;font-weight:600;color:var(--text-3);background:var(--surface
 @media (max-width:900px){.arena-panel{grid-template-columns:1fr}.plan-side{border-left:0;border-top:1px solid var(--line)}}
 @media (max-width:560px){.facts{grid-template-columns:1fr 1fr}.facts div:nth-child(3){grid-column:1/-1;border-left:0;padding-left:0;border-top:1px solid var(--line)}.arena-main,.plan-side{padding:20px}}
 
+/* ===== Página de reservas personalizável (tema, destaque, logo, capa) ===== */
+.portal{--accent:var(--volt)}
+.portal .arena-banner .eyebrow{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.portal .arena-meta i{color:var(--accent)}
+.portal .day[aria-pressed=true] b,.portal .booking-bar .total,.portal .ticket .date b{color:var(--accent)}
+.portal .slot[aria-pressed=true]{box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 60%,transparent)}
+.portal .slot[aria-pressed=true] small{color:var(--accent)}
+.booking-bar .total{color:var(--accent,var(--volt))}
+.arena-banner.has-cover::before{background:linear-gradient(105deg,rgba(12,18,34,.92) 25%,rgba(12,18,34,.45)),var(--cover) center/cover no-repeat}
+.portal[data-theme=cor] .arena-banner::before{background:linear-gradient(105deg,color-mix(in srgb,var(--arena-color) 92%,#000) 30%,color-mix(in srgb,var(--arena-color) 55%,transparent)),var(--court)}
+.portal[data-theme=cor] .arena-banner.has-cover::before{background:linear-gradient(105deg,color-mix(in srgb,var(--arena-color) 92%,#000) 25%,color-mix(in srgb,var(--arena-color) 40%,transparent)),var(--cover) center/cover no-repeat}
+.portal[data-theme=claro] .arena-banner{background:#fff;color:var(--ink);box-shadow:var(--bezel)}
+.portal[data-theme=claro] .arena-banner::before{background:linear-gradient(105deg,#fff 40%,rgba(255,255,255,.55)),repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),rgba(12,18,34,.07) calc(25% - 1px) 25%),repeating-linear-gradient(0deg,transparent 0 calc(33.3% - 1px),rgba(12,18,34,.07) calc(33.3% - 1px) 33.3%)}
+.portal[data-theme=claro] .arena-banner.has-cover::before{background:linear-gradient(105deg,#fff 38%,rgba(255,255,255,.35)),var(--cover) center/cover no-repeat}
+.portal[data-theme=claro] .arena-banner h1{color:var(--ink)}
+.portal[data-theme=claro] .arena-banner p{color:var(--text-2)}
+.portal[data-theme=claro] .arena-banner::after{border-color:rgba(12,18,34,.08);box-shadow:0 0 0 46px rgba(12,18,34,.02)}
+.portal[data-theme=claro] .arena-meta span,.portal[data-theme=claro] .arena-meta a{background:var(--surface-2);box-shadow:inset 0 0 0 1px rgba(12,18,34,.1);color:var(--ink)}
+.portal[data-theme=claro] .arena-banner .eyebrow{color:var(--ink);background:color-mix(in srgb,var(--accent) 45%,#fff)}
+.portal[data-theme=claro] .arena-meta i{color:var(--ink)}
+.arena-logo{display:block;max-height:64px;max-width:220px;border-radius:12px;object-fit:contain;background:rgba(255,255,255,.92);padding:6px}
+.meta-link{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:13px;font-weight:700;color:#e7eaf1;text-decoration:none!important}
+.meta-link:hover{background:rgba(255,255,255,.16)}
+.meta-link i{color:var(--accent);font-size:16px}
+.welcome{display:flex;gap:12px;align-items:flex-start;margin:0;padding:14px 18px;border-radius:12px;background:var(--surface);box-shadow:var(--bezel);font-weight:600}
+.welcome i{font-size:20px;color:var(--ink);margin-top:1px}
+.policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.policy{background:var(--surface);border-radius:14px;box-shadow:var(--bezel);padding:18px 20px}
+.policy h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 8px}
+.policy p{margin:0 0 6px;color:var(--text-2);font-size:13.5px}
+.pre{white-space:pre-line}
+.cancel-box{grid-column:1/-1;display:grid;gap:10px;padding:14px;border-radius:12px;background:var(--surface-2);box-shadow:inset 0 0 0 1px rgba(12,18,34,.08)}
+.cancel-box p{margin:0;font-weight:600;font-size:13.5px}
+.ticket.is-cancelled{opacity:.7}
+.ticket.is-cancelled .date{background:#8a91a0}
+.ticket.is-cancelled .date b{color:#fff}
+
 @media (max-width:1100px){.dash{grid-template-columns:1fr}}
 @media (max-width:980px){
  .auth{grid-template-columns:1fr}
@@ -632,3 +669,7 @@ th{font-size:12.5px;font-weight:600;color:var(--text-3);background:var(--surface
  .wizard-nav{flex-wrap:wrap}.wizard-nav .grow{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Cursor de texto só em campos editáveis (evita o cursor piscando em botões e textos ao clicar, ex.: navegação por cursor/F7) */
+body{caret-color:transparent}
+input,textarea,select,[contenteditable=""],[contenteditable=true]{caret-color:auto}

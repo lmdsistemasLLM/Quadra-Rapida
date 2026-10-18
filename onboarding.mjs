@@ -2,6 +2,7 @@
 // e prepara o banco da arena (quadras, horários de funcionamento, tarifa avulsa e página de reservas).
 import {moduleMap} from './modules.mjs';
 import {fail,textField} from './platform-security.mjs';
+import {findCity} from './geo.mjs';
 
 export const weekDays=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
 export const states=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
@@ -34,6 +35,7 @@ export function normalizeOnboarding(input,{plans=[]}={}){
  const cep=digits(raw.cep);if(cep.length!==8)throw fail('Informe um CEP com 8 dígitos.');
  const state=String(raw.state||'').toUpperCase();if(!states.includes(state))throw fail('Selecione a UF.');
  const profile={documentType,document,phone,cep,state,street:textField(raw.street,120),number:textField(raw.number,20),complement:textField(raw.complement||'',60,false),district:textField(raw.district,80),city:textField(raw.city,80)};
+ const city=findCity(state,profile.city);if(!city)throw fail(`Cidade não encontrada em ${state}. Confira o nome do município.`);profile.city=city.name;
  const plan=raw.planId?plans.find(p=>p.id===String(raw.planId)&&p.published):null;
  if(raw.planId&&!plan)throw fail('O plano escolhido não está disponível.');
  const limit=plan?.court_limit||5;

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {openingHours} from './modules.mjs';
 import {fail} from './platform-security.mjs';
+import {cancellationFor} from './portal-policy.mjs';
 const dayNames=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
 const clock=value=>String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
@@ -9,8 +10,9 @@ const dayValid=value=>{try{return /^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(va
 export function createPublicBooking({store,engine,tenant}){
  const b=engine.business;
  function availability(date){
-  if(!dayValid(date)||date<today()||Date.parse(date+'T12:00:00Z')>Date.parse(today()+'T12:00:00Z')+90*86400000)throw fail('Escolha uma data entre hoje e os próximos 90 dias.');
-  const config=store.portal(tenant),hours=openingHours(b.rows('horarios'),date),weekday=dayNames[new Date(date+'T12:00:00Z').getUTCDay()];
+  const config=store.portal(tenant),limit=config.daysAhead||90;
+  if(!dayValid(date)||date<today()||Date.parse(date+'T12:00:00Z')>Date.parse(today()+'T12:00:00Z')+limit*86400000)throw fail(`Escolha uma data entre hoje e os próximos ${limit} dias.`);
+  const hours=openingHours(b.rows('horarios'),date),weekday=dayNames[new Date(date+'T12:00:00Z').getUTCDay()];
   if(hours.closed)return [];
   const current=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
   const bookings=b.rows('agenda').filter(x=>x.date===date&&x.status!=='Cancelado'),blocks=b.rows('bloqueios-quadras');
@@ -18,30 +20,59 @@ export function createPublicBooking({store,engine,tenant}){
    const linked=new Set([court.id]);for(const block of blocks){if(block.primaryCourtId===court.id)linked.add(block.secondaryCourtId);if(block.secondaryCourtId===court.id)linked.add(block.primaryCourtId);}
    const rates=b.rows('tarifas').filter(rate=>rate.status==='Ativo'&&rate.courtId===court.id&&rate.kind==='Avulsa'&&(!rate.modality||rate.modality==='Avulsa')&&(!rate.days?.length||rate.days.includes(weekday))&&(!rate.duration||rate.duration==='Todas'||{'30 minutos':30,'1 hora':60,'1h30':90,'2 horas':120}[rate.duration]===config.duration));
    const slots=[];for(let start=minutes(hours.start);start+(config.duration||60)<=minutes(hours.end);start+=30){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start)))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(rate)slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:Math.round(rate.value*(end-start)/60*100)});}
-   return {id:court.id,name:court.name,sport:court.sport,covered:court.covered,notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',slots};
+   return {id:court.id,name:court.name,sport:court.sport,covered:court.covered,notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots};
   });
  }
- const ownBookings=account=>store.db.prepare('SELECT booking_id FROM public_bookings WHERE tenant_id=? AND account_id=? ORDER BY created_at DESC').all(tenant.id,account.id).map(row=>{const booking=b.get('agenda',row.booking_id);if(!booking)return null;const invoice=b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===booking.id);return {id:booking.id,court:b.get('quadras',booking.courtId)?.name,date:booking.date,start:booking.start,end:booking.end,value:booking.value,status:booking.status,invoice:invoice?{id:invoice.id,status:invoice.status,checkoutUrl:invoice.status==='pending'&&Date.parse(invoice.expiresAt)>Date.now()?invoice.checkoutUrl:null,payments:invoice.payments.map(p=>({id:p.id,status:p.status,method:p.method}))}:null};}).filter(Boolean);
+ const ownBookings=account=>{const policy=store.portal(tenant).cancel;return store.db.prepare('SELECT booking_id FROM public_bookings WHERE tenant_id=? AND account_id=? ORDER BY created_at DESC').all(tenant.id,account.id).map(row=>{
+  const booking=b.get('agenda',row.booking_id);if(!booking)return null;const invoice=b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===booking.id),refund=store.refunds.forBooking(booking.id),cancelled=booking.status==='Cancelado';
+  return {id:booking.id,court:b.get('quadras',booking.courtId)?.name,date:booking.date,start:booking.start,end:booking.end,value:booking.value,status:booking.status,
+   cancellation:cancellationFor(policy,booking),refund:refund?{status:refund.status,amountCents:refund.amount_cents,percent:refund.percent}:null,
+   invoice:invoice?{id:invoice.id,status:invoice.status,checkoutUrl:!cancelled&&invoice.status==='pending'&&Date.parse(invoice.expiresAt)>Date.now()?invoice.checkoutUrl:null,payments:invoice.payments.map(p=>({id:p.id,status:p.status,method:p.method}))}:null};
+ }).filter(Boolean);};
+ // Aceita um horário (date/courtId/start/tariffId) ou vários em "items". Todos são gravados juntos ou nenhum é.
  function reserve(account,input){
-  if(!/^[a-f0-9-]{16,80}$/.test(input.idempotencyKey||''))throw fail('Atualize a página e tente novamente.');
-  const previous=store.db.prepare('SELECT booking_id FROM public_bookings WHERE tenant_id=? AND account_id=? AND idempotency_key=?').get(tenant.id,account.id,input.idempotencyKey);if(previous)return ownBookings(account).find(x=>x.id===previous.booking_id);
-  const id='portal-'+account.id+'-'+input.idempotencyKey;const recovered=b.get('agenda',id);if(recovered){store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,id,input.idempotencyKey,store.now());return ownBookings(account).find(x=>x.id===id);}
-  const court=availability(input.date).find(x=>x.id===input.courtId),slot=court?.slots.find(x=>x.start===input.start&&x.tariffId===input.tariffId);if(!slot)throw fail('O horário não está mais disponível. Atualize a agenda.',409);
-  const notes=typeof input.notes==='string'?input.notes.trim().slice(0,1000):'';if(court.showNotes&&court.notesRequired&&!notes)throw fail('Preencha as observações exigidas pela quadra.');
+  const key=input.idempotencyKey||'';if(!/^[a-f0-9-]{16,80}$/.test(key))throw fail('Atualize a página e tente novamente.');
+  const many=Array.isArray(input.items),items=many?input.items:[{date:input.date,courtId:input.courtId,start:input.start,tariffId:input.tariffId}],config=store.portal(tenant);
+  if(!items.length||items.length>(config.maxSlots||1))throw fail(`Selecione de 1 a ${config.maxSlots||1} horários por reserva.`);
+  const keyOf=i=>many?key+'#'+i:key,idOf=i=>'portal-'+account.id+'-'+key+(many?'-'+i:'');
+  const answer=()=>{const own=ownBookings(account),list=items.map((_,i)=>own.find(x=>x.id===idOf(i))).filter(Boolean);return many?list:list[0];};
+  if(store.db.prepare('SELECT 1 FROM public_bookings WHERE tenant_id=? AND account_id=? AND idempotency_key=?').get(tenant.id,account.id,keyOf(0)))return answer();
+  if(b.get('agenda',idOf(0))){items.forEach((_,i)=>{if(b.get('agenda',idOf(i)))store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,idOf(i),keyOf(i),store.now());});return answer();}
+  const byDate=new Map(),chosen=items.map((item,i)=>{
+   if(!item||typeof item!=='object')throw fail('Horário inválido.');
+   if(!byDate.has(item.date))byDate.set(item.date,availability(item.date));
+   const court=byDate.get(item.date).find(x=>x.id===item.courtId),slot=court?.slots.find(x=>x.start===item.start&&x.tariffId===item.tariffId);
+   if(!slot)throw fail(`O horário ${item.start||''} não está mais disponível. Atualize a agenda.`,409);
+   return {i,date:item.date,court,slot};
+  });
+  for(const a of chosen)for(const c of chosen)if(a.i<c.i&&a.date===c.date&&a.court.linked.includes(c.court.id)&&minutes(a.slot.start)<minutes(c.slot.end)&&minutes(c.slot.start)<minutes(a.slot.end))throw fail('Dois horários escolhidos se sobrepõem na mesma quadra.',409);
+  const notes=typeof input.notes==='string'?input.notes.trim().slice(0,1000):'';if(chosen.some(x=>x.court.showNotes&&x.court.notesRequired)&&!notes)throw fail('Preencha as observações exigidas pela quadra.');
   // Link and reservation are durable in the business database; a recovery lookup prevents an orphan on an interrupted master write.
   let link=store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id);
   if(!link){const localId='portal-'+account.id;if(!b.get('clientes',localId))b.saveRecord('clientes',{name:account.name,email:account.email,kind:'Pessoa física',status:'Ativo'},localId);store.db.prepare('INSERT OR IGNORE INTO customer_links VALUES(?,?,?)').run(tenant.id,account.id,localId);link={local_id:localId};}
-  let booking=b.get('agenda',id);if(!booking)booking=b.saveRecord('agenda',{courtId:court.id,customerId:link.local_id,date:input.date,start:slot.start,end:slot.end,tariffId:slot.tariffId,kind:'Avulsa',status:'Pendente',notes:notes?'Reserva online · '+notes:'Reserva online'},id);
-  store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,id,input.idempotencyKey,store.now());
-  const notification='booking-'+id;store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run(notification,tenant.id,'','Nova reserva online',court.name+' · '+input.date+' · '+slot.start+'–'+slot.end,store.now());
-  return ownBookings(account).find(x=>x.id===id);
+  b.transaction(()=>{for(const x of chosen)if(!b.get('agenda',idOf(x.i)))b.saveRecord('agenda',{courtId:x.court.id,customerId:link.local_id,date:x.date,start:x.slot.start,end:x.slot.end,tariffId:x.slot.tariffId,kind:'Avulsa',status:'Pendente',notes:(notes?'Reserva online · '+notes:'Reserva online')+(many?` · ${x.i+1}/${chosen.length}`:'')},idOf(x.i));});
+  for(const x of chosen){store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,idOf(x.i),keyOf(x.i),store.now());store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('booking-'+idOf(x.i),tenant.id,'','Nova reserva online',x.court.name+' · '+x.date+' · '+x.slot.start+'–'+x.slot.end,store.now());}
+  return answer();
  }
  function owned(account,id){const booking=ownBookings(account).find(x=>x.id===id);if(!booking)throw fail('Reserva não encontrada.',404);return booking;}
- async function checkout(account,id){owned(account,id);return b.payments.createCheckout('agenda',id,account.id);}
+ // Cancela pela política da arena. Valor pago a devolver vira solicitação de reembolso para o dono resolver.
+ function cancel(account,id,input={}){
+  owned(account,id);const booking=b.get('agenda',id),policy=store.portal(tenant).cancel,rule=cancellationFor(policy,booking);
+  if(!rule.allowed)throw fail(rule.reason,409);
+  const reason=typeof input.reason==='string'?input.reason.trim().slice(0,300):'',stamp=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+  const updated={...booking,status:'Cancelado',notes:`${booking.notes||''} · Cancelada pelo cliente em ${stamp}${reason?' · '+reason:''}`.slice(0,1000)};delete updated.id;delete updated.createdAt;
+  // Reserva recebida ou com cobrança online: a receita continua registrada; só a situação muda (o reembolso é tratado à parte).
+  b.transaction(()=>{if(booking.status==='Recebido'||b.payments.protectedRecord('agenda',id))b.put('agenda',id,updated);else b.saveRecord('agenda',updated,id);b.audit?.(account.id,'customer_cancel','agenda',id);});
+  if(rule.paid&&rule.refundCents>0&&!store.refunds.forBooking(id))store.refunds.create({tenantId:tenant.id,bookingId:id,accountId:account.id,amountCents:rule.refundCents,paidCents:rule.paidCents,percent:rule.percent,reason});
+  const court=b.get('quadras',booking.courtId)?.name||'Quadra',refundText=rule.paid?(rule.refundCents?` · reembolso de ${(rule.refundCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} a fazer`:' · sem reembolso pela política'):'';
+  store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('cancel-'+id,tenant.id,'','Reserva cancelada pelo cliente',`${court} · ${booking.date} · ${booking.start}–${booking.end}${refundText}`,store.now());
+  return owned(account,id);
+ }
+ async function checkout(account,id){const booking=owned(account,id);if(booking.status==='Cancelado')throw fail('A reserva está cancelada.',409);return b.payments.createCheckout('agenda',id,account.id);}
  async function reconcile(account,id,paymentId){const booking=owned(account,id);if(!/^\d{1,30}$/.test(String(paymentId||'')))throw fail('Pagamento inválido.');const invoice=b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===id);if(!invoice)throw fail('A reserva não possui cobrança online.',409);
   // Do not let a public customer query arbitrary payments. Stored IDs or a payment whose external reference matches this invoice are required.
   if(!invoice.payments.some(x=>x.id===String(paymentId)))throw fail('Aguarde a notificação do Mercado Pago. A consulta estará disponível após o primeiro retorno confirmado.',409);
   await b.payments.reconcile(String(paymentId),account.id);return ownBookings(account).find(x=>x.id===booking.id);
  }
- return {availability,ownBookings,reserve,checkout,reconcile};
+ return {availability,ownBookings,reserve,cancel,checkout,reconcile};
 }

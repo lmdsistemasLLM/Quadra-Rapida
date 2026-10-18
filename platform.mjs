@@ -6,6 +6,8 @@ import {randomUUID} from 'node:crypto';
 import {createApp,isWithinDirectory} from './server.mjs';
 import {createPlatformStore} from './platform-store.mjs';
 import {createPublicBooking} from './public-booking.mjs';
+import {citiesOf} from './geo.mjs';
+import {describePolicy} from './portal-policy.mjs';
 import {createOnboarding,normalizeOnboarding,seedArena,formatAddress,sportOptions,floorOptions,states,weekDays} from './onboarding.mjs';
 import {fail,readJSON,json,secureHeaders,assertOrigin} from './platform-security.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -93,6 +95,12 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
     if(suffix==='/api/tenant'&&req.method==='GET'){json(res,200,{id:t.id,name:t.name,slug:t.slug,portal:store.portal(t),portalPath:'/reservar/'+t.slug});return;}
     const integration=suffix.match(/^\/api\/integrations\/(mercadopago|whatsapp)(?:\/(verify|send))?$/);
     if(integration){store.requireMember(account,t,{admin:true});const[,provider,action]=integration;if(req.method==='GET'&&!action){json(res,200,integrations.status(t.id,provider));return;}if(req.method==='PUT'&&!action){integrations.save(t.id,provider,await readJSON(req));if(provider==='mercadopago')invalidateMerchant(e.business);store.audit(account.id,'configure_'+provider,t.id);json(res,200,integrations.status(t.id,provider));return;}if(req.method==='POST'&&action==='verify'){json(res,200,provider==='whatsapp'?await integrations.verifyWhatsApp(t.id):await e.business.payments.verifyConnection(account.id));return;}if(req.method==='POST'&&action==='send'&&provider==='whatsapp'){json(res,202,await integrations.sendWhatsApp(t.id,await readJSON(req)));return;}throw fail('Método inválido.',405);}
+    if(suffix==='/api/portal/image'&&req.method==='PUT'){store.requireMember(account,t,{admin:true});const input=await readJSON(req);json(res,200,store.savePortalImage(account,t,input.kind,input.dataUrl));return;}
+    if(suffix==='/api/refunds'&&req.method==='GET'){store.requireMember(account,t,{admin:true});json(res,200,store.refunds.list(t.id).map(r=>({...r,booking:e.business.get('agenda',r.booking_id)||null,court:e.business.get('quadras',e.business.get('agenda',r.booking_id)?.courtId)?.name||''})));return;}
+    const refund=suffix.match(/^\/api\/refunds\/([a-f0-9-]{36})$/);if(refund&&req.method==='POST'){store.requireMember(account,t,{admin:true});const input=await readJSON(req);const row=store.refunds.resolve(t.id,refund[1],input.status,account.id,input.note);store.audit(account.id,'refund_'+row.status,t.id);
+     // Reembolso feito vira despesa no financeiro da arena, para o caixa refletir o dinheiro devolvido.
+     if(row.status==='reembolsado'){const booking=e.business.get('agenda',row.booking_id),court=e.business.get('quadras',booking?.courtId)?.name||'Quadra';e.business.saveRecord('lancamentos',{name:`Reembolso de reserva · ${court} · ${booking?.date||''} ${booking?.start||''}`.trim(),kind:'Despesa',value:row.amount_cents/100,date:new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}),status:'Recebido',notes:`Reembolso de ${row.percent}% solicitado pelo cliente${row.note?' · '+row.note:''}`},'refund-'+row.id);}
+     json(res,200,row);return;}
     if(suffix==='/api/portal'){store.requireMember(account,t,{admin:true});if(req.method==='GET'){json(res,200,{...store.portal(t),path:'/reservar/'+t.slug});return;}if(req.method==='PUT'){json(res,200,store.savePortal(account,t,await readJSON(req)));return;}throw fail('Método inválido.',405);}
     const users=suffix.match(/^\/api\/records\/usuarios(?:\/([a-zA-Z0-9-]+))?$/);if(users){store.requireMember(account,t,{admin:true});if(req.method==='GET'){json(res,200,store.listMembers(t));return;}if(req.method==='POST'&&!users[1]){json(res,201,store.inviteMember(account,t,await readJSON(req)));return;}if(users[1]&&['PUT','DELETE'].includes(req.method)){json(res,200,store.changeMember(account,t,users[1],req.method==='DELETE'?{}:await readJSON(req),req.method==='DELETE'));return;}throw fail('Método inválido.',405);}
     if(suffix==='/api/whatsapp-messages'&&req.method==='GET'){store.requireMember(account,t,{admin:true});json(res,200,db.prepare('SELECT id,status,created_at,updated_at FROM whatsapp_messages WHERE scope=? ORDER BY created_at DESC LIMIT 50').all(t.id));return;}
@@ -105,14 +113,14 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
   }
   const publicMatch=path.match(/^\/reservar\/([a-z0-9-]+)(\/api(?:\/.*)?)?$/);
   if(publicMatch){const t=store.bySlug(publicMatch[1]);if(!t||!store.portal(t).published||!store.accessible(t))throw fail('Página de reservas indisponível.',404);const suffix=publicMatch[2];if(!suffix){if(!['GET','HEAD'].includes(req.method))throw fail('Método inválido.',405);await serveFile(req,res,'/platform.html');return;}
-   assertOrigin(req);const session=store.authenticate(req,t.id),action=suffix.slice(4);if(action==='/session'&&req.method==='GET'){json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,portal:store.portal(t),name:t.name,emailVerificationRequired:requireEmailVerification});return;}
+   assertOrigin(req);const session=store.authenticate(req,t.id),action=suffix.slice(4);if(action==='/session'&&req.method==='GET'){const portal=store.portal(t);json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,portal:{...portal,policyText:describePolicy(portal.cancel)},name:t.name,emailVerificationRequired:requireEmailVerification});return;}
    if(['/register','/login','/forgot','/resend'].includes(action)&&req.method==='POST'){const input=await readJSON(req);store.rate(req,t.id+action,input.email||'');if(action==='/login'){json(res,200,store.setSession(res,store.login(input,t.id),t.id));return;}if(action==='/register'){json(res,201,store.register(input,t.id));void integrations.flush().catch(()=>{});return;}json(res,200,store.requestToken(input,t.id,action==='/resend'?'verify':'reset'));void integrations.flush().catch(()=>{});return;}
    const e=await engine(t),booking=createPublicBooking({store,engine:e,tenant:t});if(action==='/availability'&&req.method==='GET'){json(res,200,{courts:booking.availability(url.searchParams.get('date')),paymentReady:e.business.payments.status().ready});return;}
    const account=csrf(req,session);
    if(action==='/logout'&&req.method==='POST'){store.logout(res,session,t.id);json(res,200,{ok:true});return;}
    if(action==='/bookings'&&req.method==='GET'){json(res,200,booking.ownBookings(account));return;}
    if(action==='/bookings'&&req.method==='POST'){store.rate(req,t.id+':booking',account.id);const saved=booking.reserve(account,await readJSON(req));json(res,201,saved);return;}
-   const payment=action.match(/^\/bookings\/([a-zA-Z0-9-]+)\/(checkout|reconcile)$/);if(payment&&req.method==='POST'){json(res,200,payment[2]==='checkout'?await booking.checkout(account,payment[1]):await booking.reconcile(account,payment[1],(await readJSON(req)).paymentId));return;}
+   const payment=action.match(/^\/bookings\/([a-zA-Z0-9-]+)\/(checkout|reconcile|cancel)$/);if(payment&&req.method==='POST'){store.rate(req,t.id+':booking-'+payment[2],account.id);json(res,200,payment[2]==='checkout'?await booking.checkout(account,payment[1]):payment[2]==='cancel'?booking.cancel(account,payment[1],await readJSON(req)):await booking.reconcile(account,payment[1],(await readJSON(req)).paymentId));return;}
    throw fail('Rota não encontrada.',404);
   }
   if(path.startsWith('/api/')){
@@ -120,6 +128,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
    if(path==='/api/session'&&req.method==='GET'){json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,companies:session?store.memberships(session.account.id):[],smtpConfigured:integrations.status('platform','smtp').configured,emailVerificationRequired:requireEmailVerification,domainConfigured:!!publicUrl,localUrl:publicUrl?null:localUrl()||null});return;}
    if(path==='/api/plans'&&req.method==='GET'){json(res,200,store.plans(true));return;}
    if(path==='/api/onboarding/options'&&req.method==='GET'){json(res,200,{sports:sportOptions,floors:floorOptions,states,weekDays,plans:store.plans(true),initialCourtLimit:5});return;}
+   if(path==='/api/onboarding/cities'&&req.method==='GET'){const uf=String(url.searchParams.get('uf')||'').toUpperCase();if(!states.includes(uf))throw fail('UF inválida.');res.setHeader('Cache-Control','public, max-age=86400');json(res,200,{uf,cities:citiesOf(uf)});return;}
    if(path==='/api/onboarding/slug'&&req.method==='GET'){const value=String(url.searchParams.get('value')||'').toLowerCase();const valid=/^[a-z0-9][a-z0-9-]{2,46}[a-z0-9]$/.test(value)&&!['admin','api','app','assets','platform'].includes(value);json(res,200,{value,valid,available:valid&&!store.bySlug(value)});return;}
    const cep=path.match(/^\/api\/onboarding\/cep\/([^/]*)$/);if(cep&&req.method==='GET'){if(!/^\d{8}$/.test(cep[1]))throw fail('CEP inválido.');store.rate(req,'/api/onboarding/cep');json(res,200,await cepLookup(cep[1]));return;}
    if(['/api/auth/register','/api/auth/login','/api/auth/forgot','/api/auth/resend','/api/auth/consume'].includes(path)&&req.method==='POST'){
@@ -154,10 +163,14 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
  server.platform={store,engine,billing,syncSubscriptions,initializeAdmin:store.initializeAdmin};return server;
 }
 // Consulta pública de CEP feita pelo servidor (a política de segurança impede o navegador de chamar outros domínios).
-async function lookupCep(cep){
- try{const response=await fetch('https://viacep.com.br/ws/'+cep+'/json/',{signal:AbortSignal.timeout(5000)});if(!response.ok)throw new Error();const value=await response.json();if(value.erro)return {found:false};
-  return {found:true,street:String(value.logradouro||''),district:String(value.bairro||''),city:String(value.localidade||''),state:String(value.uf||'')};}
- catch{return {found:false,unavailable:true};}
+// ViaCEP como fonte principal e BrasilAPI como reserva; "não encontrado" de uma fonte não é tratado como falha.
+export async function lookupCep(cep){
+ const sources=[
+  async()=>{const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/',{signal:AbortSignal.timeout(5000)});if(!r.ok)throw new Error();const v=await r.json();return v.erro?{found:false}:{found:true,street:String(v.logradouro||''),district:String(v.bairro||''),city:String(v.localidade||''),state:String(v.uf||'')};},
+  async()=>{const r=await fetch('https://brasilapi.com.br/api/cep/v1/'+cep,{signal:AbortSignal.timeout(5000)});if(r.status===404)return {found:false};if(!r.ok)throw new Error();const v=await r.json();return {found:true,street:String(v.street||''),district:String(v.neighborhood||''),city:String(v.city||''),state:String(v.state||'')};},
+ ];
+ let notFound=false;for(const source of sources){try{const result=await source();if(result.found)return result;notFound=true;}catch{}}
+ return notFound?{found:false}:{found:false,unavailable:true};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const server=await createPlatform();server.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('Plataforma iniciada. Administração: /admin. Empresas: /conta. Reservas: /reservar/{empresa}.'));

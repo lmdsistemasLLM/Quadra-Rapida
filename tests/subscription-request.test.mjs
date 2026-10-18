@@ -49,3 +49,13 @@ test('solicitação respeita o limite de quadras e pode ser cancelada pelo dono'
  assert.equal((await f.admin.request('/api/admin/charges/'+request.data.id+'/confirm',{})).status,409,'solicitação cancelada não pode ser confirmada');
  const other=await f.server.platform.store.db.prepare("SELECT count(*) AS total FROM subscription_charges WHERE status='requested'").get();assert.equal(other.total,0);
 });
+
+test('dono da arena não exclui nem desativa o próprio usuário',async t=>{
+ const f=await fixture(t);
+ assert.equal((await f.admin.request('/api/admin/tenants/'+f.tenant.id+'/access',{mode:'manual'})).status,200);
+ const prefix='/app/arena-sol/api';
+ const members=(await f.owner.request(prefix+'/records/usuarios')).data;const me=members.find(m=>m.email==='dona@example.com');assert.equal(me.owner,true);
+ const removed=await f.owner.request(prefix+'/records/usuarios/'+me.id,undefined,'DELETE');assert.equal(removed.status,409);assert.match(removed.data.error,/próprio usuário/);
+ const disabled=await f.owner.request(prefix+'/records/usuarios/'+me.id,{role:'Consulta',active:false},'PUT');assert.equal(disabled.status,409);
+ assert.equal(f.store.listMembers(f.tenant).find(m=>m.id===me.id).active,1);
+});

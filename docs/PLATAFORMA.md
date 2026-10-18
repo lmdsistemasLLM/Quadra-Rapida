@@ -112,6 +112,18 @@ Rotas públicas: `GET /api/onboarding/options`, `GET /api/onboarding/slug?value=
 
 `npm run preview:demo` sobe a plataforma em `http://127.0.0.1:3100`, modo `test`, num banco temporário do sistema (nunca em `data/`), com três arenas fictícias e e-mails exibidos só no console. O acesso de demonstração é impresso no terminal. Não use esse comando para operação real.
 
+## Página de reservas: personalização, vários horários e cancelamento
+
+Na gestão da arena (Página de reservas), o dono define: estilo do topo (escuro, claro ou cor da arena), cor da arena e cor de destaque, logo e imagem de capa (reduzidas no navegador e guardadas como data URL PNG/JPG/WEBP; SVG não é aceito), descrição, aviso em destaque, regras, WhatsApp, Instagram, exibir ou não endereço e telefone, duração do horário, antecedência máxima (7 a 90 dias) e quantos horários o jogador pode reservar de uma vez (1 a 8).
+
+O jogador seleciona vários horários (de dias e quadras diferentes) e confirma tudo junto: a gravação é tudo ou nada (transações aninhadas viram SAVEPOINT no motor da arena) e um horário ocupado derruba o pedido inteiro. Com pagamento online ativo, o primeiro horário abre o checkout e os demais ficam em Minhas reservas.
+
+Política de cancelamento (por arena): permitir ou não pela página, até quantas horas antes, reembolso integral, parcial (%) ou sem reembolso, e antecedência mínima para ter reembolso. Reserva não paga é apenas cancelada e o horário é liberado. Reserva paga (Recebido) continua com a receita registrada e gera uma **solicitação de reembolso** (tabela refund_requests do banco mestre); o dono devolve pelo painel do Mercado Pago, Pix ou dinheiro e marca como reembolsado, o que lança uma despesa no financeiro da arena. **O estorno automático pela API do Mercado Pago não está implementado nem homologado.** Pagamento que chegar depois do cancelamento continua indo para revisão.
+
+## Cidades, CEP e agenda
+
+Cidades são validadas contra a lista oficial de municípios do IBGE (geo/municipios-ibge.json, 5.571 municípios); o nome oficial é gravado. O CEP usa ViaCEP e, se falhar, BrasilAPI. A agenda da gestão mostra de 1 a 31 dias (seleção rápida ou data final), um bloco por dia. O usuário não pode excluir nem alterar o próprio acesso, e o proprietário da arena não pode ser excluído.
+
 ## Verificação dos botões (ponta a ponta)
 
 `scripts/verify-ui.mjs` sobe a plataforma num banco temporário próprio e clica em todos os botões do painel de administração (menu, busca, filtros, liberação/bloqueio manual, nova senha, planos, pagamentos, SMTP, Mercado Pago, menu do celular) e da página de reserva (faixa de dias, outra data, abas de acesso, cadastro, seleção e cancelamento de horário, reserva, atualização), registrando erros de console e respostas 5xx. Também simula o servidor fora do ar e exige mensagem clara em vez de "Failed to fetch". Requer `playwright-core` (caminho em `QF_PLAYWRIGHT_MODULE`) e usa o Microsoft Edge instalado. Uso: `node scripts/verify-ui.mjs [pasta-de-capturas]`.

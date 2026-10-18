@@ -37,7 +37,9 @@ export async function createApp({databasePath=join(root,'data','quadrafacil.sqli
  const get=(key,id)=>rows(key).find(r=>r.id===id);
  const put=(key,id,data)=>{const{createdAt,...clean}=data;db.prepare('INSERT INTO records(id,module,data,created_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,deleted_at=NULL').run(id,key,JSON.stringify(clean),createdAt||new Date().toISOString());};
  const audit=(actor,action,key,id)=>db.prepare('INSERT INTO audit(time,actor,action,module,record_id) VALUES(?,?,?,?,?)').run(new Date().toISOString(),actor,action,key,id);
- const transaction=fn=>{db.exec('BEGIN IMMEDIATE');try{const v=fn();db.exec('COMMIT');return v;}catch(e){db.exec('ROLLBACK');throw e;}};
+ let depth=0;// Transações aninhadas viram SAVEPOINT: o bloco externo continua "tudo ou nada".
+const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+point);depth++;try{const v=fn();db.exec('RELEASE '+point);return v;}catch(e){db.exec('ROLLBACK TO '+point);db.exec('RELEASE '+point);throw e;}finally{depth--;}}
+ depth++;db.exec('BEGIN IMMEDIATE');try{const v=fn();db.exec('COMMIT');return v;}catch(e){db.exec('ROLLBACK');throw e;}finally{depth--;}};
  const adjustStock=(id,amount)=>{const p=get('produtos-lanchonete',id);if(!p)throw fail('Produto não encontrado.');const stock=Number(p.stock||0)+amount;if(stock<0)throw fail('Estoque insuficiente para '+p.name+'.',409);put('produtos-lanchonete',id,{...p,stock});};
  const syncLedger=(key,id,data)=>{
   if(!['agenda','pedidos-lanchonete','cobrancas-avulso','cobrancas-socios','cobrancas-agenda','mensalidades-aulas','cobrancas-aulas'].includes(key))return;
