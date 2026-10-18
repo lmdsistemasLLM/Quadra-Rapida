@@ -21,7 +21,7 @@ async function fixture(t,{publicUrl='https://arena.example',host='127.0.0.1'}={}
  };
  const smtpFactory=options=>{assert.equal(options.requireTLS,true);return {verify:async()=>true,sendMail:async message=>{mail.push(message);return {messageId:'smtp-test'};}};};
  const server=await createPlatform({dataDirectory:directory,publicUrl,secureCookies:false,mode:'test',fetchImpl,smtpFactory});server.listen(0,host);await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
- t.after(async()=>{await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
+ t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(directory,{recursive:true,force:true});});
  function client(){let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET',headers={}){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin,...headers},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const text=await response.text();let data;try{data=JSON.parse(text);}catch{data=text;}if(data?.csrf)csrf=data.csrf;return {status:response.status,data,headers:response.headers};}};}
  server.platform.initializeAdmin({name:'Proprietário Teste',email:'admin@example.com',password:testPassword});const admin=client();assert.equal((await admin.request('/api/auth/login',{email:'admin@example.com',password:testPassword})).status,200);
  assert.equal((await admin.request('/api/admin/integrations/smtp',{host:'smtp.example.com',port:587,user:'teste@example.com',password:'smtp-private-test',from:'teste@example.com'},'PUT')).status,200);

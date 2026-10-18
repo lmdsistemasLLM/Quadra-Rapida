@@ -29,7 +29,7 @@ async function fixture(t,{demo=false,operationalMode=false,databasePath=':memory
   const payment=provider.payments.get(url.split('/').at(-1));return payment?Response.json(payment):Response.json({error:'not_found'}, {status:404});
  };
  const server=await createApp({databasePath,operationalMode,paymentOptions:{config:{accessToken:fakeToken,webhookSecret:fakeSecret,environment:'test',enabled:true,publicUrl:'https://quadra.example.com'},fetchImpl}});
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
  const origin='http://127.0.0.1:'+server.address().port;let cookie='',csrf='';
  const request=async(path,body,method=body?'POST':'GET',headers={})=>{
   const response=await fetch(origin+'/api'+path,{method,headers:{'content-type':'application/json',cookie,'x-csrf-token':csrf,...headers},...(body?{body:JSON.stringify(body)}:{})});
@@ -151,10 +151,10 @@ test('permissões financeiras impedem consulta de gravar e atendente de configur
 });
 
 test('sessões persistem no reinício e logout revoga a sessão no banco',async t=>{
- const dir=await mkdtemp(join(tmpdir(),'qf-session-'));t.after(()=>rm(dir,{recursive:true,force:true}));const databasePath=join(dir,'sessions.sqlite');
+ const dir=await mkdtemp(join(tmpdir(),'qf-session-'));t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:20,retryDelay:100}));const databasePath=join(dir,'sessions.sqlite');
  const first=await createApp({databasePath});await new Promise(resolve=>first.listen(0,'127.0.0.1',resolve));
  const response=await fetch('http://127.0.0.1:'+first.address().port+'/api/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Gestor',email:'session@example.com',password:'SenhaSessaoTeste2026',demo:false})});
- const cookie=response.headers.get('set-cookie').split(';')[0],{csrf}=await response.json();await new Promise(resolve=>first.close(resolve));
+ const cookie=response.headers.get('set-cookie').split(';')[0],{csrf}=await response.json();await new Promise(resolve=>{first.close(resolve);first.closeAllConnections();});
  const db=new DatabaseSync(databasePath,{readOnly:true});assert.notEqual(db.prepare('SELECT token_hash FROM sessions').get().token_hash,cookie.split('=')[1]);db.close();
  const second=await createApp({databasePath});await new Promise(resolve=>second.listen(0,'127.0.0.1',resolve));
  try{
@@ -166,9 +166,9 @@ test('sessões persistem no reinício e logout revoga a sessão no banco',async 
 });
 
 test('banco operacional novo preserva contas, mantém origem e não copia dados fictícios',async t=>{
- const dir=await mkdtemp(join(tmpdir(),'qf-operation-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const dir=await mkdtemp(join(tmpdir(),'qf-operation-'));
  const source=join(dir,'demo.sqlite'),destination=join(dir,'operational.sqlite');
- const f=await fixture(t,{databasePath:source,demo:true});
+ const f=await fixture(t,{databasePath:source,demo:true});t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:20,retryDelay:100}));
  const result=await createOperationalDatabase({source,destination});assert.equal(result.accounts,1);
  const target=new DatabaseSync(destination,{readOnly:true});try{
   assert.equal(target.prepare('SELECT count(*) AS count FROM records').get().count,0);
@@ -179,5 +179,5 @@ test('banco operacional novo preserva contas, mantém origem e não copia dados 
  assert.ok((await f.request('/records/agenda')).data.length>=28);
  await assert.rejects(createOperationalDatabase({source,destination}),/já existe/);
  const server=await createApp({databasePath:destination});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- try{const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'gestor@example.com',password:'SenhaOperacionalTeste2026'})});assert.equal(response.status,200);}finally{await new Promise(resolve=>server.close(resolve));}
+ try{const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'gestor@example.com',password:'SenhaOperacionalTeste2026'})});assert.equal(response.status,200);}finally{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});}
 });

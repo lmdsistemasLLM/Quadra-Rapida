@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,posix,win32} from 'node:path';
 import {createApp,isWithinDirectory} from '../server.mjs';
 async function fixture(t,{databasePath=':memory:'}={}){
- const server=await createApp({databasePath});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{await new Promise(resolve=>server.close(resolve));});
+ const server=await createApp({databasePath});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});});
  const origin='http://127.0.0.1:'+server.address().port;let cookie='',csrf='';
  async function request(path,body,method=body?'POST':'GET',extra={}){
   const res=await fetch(origin+'/api'+path,{method,headers:{'content-type':'application/json',cookie,'x-csrf-token':csrf,origin,...extra},body:body?JSON.stringify(body):undefined});
@@ -101,10 +101,10 @@ test('usuários de consulta não podem alterar registros e o último administrad
  assert.equal((await f.request('/bootstrap')).status,200);assert.equal((await f.save('clientes',{name:'Tentativa'})).status,403);assert.equal((await f.request('/records/usuarios')).status,403);
 });
 test('os dados continuam após reiniciar o servidor com o mesmo banco',async t=>{
- const dir=await mkdtemp(join(tmpdir(),'qf-persist-'));t.after(()=>rm(dir,{recursive:true,force:true}));const databasePath=join(dir,'test.sqlite');
+ const dir=await mkdtemp(join(tmpdir(),'qf-persist-'));const databasePath=join(dir,'test.sqlite');
  const server1=await createApp({databasePath});server1.listen(0,'127.0.0.1');await once(server1,'listening');const origin='http://127.0.0.1:'+server1.address().port;
- const res=await fetch(origin+'/api/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Gestor',email:'persist@example.com',password:'SenhaPersistencia2026',demo:true})});assert.equal(res.status,200);await res.json();await new Promise(resolve=>server1.close(resolve));
- const f=await fixture(t,{databasePath});assert.equal((await f.request('/session')).data.needsSetup,false);assert.equal((await f.request('/login',{email:'persist@example.com',password:'SenhaPersistencia2026'})).status,200);
+ const res=await fetch(origin+'/api/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Gestor',email:'persist@example.com',password:'SenhaPersistencia2026',demo:true})});assert.equal(res.status,200);await res.json();await new Promise(resolve=>{server1.close(resolve);server1.closeAllConnections();});
+ const f=await fixture(t,{databasePath});t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:20,retryDelay:100}));assert.equal((await f.request('/session')).data.needsSetup,false);assert.equal((await f.request('/login',{email:'persist@example.com',password:'SenhaPersistencia2026'})).status,200);
  const data=(await f.request('/bootstrap')).data;assert.equal(data.records.quadras.length,3);assert.equal(data.records.agenda.length,28);assert.equal(data.settings.demo,true);
 });
 
@@ -162,9 +162,9 @@ test('arquivos de relatório preservam o retrato gerado, filtros e resumo',async
  assert.equal((await f.download('/reports/'+report.data.id)).status,404);
 });
 test('atualização migra a tabela antiga de usuários sem perder contas',async t=>{
- const dir=await mkdtemp(join(tmpdir(),'qf-migration-'));t.after(()=>rm(dir,{recursive:true,force:true}));const databasePath=join(dir,'old.sqlite');
+ const dir=await mkdtemp(join(tmpdir(),'qf-migration-'));const databasePath=join(dir,'old.sqlite');
  const db=new DatabaseSync(databasePath);db.exec('CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL)');
  db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run('legacy','Administrador anterior','anterior@example.com','hash-anterior','Administrador');db.close();
- const f=await fixture(t,{databasePath});assert.equal((await f.request('/session')).data.needsSetup,false);
+ const f=await fixture(t,{databasePath});t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:20,retryDelay:100}));assert.equal((await f.request('/session')).data.needsSetup,false);
  const check=new DatabaseSync(databasePath);const account=check.prepare('SELECT * FROM users').get();assert.equal(account.id,'legacy');assert.equal(account.email,'anterior@example.com');assert.equal(account.created_at,null);assert.equal(account.last_login,null);check.close();
 });
