@@ -92,6 +92,26 @@ Cada arena configura a **WhatsApp Business Platform da Meta**, com ID do número
 
 Ter apenas um número de WhatsApp comum não fornece essas credenciais. É necessário configurar a conta comercial e o aplicativo na Meta. Esta etapa não implementa robô de conversação, reservas automáticas pelo WhatsApp, agendamento de lembretes nem cobrança por créditos de mensagem. SMS, Pagar.me e emissão fiscal não foram ativados; o usuário optou por e-mail e WhatsApp, sem emissão fiscal nesta etapa.
 
+## Identidade Quadra Rápida
+
+A plataforma (landing, entrar, cadastro, conta, administração e portal do jogador) usa a identidade **Quadra Rápida**: marca `public/brand-mark.svg` (quadra + raio), tipografia local Bricolage Grotesque (títulos) e Manrope (texto), licenças OFL em `docs/`, paleta grafite (#0c1222), índigo (#4b3bff) e volt (#cbf23d). Tokens e componentes ficam em `public/platform.css`. A gestão interna da arena (`/app/{arena}`) mantém o visual de referência anterior.
+
+## Cadastro completo do dono da arena
+
+`/cadastro` é um assistente de cinco etapas: responsável (nome, e-mail, WhatsApp, senha), arena (nome, CPF/CNPJ com dígito verificador, endereço da página com checagem de disponibilidade, CEP com preenchimento automático), quadras (nome, esporte, piso, coberta e valor da hora avulsa), funcionamento (dias e horários) e plano publicado ou "decidir depois". O rascunho fica no `sessionStorage` do navegador, sem senha.
+
+No servidor (`onboarding.mjs`), o envio é validado antes de criar qualquer conta. O perfil vai para a tabela `tenant_profiles` do banco mestre e o banco da arena recebe quadras, horários e uma tarifa avulsa por quadra; a página de reservas é preparada como **não publicada**. O limite inicial é de 5 quadras ou o limite do plano publicado escolhido. Cadastros pela API sem `profile` continuam aceitos (compatibilidade). A confirmação de e-mail continua obrigatória.
+
+Rotas públicas: `GET /api/onboarding/options`, `GET /api/onboarding/slug?value=` e `GET /api/onboarding/cep/{8 dígitos}`. A consulta de CEP é feita pelo servidor (ViaCEP) porque a CSP impede o navegador de chamar outros domínios; ela tem limite de tentativas e, se o serviço falhar, o usuário preenche manualmente.
+
+## Painel de administração
+
+`/admin` tem menu lateral com Visão geral (placar, novas arenas por mês, prontidão da plataforma, cadastros recentes e atividade), Arenas (busca, filtros e gaveta com dados do cadastro, controle de acesso e envio de nova senha), Planos (edição em gaveta), Pagamentos (assinaturas, faturas e conferência na API), Integrações (Mercado Pago e SMTP) e Atividade (auditoria).
+
+## Pré-visualização com dados fictícios
+
+`npm run preview:demo` sobe a plataforma em `http://127.0.0.1:3100`, modo `test`, num banco temporário do sistema (nunca em `data/`), com três arenas fictícias e e-mails exibidos só no console. O acesso de demonstração é impresso no terminal. Não use esse comando para operação real.
+
 ## Validação e publicação
 
 `npm test` cobre os fluxos de isolamento, confirmação de e-mail, recuperação de senha, convites, bloqueio imediato, disponibilidade e privacidade das reservas, contas Mercado Pago separadas, vigência sem duplicação e assinatura do WhatsApp, além das regras anteriores. Os provedores externos são substituídos apenas nos testes.

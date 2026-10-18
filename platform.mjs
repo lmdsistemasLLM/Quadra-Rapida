@@ -6,16 +6,17 @@ import {randomUUID} from 'node:crypto';
 import {createApp,isWithinDirectory} from './server.mjs';
 import {createPlatformStore} from './platform-store.mjs';
 import {createPublicBooking} from './public-booking.mjs';
+import {createOnboarding,normalizeOnboarding,seedArena,formatAddress,sportOptions,floorOptions,states,weekDays} from './onboarding.mjs';
 import {fail,readJSON,json,secureHeaders,assertOrigin} from './platform-security.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
-export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DIR||join(root,'data','platform'),publicUrl=process.env.APP_PUBLIC_URL||'',encryptionKey=process.env.PLATFORM_ENCRYPTION_KEY,secureCookies=process.env.NODE_ENV==='production',mode=process.env.PLATFORM_MODE||'production',fetchImpl=fetch,smtpFactory}={}){
+export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DIR||join(root,'data','platform'),publicUrl=process.env.APP_PUBLIC_URL||'',encryptionKey=process.env.PLATFORM_ENCRYPTION_KEY,secureCookies=process.env.NODE_ENV==='production',mode=process.env.PLATFORM_MODE||'production',fetchImpl=fetch,smtpFactory,cepLookup=lookupCep}={}){
  if(!['production','test'].includes(mode))throw fail('PLATFORM_MODE deve ser production ou test.');
  if(publicUrl){let parsed;try{parsed=new URL(publicUrl);}catch{throw fail('APP_PUBLIC_URL inválida.');}if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.pathname!=='/'||parsed.hash||parsed.search||parsed.port)throw fail('APP_PUBLIC_URL deve ser a origem HTTPS pública, sem caminho ou parâmetros.');publicUrl=parsed.origin;}
  if(mode==='production'&&publicUrl)secureCookies=true;
  let server;
  const localUrl=()=>{const address=server?.address();return address&&typeof address==='object'&&['127.0.0.1','::1'].includes(address.address)?`http://${address.address==='::1'?'[::1]':address.address}:${address.port}`:'';};
  const store=await createPlatformStore({dataDirectory,publicUrl,localUrl,encryptionKey,fetchImpl,smtpFactory,secureCookies}),{db,integrations}=store;
- const engines=new Map(),trusted=new WeakMap();
+ const engines=new Map(),trusted=new WeakMap(),onboarding=createOnboarding({db});
  const paymentOptions=scope=>({fetchImpl,config:()=>integrations.paymentConfig(scope,scope==='platform'?'/api/platform/webhooks/mercadopago':'/app/'+store.tenant(scope).slug+'/api/webhooks/mercadopago',scope==='platform'?'/conta?checkout=return':'/reservar/'+store.tenant(scope).slug+'?checkout=return')});
  const billing=await createApp({databasePath:join(dataDirectory,'platform-billing.sqlite'),operationalMode:mode==='production',paymentOptions:paymentOptions('platform'),managedAuth:async()=>null});
  const ledger=billing.business;if(!ledger.get('contas-bancarias','platform-receipts'))ledger.saveRecord('contas-bancarias',{name:'Recebimentos de planos da plataforma',status:'Ativo'},'platform-receipts');
@@ -32,16 +33,22 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
    }db.prepare('UPDATE tenants SET paid_until=? WHERE id=?').run(until,t.id);
   }
  });}
- function subscriptionData(account){syncSubscriptions();const companies=store.memberships(account.id);return {companies,plans:store.plans(true),charges:db.prepare('SELECT * FROM subscription_charges ORDER BY created_at DESC').all().filter(x=>companies.some(t=>t.id===x.tenant_id)).map(x=>({...x,plan:JSON.parse(x.plan_snapshot),invoice:ledger.payments.list().find(i=>i.recordId===x.source_id)||null})),paymentReady:ledger.payments.status().ready};}
+ function subscriptionData(account){syncSubscriptions();const companies=store.memberships(account.id);return {companies:companies.map(t=>({...t,desiredPlanId:onboarding.profile(t.id)?.desired_plan_id||null})),plans:store.plans(true),charges:db.prepare('SELECT * FROM subscription_charges ORDER BY created_at DESC').all().filter(x=>companies.some(t=>t.id===x.tenant_id)).map(x=>({...x,plan:JSON.parse(x.plan_snapshot),invoice:ledger.payments.list().find(i=>i.recordId===x.source_id)||null})),paymentReady:ledger.payments.status().ready};}
  async function subscriptionCheckout(account,input){const t=store.tenant(input.tenantId);if(!t)throw fail('Empresa não encontrada.',404);store.requireMember(account,t,{admin:true,active:false});const plan=db.prepare('SELECT * FROM plans WHERE id=? AND published=1').get(input.planId);if(!plan)throw fail('Plano indisponível.',404);const readiness=ledger.payments.status();if(!readiness.ready)throw fail('O administrador da plataforma precisa concluir a configuração de recebimentos dos planos.',409);
   let charge=db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").get(t.id);
   if(charge&&JSON.parse(charge.plan_snapshot).id!==plan.id)throw fail('Já existe uma cobrança pendente de outro plano. Consulte a administração antes de criar outra.',409);
   if(!charge){const e=await engine(t);charge=db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").get(t.id);if(charge){if(JSON.parse(charge.plan_snapshot).id!==plan.id)throw fail('Já existe uma cobrança pendente de outro plano.',409);return ledger.payments.createCheckout('cobrancas-avulso',charge.source_id,account.id);}if(e.business.rows('quadras').length>plan.court_limit)throw fail('O número de quadras excede o limite deste plano.',409);const id=randomUUID(),source='subscription-'+id;const customerId='tenant-'+t.id;if(!ledger.get('clientes',customerId))ledger.saveRecord('clientes',{name:t.name,email:account.email,kind:'Pessoa jurídica'},customerId);ledger.saveRecord('cobrancas-avulso',{customerId,name:plan.name+' · '+t.name,value:plan.amount_cents/100,status:'Pendente',dueDate:store.now().slice(0,10)},source);db.prepare('INSERT INTO subscription_charges VALUES(?,?,?,?,?,NULL,?)').run(id,t.id,source,JSON.stringify(plan),'pending',store.now());charge=db.prepare('SELECT * FROM subscription_charges WHERE id=?').get(id);store.audit(account.id,'subscription_checkout',id);}
   return ledger.payments.createCheckout('cobrancas-avulso',charge.source_id,account.id);
  }
+ async function registerCompany(input){
+  const setup=normalizeOnboarding(input,{plans:store.plans(true)});let created=null;
+  const result=store.register(input,'',{onCompany:id=>{created=id;if(setup)onboarding.saveProfile(id,setup);}});
+  if(setup&&created){const t=store.tenant(created);try{const e=await engine(t);seedArena(e.business,setup);const p=setup.profile;store.savePortal({id:t.owner_id},t,{published:false,title:t.name,description:'Reserve seu horário de '+[...new Set(setup.courts.map(c=>c.sport))].join(', ')+'.',address:formatAddress(p),phone:'('+p.phone.slice(0,2)+') '+p.phone.slice(2,-4)+'-'+p.phone.slice(-4)});onboarding.markSetup(t.id,'ready');}catch(error){onboarding.markSetup(t.id,'failed');store.audit(t.owner_id,'onboarding_seed_failed',t.id);}}
+  return result;
+ }
  function csrf(req,session){if(!session)throw fail('Entre para continuar.',401);if(req.method!=='GET'&&req.headers['x-csrf-token']!==session.csrf)throw fail('Sessão inválida. Atualize a página.',403);return session.account;}
  const administrator=account=>{if(!account.superadmin)throw fail('Acesso restrito à administração da plataforma.',403);};
- function tenantSummary(){return db.prepare('SELECT t.*,a.name AS owner_name,a.email AS owner_email,a.verified AS email_verified,a.active AS login_active FROM tenants t JOIN accounts a ON a.id=t.owner_id ORDER BY t.created_at DESC').all().map(t=>({...t,accessible:!!store.accessible(t)}));}
+ function tenantSummary(){const profiles=onboarding.profiles();return db.prepare('SELECT t.*,a.name AS owner_name,a.email AS owner_email,a.verified AS email_verified,a.active AS login_active,(SELECT count(*) FROM memberships m WHERE m.tenant_id=t.id AND m.active=1) AS members FROM tenants t JOIN accounts a ON a.id=t.owner_id ORDER BY t.created_at DESC').all().map(t=>({...t,accessible:!!store.accessible(t),portal_published:!!store.portal(t).published,profile:profiles.get(t.id)||null}));}
  const invalidateMerchant=(business)=>{const old=JSON.parse(business.db.prepare("SELECT data FROM settings WHERE key='financeiro'").get()?.data||'{}');delete old.merchantId;delete old.verifiedEnvironment;delete old.verifiedAt;business.db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('financeiro',JSON.stringify(old));};
  async function serveFile(req,res,path){const shared=new Set(['/modules.mjs','/dashboard-data.mjs']);const filename=shared.has(path)?join(root,path.slice(1)):join(root,'public',path.slice(1));if(!shared.has(path)&&!isWithinDirectory(join(root,'public'),filename))throw fail('Arquivo não encontrado.',404);const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.ico':'image/x-icon'};if(!types[extname(filename)])throw fail('Arquivo não encontrado.',404);let bytes;try{bytes=await readFile(filename);}catch{throw fail('Arquivo não encontrado.',404);}res.writeHead(200,{'Content-Type':types[extname(filename)],'Cache-Control':extname(filename)==='.html'?'no-store':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);}
  let timer;
@@ -84,8 +91,11 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
    assertOrigin(req);const session=store.authenticate(req);
    if(path==='/api/session'&&req.method==='GET'){json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,companies:session?store.memberships(session.account.id):[],smtpConfigured:integrations.status('platform','smtp').configured,domainConfigured:!!publicUrl,localUrl:publicUrl?null:localUrl()||null});return;}
    if(path==='/api/plans'&&req.method==='GET'){json(res,200,store.plans(true));return;}
+   if(path==='/api/onboarding/options'&&req.method==='GET'){json(res,200,{sports:sportOptions,floors:floorOptions,states,weekDays,plans:store.plans(true),initialCourtLimit:5});return;}
+   if(path==='/api/onboarding/slug'&&req.method==='GET'){const value=String(url.searchParams.get('value')||'').toLowerCase();const valid=/^[a-z0-9][a-z0-9-]{2,46}[a-z0-9]$/.test(value)&&!['admin','api','app','assets','platform'].includes(value);json(res,200,{value,valid,available:valid&&!store.bySlug(value)});return;}
+   const cep=path.match(/^\/api\/onboarding\/cep\/([^/]*)$/);if(cep&&req.method==='GET'){if(!/^\d{8}$/.test(cep[1]))throw fail('CEP inválido.');store.rate(req,'/api/onboarding/cep');json(res,200,await cepLookup(cep[1]));return;}
    if(['/api/auth/register','/api/auth/login','/api/auth/forgot','/api/auth/resend','/api/auth/consume'].includes(path)&&req.method==='POST'){
-    const input=await readJSON(req);store.rate(req,path,input.email||'');if(path.endsWith('/login')){json(res,200,store.setSession(res,store.login(input)));return;}if(path.endsWith('/register')){json(res,201,store.register(input));void integrations.flush().catch(()=>{});return;}if(path.endsWith('/consume')){json(res,200,store.consume(input));return;}json(res,200,store.requestToken(input,'',path.endsWith('/resend')?'verify':'reset'));void integrations.flush().catch(()=>{});return;
+    const input=await readJSON(req);store.rate(req,path,input.email||'');if(path.endsWith('/login')){json(res,200,store.setSession(res,store.login(input)));return;}if(path.endsWith('/register')){json(res,201,await registerCompany(input));void integrations.flush().catch(()=>{});return;}if(path.endsWith('/consume')){json(res,200,store.consume(input));return;}json(res,200,store.requestToken(input,'',path.endsWith('/resend')?'verify':'reset'));void integrations.flush().catch(()=>{});return;
    }
    const account=csrf(req,session);
    if(path==='/api/auth/logout'&&req.method==='POST'){store.logout(res,session);json(res,200,{ok:true});return;}
@@ -111,6 +121,12 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
  timer=setInterval(()=>{void integrations.flush().catch(()=>{});},60000);timer.unref();
  server.on('close',()=>{clearInterval(timer);for(const value of engines.values())void value.then(e=>e.business.close());ledger.close();store.close();});
  server.platform={store,engine,billing,syncSubscriptions,initializeAdmin:store.initializeAdmin};return server;
+}
+// Consulta pública de CEP feita pelo servidor (a política de segurança impede o navegador de chamar outros domínios).
+async function lookupCep(cep){
+ try{const response=await fetch('https://viacep.com.br/ws/'+cep+'/json/',{signal:AbortSignal.timeout(5000)});if(!response.ok)throw new Error();const value=await response.json();if(value.erro)return {found:false};
+  return {found:true,street:String(value.logradouro||''),district:String(value.bairro||''),city:String(value.localidade||''),state:String(value.uf||'')};}
+ catch{return {found:false,unavailable:true};}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const server=await createPlatform();server.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('Plataforma iniciada. Administração: /admin. Empresas: /conta. Reservas: /reservar/{empresa}.'));
