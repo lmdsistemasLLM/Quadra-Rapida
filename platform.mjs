@@ -23,19 +23,23 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
  const ledger=billing.business;if(!ledger.get('contas-bancarias','platform-receipts'))ledger.saveRecord('contas-bancarias',{name:'Recebimentos de planos da plataforma',status:'Ativo'},'platform-receipts');
  async function engine(t){if(!engines.has(t.id)){const task=createApp({databasePath:join(dataDirectory,'tenants',t.id+'.sqlite'),operationalMode:mode==='production',paymentOptions:paymentOptions(t.id),managedAuth:async req=>trusted.get(req),managedUsers:()=>store.listMembers(t).filter(member=>member.active)});engines.set(t.id,task);task.catch(()=>engines.delete(t.id));}return engines.get(t.id);}
  function syncSubscriptions(){store.transaction(()=>{
-  for(const charge of db.prepare('SELECT * FROM subscription_charges').all()){
+  // requested/manual_paid/cancelled não têm cobrança no Mercado Pago: a situação é decidida na plataforma.
+  for(const charge of db.prepare("SELECT * FROM subscription_charges WHERE status NOT IN ('requested','manual_paid','cancelled')").all()){
    const invoice=ledger.payments.list().find(x=>x.recordId===charge.source_id),status=invoice?.status||'pending';const paid=status==='paid'||status==='partially_refunded';
    if(paid&&!charge.paid_at){db.prepare('UPDATE subscription_charges SET status=?,paid_at=? WHERE id=?').run(status,store.now(),charge.id);}
    else if(status!==charge.status)db.prepare('UPDATE subscription_charges SET status=? WHERE id=?').run(status,charge.id);
   }
   for(const t of db.prepare('SELECT * FROM tenants').all()){
-   let until=null;for(const charge of db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status IN ('paid','partially_refunded') AND paid_at IS NOT NULL ORDER BY paid_at,id").all(t.id)){
+   let until=null;for(const charge of db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status IN ('paid','partially_refunded','manual_paid') AND paid_at IS NOT NULL ORDER BY paid_at,id").all(t.id)){
     const start=new Date(Math.max(until?Date.parse(until):0,Date.parse(charge.paid_at)));const desired=start.getUTCDate();start.setUTCDate(1);start.setUTCMonth(start.getUTCMonth()+JSON.parse(charge.plan_snapshot).period_months);const last=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();start.setUTCDate(Math.min(desired,last));until=start.toISOString();
    }db.prepare('UPDATE tenants SET paid_until=? WHERE id=?').run(until,t.id);
   }
  });}
- function subscriptionData(account){syncSubscriptions();const companies=store.memberships(account.id);return {companies:companies.map(t=>({...t,desiredPlanId:onboarding.profile(t.id)?.desired_plan_id||null})),plans:store.plans(true),charges:db.prepare('SELECT * FROM subscription_charges ORDER BY created_at DESC').all().filter(x=>companies.some(t=>t.id===x.tenant_id)).map(x=>({...x,plan:JSON.parse(x.plan_snapshot),invoice:ledger.payments.list().find(i=>i.recordId===x.source_id)||null})),paymentReady:ledger.payments.status().ready};}
+ function subscriptionData(account){syncSubscriptions();const companies=store.memberships(account.id);return {companies:companies.map(t=>{const profile=onboarding.profile(t.id);return {...t,desiredPlanId:profile?.desired_plan_id||null,courts:profile?.courts??null,sports:profile?.sports||[],portalPublished:!!store.portal(t).published};}),plans:store.plans(true),charges:db.prepare('SELECT * FROM subscription_charges ORDER BY created_at DESC').all().filter(x=>companies.some(t=>t.id===x.tenant_id)).map(x=>({...x,plan:JSON.parse(x.plan_snapshot),invoice:ledger.payments.list().find(i=>i.recordId===x.source_id)||null})),paymentReady:ledger.payments.status().ready};}
  async function subscriptionCheckout(account,input){const t=store.tenant(input.tenantId);if(!t)throw fail('Empresa não encontrada.',404);store.requireMember(account,t,{admin:true,active:false});const plan=db.prepare('SELECT * FROM plans WHERE id=? AND published=1').get(input.planId);if(!plan)throw fail('Plano indisponível.',404);const readiness=ledger.payments.status();if(!readiness.ready)throw fail('O administrador da plataforma precisa concluir a configuração de recebimentos dos planos.',409);
+  // Uma solicitação existente vira cobrança online quando o Mercado Pago da plataforma estiver pronto.
+  const requested=db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status='requested' ORDER BY created_at DESC LIMIT 1").get(t.id);
+  if(requested){const snapshot=JSON.parse(requested.plan_snapshot);if(snapshot.id!==plan.id)throw fail('Existe uma solicitação de outro plano. Cancele-a antes de contratar este.',409);const source='subscription-'+requested.id,customerId='tenant-'+t.id;if(!ledger.get('clientes',customerId))ledger.saveRecord('clientes',{name:t.name,email:account.email,kind:'Pessoa jurídica'},customerId);if(!ledger.get('cobrancas-avulso',source))ledger.saveRecord('cobrancas-avulso',{customerId,name:snapshot.name+' · '+t.name,value:snapshot.amount_cents/100,status:'Pendente',dueDate:store.now().slice(0,10)},source);db.prepare("UPDATE subscription_charges SET source_id=?,status='pending' WHERE id=? AND status='requested'").run(source,requested.id);store.audit(account.id,'subscription_checkout',requested.id);return ledger.payments.createCheckout('cobrancas-avulso',source,account.id);}
   let charge=db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").get(t.id);
   if(charge&&JSON.parse(charge.plan_snapshot).id!==plan.id)throw fail('Já existe uma cobrança pendente de outro plano. Consulte a administração antes de criar outra.',409);
   if(!charge){const e=await engine(t);charge=db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").get(t.id);if(charge){if(JSON.parse(charge.plan_snapshot).id!==plan.id)throw fail('Já existe uma cobrança pendente de outro plano.',409);return ledger.payments.createCheckout('cobrancas-avulso',charge.source_id,account.id);}if(e.business.rows('quadras').length>plan.court_limit)throw fail('O número de quadras excede o limite deste plano.',409);const id=randomUUID(),source='subscription-'+id;const customerId='tenant-'+t.id;if(!ledger.get('clientes',customerId))ledger.saveRecord('clientes',{name:t.name,email:account.email,kind:'Pessoa jurídica'},customerId);ledger.saveRecord('cobrancas-avulso',{customerId,name:plan.name+' · '+t.name,value:plan.amount_cents/100,status:'Pendente',dueDate:store.now().slice(0,10)},source);db.prepare('INSERT INTO subscription_charges VALUES(?,?,?,?,?,NULL,?)').run(id,t.id,source,JSON.stringify(plan),'pending',store.now());charge=db.prepare('SELECT * FROM subscription_charges WHERE id=?').get(id);store.audit(account.id,'subscription_checkout',id);}
@@ -46,6 +50,29 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
   const result=store.register(input,'',{onCompany:id=>{created=id;if(setup)onboarding.saveProfile(id,setup);}});
   if(setup&&created){const t=store.tenant(created);try{const e=await engine(t);seedArena(e.business,setup);const p=setup.profile;store.savePortal({id:t.owner_id},t,{published:false,title:t.name,description:'Reserve seu horário de '+[...new Set(setup.courts.map(c=>c.sport))].join(', ')+'.',address:formatAddress(p),phone:'('+p.phone.slice(0,2)+') '+p.phone.slice(2,-4)+'-'+p.phone.slice(-4)});onboarding.markSetup(t.id,'ready');}catch(error){onboarding.markSetup(t.id,'failed');store.audit(t.owner_id,'onboarding_seed_failed',t.id);}}
   return result;
+ }
+ // Contratação sem cobrança online: fica como solicitação até o administrador confirmar um pagamento recebido por fora ou o dono pagar pelo checkout.
+ async function subscriptionRequest(account,input){
+  const t=store.tenant(input.tenantId);if(!t)throw fail('Empresa não encontrada.',404);store.requireMember(account,t,{admin:true,active:false});
+  const plan=db.prepare('SELECT * FROM plans WHERE id=? AND published=1').get(input.planId);if(!plan)throw fail('Plano indisponível.',404);
+  if(db.prepare("SELECT 1 FROM subscription_charges WHERE tenant_id=? AND status='pending'").get(t.id))throw fail('Já existe uma cobrança online em aberto. Conclua ou aguarde o pagamento dela.',409);
+  const e=await engine(t);if(e.business.rows('quadras').length>plan.court_limit)throw fail('O número de quadras excede o limite deste plano.',409);
+  return store.transaction(()=>{
+   const open=db.prepare("SELECT * FROM subscription_charges WHERE tenant_id=? AND status='requested'").get(t.id);
+   if(open){db.prepare('UPDATE subscription_charges SET plan_snapshot=?,created_at=? WHERE id=?').run(JSON.stringify(plan),store.now(),open.id);store.audit(account.id,'subscription_request_change',t.id);return {id:open.id,status:'requested'};}
+   const id=randomUUID();db.prepare('INSERT INTO subscription_charges VALUES(?,?,?,?,?,NULL,?)').run(id,t.id,'request-'+id,JSON.stringify(plan),'requested',store.now());store.audit(account.id,'subscription_request',t.id);return {id,status:'requested'};
+  });
+ }
+ function cancelRequest(account,id,{admin=false}={}){
+  const charge=db.prepare('SELECT * FROM subscription_charges WHERE id=?').get(id);if(!charge)throw fail('Solicitação não encontrada.',404);
+  if(!admin)store.requireMember(account,store.tenant(charge.tenant_id),{admin:true,active:false});
+  if(charge.status!=='requested')throw fail('Só solicitações ainda não pagas podem ser canceladas.',409);
+  db.prepare("UPDATE subscription_charges SET status='cancelled' WHERE id=?").run(id);store.audit(account.id,'subscription_request_cancel',charge.tenant_id);return {ok:true};
+ }
+ // Confirmação manual só para solicitações sem checkout, evitando receber duas vezes pela mesma contratação.
+ function confirmManualPayment(account,id,note){
+  const result=store.transaction(()=>{const charge=db.prepare('SELECT * FROM subscription_charges WHERE id=?').get(id);if(!charge)throw fail('Solicitação não encontrada.',404);if(charge.status!=='requested')throw fail('Só solicitações sem cobrança online podem ser confirmadas manualmente.',409);db.prepare("UPDATE subscription_charges SET status='manual_paid',paid_at=? WHERE id=?").run(store.now(),charge.id);store.audit(account.id,'subscription_manual_paid',charge.tenant_id);if(note)store.audit(account.id,'subscription_manual_note',String(note).trim().slice(0,200));return {ok:true};});
+  syncSubscriptions();return result;
  }
  function csrf(req,session){if(!session)throw fail('Entre para continuar.',401);if(req.method!=='GET'&&req.headers['x-csrf-token']!==session.csrf)throw fail('Sessão inválida. Atualize a página.',403);return session.account;}
  const administrator=account=>{if(!account.superadmin)throw fail('Acesso restrito à administração da plataforma.',403);};
@@ -101,6 +128,8 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
    const account=csrf(req,session);
    if(path==='/api/auth/logout'&&req.method==='POST'){store.logout(res,session);json(res,200,{ok:true});return;}
    if(path==='/api/subscriptions'&&req.method==='GET'){json(res,200,subscriptionData(account));return;}
+   if(path==='/api/subscriptions/request'&&req.method==='POST'){json(res,201,await subscriptionRequest(account,await readJSON(req)));return;}
+   const ownCharge=path.match(/^\/api\/subscriptions\/([a-f0-9-]{36})\/cancel$/);if(ownCharge&&req.method==='POST'){json(res,200,cancelRequest(account,ownCharge[1]));return;}
    if(path==='/api/subscriptions/checkout'&&req.method==='POST'){json(res,201,await subscriptionCheckout(account,await readJSON(req)));return;}
    if(path.startsWith('/api/admin/')){
     administrator(account);
@@ -108,6 +137,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
     const plan=path.match(/^\/api\/admin\/plans(?:\/([a-zA-Z0-9-]+))?$/);if(plan&&['POST','PUT'].includes(req.method)){if(req.method==='PUT'&&!store.plans(false).some(p=>p.id===plan[1]))throw fail('Plano não encontrado.',404);json(res,200,store.savePlan(account,await readJSON(req),plan[1]||undefined));return;}
     const company=path.match(/^\/api\/admin\/tenants\/([a-f0-9-]{36})(?:\/(access|reset-owner))?$/);if(company&&req.method==='POST'){const t=store.tenant(company[1]);if(!t)throw fail('Empresa não encontrada.',404);if(company[2]==='access'){const input=await readJSON(req);if(!['manual','disabled','subscription'].includes(input.mode))throw fail('Modo inválido.');db.prepare('UPDATE tenants SET access_mode=? WHERE id=?').run(input.mode,t.id);store.audit(account.id,'set_access_'+input.mode,t.id);json(res,200,{ok:true});return;}if(company[2]==='reset-owner'){store.transaction(()=>store.queueToken(store.accountById(t.owner_id),'reset'));store.audit(account.id,'request_password_reset',t.owner_id);void integrations.flush().catch(()=>{});json(res,200,{ok:true,mailQueued:true});return;}}
     const provider=path.match(/^\/api\/admin\/integrations\/(smtp|mercadopago)(?:\/(verify|flush))?$/);if(provider){const[,name,action]=provider;if(req.method==='GET'&&!action){json(res,200,integrations.status('platform',name));return;}if(req.method==='PUT'&&!action){integrations.save('platform',name,await readJSON(req));if(name==='mercadopago')invalidateMerchant(ledger);store.audit(account.id,'configure_platform_'+name,'platform');json(res,200,integrations.status('platform',name));return;}if(req.method==='POST'&&action==='verify'){json(res,200,name==='smtp'?await integrations.verifySmtp():await ledger.payments.verifyConnection(account.id));return;}if(req.method==='POST'&&action==='flush'&&name==='smtp'){await integrations.flush();json(res,200,{ok:true});return;}throw fail('Método inválido.',405);}
+    const adminCharge=path.match(/^\/api\/admin\/charges\/([a-f0-9-]{36})\/(confirm|cancel)$/);if(adminCharge&&req.method==='POST'){const input=await readJSON(req);json(res,200,adminCharge[2]==='cancel'?cancelRequest(account,adminCharge[1],{admin:true}):confirmManualPayment(account,adminCharge[1],input.note));return;}
     if(path==='/api/admin/finance'&&req.method==='PUT'){const input=await readJSON(req);if(input.accountName)ledger.saveRecord('contas-bancarias',{name:input.accountName,status:'Ativo'},'platform-receipts');json(res,200,ledger.payments.saveSettings({accountId:'platform-receipts',installments:input.installments||1},account.id));return;}
     if(path==='/api/admin/payments/reconcile'&&req.method==='POST'){const input=await readJSON(req);const result=await ledger.payments.reconcile(input.paymentId,account.id);syncSubscriptions();json(res,200,result);return;}
     if(path==='/api/admin/payments'&&req.method==='GET'){json(res,200,{invoices:ledger.payments.list(),events:ledger.payments.history()});return;}

@@ -505,6 +505,82 @@ body.is-portal{background:#eef0ea}
 .ticket::after{content:"";position:absolute;left:87px;top:14px;bottom:14px;border-left:2px dashed var(--line)}
 .ticket:has(.actions)::after{bottom:64px}
 
+/* ===== Acabamento sóbrio (painéis de trabalho): contorno fino, cantos contidos, rótulos sem caixa-alta ===== */
+:root{--bezel:0 0 0 1px rgba(12,18,34,.08),0 1px 2px rgba(12,18,34,.05)}
+.card,.court-card,.ticket{border-radius:14px}
+.wizard-card{border-radius:18px}
+.score,.plan-tile,.tablewrap{border-radius:12px}
+.plan-tile.new{border-radius:12px}
+.score.hero-score{box-shadow:0 0 0 1px var(--ink)}
+.kv dt,th,.side-label,.score .k,.step-label,.slot-group>span{text-transform:none;letter-spacing:0}
+.kv dt{font-size:12.5px;font-weight:600;color:var(--text-3)}
+.kv dd{font-weight:600}
+th{font-size:12.5px;font-weight:600;color:var(--text-3);background:var(--surface)}
+.score .k{font-size:13px;font-weight:600}
+.side-label{font-size:12px;font-weight:600;color:#5d6780}
+.step-label{font-size:12.5px;font-weight:700;color:var(--text-3)}
+.avatar{background:#e8eae3!important;color:var(--ink);box-shadow:inset 0 0 0 1px rgba(12,18,34,.08);border-radius:10px;font-family:var(--body);font-weight:800}
+.shell-side .avatar{background:#232d49!important;color:#fff;box-shadow:none}
+.chip{border:0;background:#eef0ea;font-weight:700}
+.chip::before{width:6px;height:6px}
+.chip.ok{background:#e1f4e9}.chip.warn{background:#fdf1d6}.chip.bad{background:#fbe5e5}.chip.info{background:#e6eefc}
+
+/* Gaveta: folha única com seções divididas */
+.drawer{background:var(--surface)}
+.drawer>header{border-bottom:1px solid var(--line)}
+.drawer-body{padding:0;gap:0}
+.drawer .card{box-shadow:none;border-radius:0;background:transparent;padding:22px 24px;margin:0;border-bottom:1px solid var(--line)}
+.drawer .card .card-head{margin-bottom:14px}
+.drawer .card h3{font-size:15px}
+.drawer-body>.button,.drawer-body>.form-help,.drawer-body>p{margin:20px 24px}
+.drawer .tablewrap{box-shadow:none;border:1px solid var(--line);border-radius:10px}
+
+/* Contratações pendentes */
+.request-row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.request-row:last-child{border-bottom:0}
+.request-row b{display:block}
+.request-row small{margin-top:2px}
+.attention{border-left:3px solid var(--warn)}
+
+/* ===== Minhas arenas (área do dono) ===== */
+.owner-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:6px 0 26px}
+.owner-head h1{margin:0;font-size:30px}
+.owner-head p{margin:6px 0 0;color:var(--text-2)}
+.arena-panel{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);background:var(--surface);border-radius:14px;box-shadow:var(--bezel);overflow:hidden;margin-bottom:22px}
+.arena-main{padding:26px 28px}
+.arena-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.arena-title h2{margin:0;font-size:24px}
+.arena-link{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:600;color:var(--text-3);text-decoration:none}
+.arena-link:hover{color:var(--ink)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.facts div{padding:14px 16px 14px 0}
+.facts div+div{padding-left:16px;border-left:1px solid var(--line)}
+.facts dt{font-size:12.5px;font-weight:600;color:var(--text-3)}
+.facts dd{margin:4px 0 0;font-weight:700;font-size:15px}
+.plan-side{background:#f6f7f2;border-left:1px solid var(--line);padding:26px 26px}
+.plan-side h3{font-size:15px;margin:0 0 4px}
+.plan-state{margin:14px 0 18px;padding:14px 16px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 1px rgba(12,18,34,.08)}
+.plan-state b{display:block;font-size:16px}
+.plan-state small{margin-top:4px}
+.plan-list{display:grid;gap:8px;margin:12px 0 16px}
+.plan-option{position:relative;display:block;cursor:pointer}
+.plan-option input{position:absolute;opacity:0}
+.plan-option .line{display:grid;grid-template-columns:18px 1fr auto;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 1px rgba(12,18,34,.1);transition:box-shadow .2s var(--ease)}
+.plan-option .dot{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line-2);transition:box-shadow .2s var(--ease)}
+.plan-option b{font-size:14px}.plan-option small{margin-top:1px}
+.plan-option .price-col{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.plan-option .price-col small{font-weight:600}
+.plan-option:hover .line{box-shadow:0 0 0 1px rgba(12,18,34,.3)}
+.plan-option input:checked+.line{box-shadow:0 0 0 1.5px var(--ink)}
+.plan-option input:checked+.line .dot{box-shadow:inset 0 0 0 5px var(--ink);background:var(--volt)}
+.plan-option input:focus-visible+.line{outline:2px solid var(--ink);outline-offset:2px}
+.plan-option input:disabled+.line{opacity:.45;cursor:not-allowed}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:5px;background:var(--volt);color:var(--volt-ink);margin-left:6px;vertical-align:1px}
+.history h2{font-size:18px;margin:34px 0 12px}
+.empty-line{padding:22px 0;color:var(--text-3);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+@media (max-width:900px){.arena-panel{grid-template-columns:1fr}.plan-side{border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:560px){.facts{grid-template-columns:1fr 1fr}.facts div:nth-child(3){grid-column:1/-1;border-left:0;padding-left:0;border-top:1px solid var(--line)}.arena-main,.plan-side{padding:20px}}
+
 @media (max-width:1100px){.dash{grid-template-columns:1fr}}
 @media (max-width:980px){
  .auth{grid-template-columns:1fr}
