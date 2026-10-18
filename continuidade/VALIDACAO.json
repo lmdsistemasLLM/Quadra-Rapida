@@ -1,0 +1,32 @@
+{
+  "baseCommit": "b08650548ea6cbd02af7707c4cbc7d82385d50c6",
+  "verifiedAtUTC": "2026-10-17T21:18:58.006207+00:00",
+  "commands": [
+    {
+      "command": "npm run check",
+      "result": "passed"
+    },
+    {
+      "command": "npm test",
+      "result": "passed",
+      "tests": 42,
+      "passed": 42,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "runner": "Node 24.18.0, ambiente Linux; fixture databases temporários",
+  "currentExecutionEvidence": "evidencias/testes-atual.txt",
+  "browserEvidence": {
+    "historicalFiles": [
+      "docs/validacao-fidelidade.json",
+      "docs/validacao-financeiro.json",
+      "docs/validacao-plataforma.json"
+    ],
+    "localWithoutPublicUrl": "Cadastro e painel no Chromium passaram na etapa b086505; a evidência narrativa está na conversa disponível.",
+    "rerunDuringThisExport": false
+  },
+  "realProviderHomologationConfirmed": false,
+  "deploymentConfirmed": false,
+  "note": "Exportação não altera lógica de aplicação nem transforma testes fictícios em recebimentos/envios reais."
+}

@@ -1,0 +1,187 @@
+{
+  "source": "Instalação temporária nova do commit b086505; somente DDL, sem dados.",
+  "master": [
+    {
+      "type": "table",
+      "name": "accounts",
+      "tbl_name": "accounts",
+      "sql": "CREATE TABLE accounts(id TEXT PRIMARY KEY,kind TEXT NOT NULL,tenant_id TEXT NOT NULL DEFAULT '',name TEXT NOT NULL,email TEXT NOT NULL,password TEXT NOT NULL,verified INTEGER NOT NULL DEFAULT 0,superadmin INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,UNIQUE(kind,tenant_id,email))"
+    },
+    {
+      "type": "table",
+      "name": "auth_sessions",
+      "tbl_name": "auth_sessions",
+      "sql": "CREATE TABLE auth_sessions(token_hash TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),csrf TEXT NOT NULL,expires_at INTEGER NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "auth_tokens",
+      "tbl_name": "auth_tokens",
+      "sql": "CREATE TABLE auth_tokens(token_hash TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),purpose TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at TEXT)"
+    },
+    {
+      "type": "table",
+      "name": "customer_links",
+      "tbl_name": "customer_links",
+      "sql": "CREATE TABLE customer_links(tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,local_id TEXT NOT NULL,PRIMARY KEY(tenant_id,account_id))"
+    },
+    {
+      "type": "table",
+      "name": "integrations",
+      "tbl_name": "integrations",
+      "sql": "CREATE TABLE integrations(scope TEXT NOT NULL,provider TEXT NOT NULL,encrypted TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(scope,provider))"
+    },
+    {
+      "type": "table",
+      "name": "mail_outbox",
+      "tbl_name": "mail_outbox",
+      "sql": "CREATE TABLE mail_outbox(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL,status TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,last_attempt TEXT)"
+    },
+    {
+      "type": "table",
+      "name": "memberships",
+      "tbl_name": "memberships",
+      "sql": "CREATE TABLE memberships(tenant_id TEXT NOT NULL REFERENCES tenants(id),account_id TEXT NOT NULL REFERENCES accounts(id),role TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(tenant_id,account_id))"
+    },
+    {
+      "type": "table",
+      "name": "notifications",
+      "tbl_name": "notifications",
+      "sql": "CREATE TABLE notifications(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,title TEXT NOT NULL,content TEXT NOT NULL,read_at TEXT,created_at TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "plans",
+      "tbl_name": "plans",
+      "sql": "CREATE TABLE plans(id TEXT PRIMARY KEY,name TEXT NOT NULL,amount_cents INTEGER NOT NULL,period_months INTEGER NOT NULL,court_limit INTEGER NOT NULL,published INTEGER NOT NULL DEFAULT 0,description TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "platform_audit",
+      "tbl_name": "platform_audit",
+      "sql": "CREATE TABLE platform_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created_at TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "portal_settings",
+      "tbl_name": "portal_settings",
+      "sql": "CREATE TABLE portal_settings(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),data TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "public_bookings",
+      "tbl_name": "public_bookings",
+      "sql": "CREATE TABLE public_bookings(tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,booking_id TEXT NOT NULL,idempotency_key TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(tenant_id,booking_id),UNIQUE(tenant_id,account_id,idempotency_key))"
+    },
+    {
+      "type": "table",
+      "name": "rate_limits",
+      "tbl_name": "rate_limits",
+      "sql": "CREATE TABLE rate_limits(key TEXT PRIMARY KEY,count INTEGER NOT NULL,expires_at INTEGER NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "referrals",
+      "tbl_name": "referrals",
+      "sql": "CREATE TABLE referrals(code TEXT PRIMARY KEY,tenant_id TEXT NOT NULL UNIQUE,referred_by TEXT)"
+    },
+    {
+      "type": "table",
+      "name": "subscription_charges",
+      "tbl_name": "subscription_charges",
+      "sql": "CREATE TABLE subscription_charges(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id),source_id TEXT NOT NULL UNIQUE,plan_snapshot TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',paid_at TEXT,created_at TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "tenants",
+      "tbl_name": "tenants",
+      "sql": "CREATE TABLE tenants(id TEXT PRIMARY KEY,slug TEXT NOT NULL UNIQUE,name TEXT NOT NULL,owner_id TEXT NOT NULL REFERENCES accounts(id),access_mode TEXT NOT NULL DEFAULT 'subscription',paid_until TEXT,created_at TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "whatsapp_messages",
+      "tbl_name": "whatsapp_messages",
+      "sql": "CREATE TABLE whatsapp_messages(id TEXT PRIMARY KEY,scope TEXT NOT NULL,provider_id TEXT UNIQUE,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)"
+    }
+  ],
+  "business": [
+    {
+      "type": "table",
+      "name": "audit",
+      "tbl_name": "audit",
+      "sql": "CREATE TABLE audit(id INTEGER PRIMARY KEY,time TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,module TEXT NOT NULL,record_id TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "invoices",
+      "tbl_name": "invoices",
+      "sql": "CREATE TABLE invoices(\n   id TEXT PRIMARY KEY,source_module TEXT NOT NULL,source_id TEXT NOT NULL,\n   billing_module TEXT NOT NULL,billing_id TEXT NOT NULL,description TEXT NOT NULL,\n   amount_cents INTEGER NOT NULL CHECK(amount_cents>0),currency TEXT NOT NULL CHECK(currency='BRL'),\n   account_id TEXT NOT NULL,environment TEXT NOT NULL CHECK(environment IN ('test','production')),\n   merchant_id TEXT NOT NULL,status TEXT NOT NULL,preference_id TEXT,checkout_url TEXT,idempotency_key TEXT NOT NULL UNIQUE,\n   created_at TEXT NOT NULL,updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,created_by TEXT NOT NULL,\n   UNIQUE(source_module,source_id)\n  )"
+    },
+    {
+      "type": "table",
+      "name": "payment_events",
+      "tbl_name": "payment_events",
+      "sql": "CREATE TABLE payment_events(\n   id TEXT PRIMARY KEY,invoice_id TEXT REFERENCES invoices(id),payment_id TEXT,\n   event_type TEXT NOT NULL,detail TEXT NOT NULL,created_at TEXT NOT NULL,snapshot TEXT NOT NULL DEFAULT '{}'\n  )"
+    },
+    {
+      "type": "table",
+      "name": "provider_payments",
+      "tbl_name": "provider_payments",
+      "sql": "CREATE TABLE provider_payments(\n   id TEXT PRIMARY KEY,invoice_id TEXT NOT NULL REFERENCES invoices(id),status TEXT NOT NULL,\n   amount_cents INTEGER NOT NULL,refunded_cents INTEGER NOT NULL DEFAULT 0,fee_cents INTEGER,\n   method TEXT NOT NULL,approved_at TEXT,provider_updated_at TEXT NOT NULL,updated_at TEXT NOT NULL\n  )"
+    },
+    {
+      "type": "table",
+      "name": "records",
+      "tbl_name": "records",
+      "sql": "CREATE TABLE records(id TEXT PRIMARY KEY,module TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT)"
+    },
+    {
+      "type": "table",
+      "name": "reports",
+      "tbl_name": "reports",
+      "sql": "CREATE TABLE reports(id TEXT PRIMARY KEY,name TEXT NOT NULL,module TEXT NOT NULL,content BLOB NOT NULL,created_at TEXT NOT NULL,record_count INTEGER NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "schema_migrations",
+      "tbl_name": "schema_migrations",
+      "sql": "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "sessions",
+      "tbl_name": "sessions",
+      "sql": "CREATE TABLE sessions(\n   token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n   csrf TEXT NOT NULL,expires_at INTEGER NOT NULL\n  )"
+    },
+    {
+      "type": "table",
+      "name": "settings",
+      "tbl_name": "settings",
+      "sql": "CREATE TABLE settings(key TEXT PRIMARY KEY,data TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "users",
+      "tbl_name": "users",
+      "sql": "CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL, created_at TEXT, last_login TEXT)"
+    },
+    {
+      "type": "table",
+      "name": "webhook_receipts",
+      "tbl_name": "webhook_receipts",
+      "sql": "CREATE TABLE webhook_receipts(\n   fingerprint TEXT PRIMARY KEY,payment_id TEXT NOT NULL,received_at TEXT NOT NULL\n  )"
+    },
+    {
+      "type": "index",
+      "name": "provider_payments_invoice",
+      "tbl_name": "provider_payments",
+      "sql": "CREATE INDEX provider_payments_invoice ON provider_payments(invoice_id)"
+    },
+    {
+      "type": "index",
+      "name": "records_module",
+      "tbl_name": "records",
+      "sql": "CREATE INDEX records_module ON records(module,deleted_at)"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+Verificação do código-base b086505 antes da exportação.
+Comandos: npm run check e npm test.
+A fase sintática terminou sem erro antes da saída abaixo.
+
+npm notice
+npm notice New major version of npm available! 11.16.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice
+
+> quadrinha-platform@0.3.0 test
+> node --test tests/*.test.mjs
+
+✔ dashboard calcula valores atuais, período anterior e capacidade pelos horários reais (27.168317ms)
+✔ indicadores vazios não inventam crescimento nem geram NaN e estornos reduzem lucro (1.20125ms)
+✔ cobrança da agenda não duplica a inadimplência e dias fechados não geram capacidade (0.469833ms)
+✔ checkout usa valor do servidor, reutiliza preferência e não expõe credenciais (207.567528ms)
+✔ notificação inválida e retorno do checkout não confirmam recebimento (178.169858ms)
+✔ aprovação via webhook é idempotente, lança receita e taxa sem duplicação (99.528012ms)
+✔ conciliação recusa valor, moeda, recebedor e ambiente divergentes (104.961905ms)
+✔ pagamento pendente não gera receita; atualização atrasada não desfaz aprovação (90.2908ms)
+✔ estorno parcial e total preservam histórico e não duplicam despesas (128.133409ms)
+✔ dois pagamentos aprovados exigem revisão sem segunda receita (97.157523ms)
+✔ resposta incerta não é repetida como nova cobrança e não vaza erro do provedor (94.410689ms)
+✔ banco demonstrativo e homologação no banco operacional não geram checkout externo (135.138183ms)
+✔ assinatura aceita o manifesto correto e recusa modificação e replay expirado (0.570625ms)
+✔ permissões financeiras impedem consulta de gravar e atendente de configurar credenciais (229.147041ms)
+✔ sessões persistem no reinício e logout revoga a sessão no banco (55.218083ms)
+✔ banco operacional novo preserva contas, mantém origem e não copia dados fictícios (146.747789ms)
+✔ três áreas: cadastro exige e-mail, token é único, cliente não vira administrador (437.113966ms)
+✔ isolamento por empresa, permissões, credenciais e bloqueio imediato das sessões existentes (357.175368ms)
+✔ portal só aceita usuário verificado, calcula preço, impede conflito e mantém reservas privadas (542.382464ms)
+✔ Checkout da reserva usa a chave da arena; assinatura usa só a chave da plataforma (478.199025ms)
+✔ recuperação pelo administrador envia link, revoga sessões e não devolve senha (355.892255ms)
+✔ convite de equipe não redefine senha de outra conta e usuário consulta não configura gateway (352.185739ms)
+✔ WhatsApp real adapter usa modelo aprovado e só webhook assinado registra entrega (201.987306ms)
+✔ banco mestre, sessões e cofre sobrevivem a reinício sem trocar a chave local (46.352428ms)
+✔ sem APP_PUBLIC_URL, usa a porta local para e-mails sem aceitar Host como origem e mantém pagamentos bloqueados (441.371765ms)
+✔ sem endereço público e vinculado a interface externa, não cria links locais de cadastro (93.774758ms)
+✔ página inicial e recursos públicos carregam sem autenticação (177.072077ms)
+✔ arquivos públicos são reconhecidos em caminhos Windows e POSIX sem permitir escape (1.299378ms)
+✔ acesso inicial, sessão, CSRF e restrição de origem (244.413616ms)
+✔ reservas impedem sobreposição, permitem horários adjacentes e calculam a tarifa no servidor (83.057397ms)
+✔ uma recorrência com conflito é revertida integralmente (77.809934ms)
+✔ recebimentos são idempotentes e cobranças de reserva não duplicam receita (110.336545ms)
+✔ pedidos controlam estoque, não baixam novamente ao receber e cancelamento aberto devolve produtos (92.10105ms)
+✔ turmas respeitam vagas e impedem matrícula duplicada (83.486145ms)
+✔ usuários de consulta não podem alterar registros e o último administrador é preservado (161.96121ms)
+✔ os dados continuam após reiniciar o servidor com o mesmo banco (144.638635ms)
+✔ bloqueios entre quadras impedem conflito nas duas direções e preservam a grade (71.128277ms)
+✔ horários cadastrados controlam abertura, fechamento e dia sem atendimento (61.433794ms)
+✔ mensalidades são geradas uma vez por sócio e mês com vencimento válido (74.748776ms)
+✔ importação de produtos é atômica e não deixa importação parcial (54.708819ms)
+✔ arquivos de relatório preservam o retrato gerado, filtros e resumo (83.442829ms)
+✔ atualização migra a tabela antiga de usuários sem perder contas (13.23704ms)
+ℹ tests 42
+ℹ suites 0
+ℹ pass 42
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3486.038892
+npm notice
+npm notice New major version of npm available! 11.16.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice
+

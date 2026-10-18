@@ -1,0 +1,2096 @@
+{
+  "source": "modules.mjs @ b086505",
+  "note": "Definições estáticas; não contém registros de clientes nem credenciais.",
+  "modules": [
+    {
+      "key": "quadras",
+      "title": "Quadras",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "floor",
+          "label": "Piso",
+          "type": "select",
+          "options": [
+            "Areia",
+            "Sintético",
+            "Madeira",
+            "Concreto",
+            "Saibro"
+          ]
+        },
+        {
+          "key": "sport",
+          "label": "Esporte principal",
+          "type": "select",
+          "options": [
+            "Futebol de Campo",
+            "Futebol Society",
+            "Futsal",
+            "Futebol de Areia",
+            "Showbol",
+            "Tênis",
+            "Pádel",
+            "Voleibol",
+            "Handebol",
+            "Basquete",
+            "Squash",
+            "Bocha",
+            "Beach Tennis",
+            "Futevôlei",
+            "Sinuca (Snooker)",
+            "Videogame",
+            "Peteca de Areia",
+            "Outro",
+            "Natação",
+            "Patinação",
+            "Hóquei no Gelo",
+            "Curling",
+            "Vôlei de Praia",
+            "Cross training",
+            "Funcional",
+            "Pickleball",
+            "Paintball",
+            "Câmbio",
+            "Handebol de Areia"
+          ]
+        },
+        {
+          "key": "covered",
+          "label": "Coberta",
+          "type": "select",
+          "options": [
+            "Sim",
+            "Não"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "position",
+          "label": "Posição",
+          "type": "number"
+        },
+        {
+          "key": "online",
+          "label": "Exibida na reserva online",
+          "type": "select",
+          "options": [
+            "Sim",
+            "Não"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        },
+        {
+          "key": "sports",
+          "label": "Esportes",
+          "type": "multi",
+          "options": [
+            "Futebol de Campo",
+            "Futebol Society",
+            "Futsal",
+            "Futebol de Areia",
+            "Showbol",
+            "Tênis",
+            "Pádel",
+            "Voleibol",
+            "Handebol",
+            "Basquete",
+            "Squash",
+            "Bocha",
+            "Beach Tennis",
+            "Futevôlei",
+            "Sinuca (Snooker)",
+            "Videogame",
+            "Peteca de Areia",
+            "Outro",
+            "Natação",
+            "Patinação",
+            "Hóquei no Gelo",
+            "Curling",
+            "Vôlei de Praia",
+            "Cross training",
+            "Funcional",
+            "Pickleball",
+            "Paintball",
+            "Câmbio",
+            "Handebol de Areia"
+          ]
+        },
+        {
+          "key": "showNotes",
+          "label": "Exibir campo de observação na reserva",
+          "type": "select",
+          "options": [
+            "Não",
+            "Sim"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notesTitle",
+          "label": "Título do campo de observação",
+          "type": "text"
+        },
+        {
+          "key": "notesRequired",
+          "label": "Observação obrigatória",
+          "type": "select",
+          "options": [
+            "Não",
+            "Sim"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "onlineStartLimit",
+          "label": "Limitar início das reservas online",
+          "type": "checkbox"
+        },
+        {
+          "key": "fullDay",
+          "label": "Permitir reserva por período integral",
+          "type": "checkbox"
+        },
+        {
+          "key": "fullDayValue",
+          "label": "Valor do período integral (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "ignoreDailyLimit",
+          "label": "Ignorar limite de horas por dia",
+          "type": "checkbox"
+        }
+      ],
+      "columns": [
+        "name",
+        "floor",
+        "sport",
+        "covered",
+        "position",
+        "online"
+      ]
+    },
+    {
+      "key": "tarifas",
+      "title": "Tarifas",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome da tarifa",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "courtId",
+          "label": "Quadra",
+          "type": "ref",
+          "ref": "quadras",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor por hora (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "label": "Tipo",
+          "type": "select",
+          "options": [
+            "Avulsa",
+            "Mensalista",
+            "Aula"
+          ]
+        },
+        {
+          "key": "start",
+          "label": "Horário inicial",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "end",
+          "label": "Horário final",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        },
+        {
+          "key": "days",
+          "label": "Dias da semana",
+          "type": "multi",
+          "options": [
+            "Segunda",
+            "Terça",
+            "Quarta",
+            "Quinta",
+            "Sexta",
+            "Sábado",
+            "Domingo"
+          ]
+        },
+        {
+          "key": "duration",
+          "label": "Duração",
+          "type": "select",
+          "options": [
+            "Todas",
+            "30 minutos",
+            "1 hora",
+            "1h30",
+            "2 horas"
+          ]
+        },
+        {
+          "key": "modality",
+          "label": "Modalidade",
+          "type": "select",
+          "options": [
+            "Avulsa",
+            "Mensalista",
+            "Aula"
+          ]
+        }
+      ],
+      "columns": [
+        "name",
+        "courtId",
+        "value",
+        "kind",
+        "start",
+        "end"
+      ]
+    },
+    {
+      "key": "clientes",
+      "title": "Clientes",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome / Razão social",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "label": "Tipo",
+          "type": "select",
+          "options": [
+            "Pessoa física",
+            "Pessoa jurídica"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "document",
+          "label": "CPF / CNPJ",
+          "type": "text"
+        },
+        {
+          "key": "email",
+          "label": "E-mail",
+          "type": "email"
+        },
+        {
+          "key": "phone",
+          "label": "Celular",
+          "type": "tel"
+        },
+        {
+          "key": "telephone",
+          "label": "Telefone",
+          "type": "tel"
+        },
+        {
+          "key": "birth",
+          "label": "Nascimento",
+          "type": "date"
+        },
+        {
+          "key": "zip",
+          "label": "CEP",
+          "type": "text"
+        },
+        {
+          "key": "address",
+          "label": "Endereço",
+          "type": "text"
+        },
+        {
+          "key": "number",
+          "label": "Número",
+          "type": "text"
+        },
+        {
+          "key": "district",
+          "label": "Bairro",
+          "type": "text"
+        },
+        {
+          "key": "city",
+          "label": "Cidade",
+          "type": "text"
+        },
+        {
+          "key": "state",
+          "label": "Estado",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "email",
+        "phone",
+        "city",
+        "state"
+      ]
+    },
+    {
+      "key": "materiais",
+      "title": "Materiais",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "label": "Quantidade",
+          "type": "number"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        },
+        {
+          "key": "online",
+          "label": "Exibido na Reserva Online",
+          "type": "select",
+          "options": [
+            "Sim",
+            "Não"
+          ]
+        }
+      ],
+      "columns": [
+        "name",
+        "value",
+        "quantity",
+        "status"
+      ]
+    },
+    {
+      "key": "socios",
+      "title": "Sócios",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "customerId",
+          "label": "Cliente",
+          "type": "ref",
+          "ref": "clientes",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Mensalidade (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "dueDay",
+          "label": "Dia de vencimento",
+          "type": "number"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "customerId",
+        "name",
+        "value",
+        "dueDay",
+        "status"
+      ]
+    },
+    {
+      "key": "cobrancas-socios",
+      "title": "Cobranças Sócios",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "memberId",
+          "label": "Sócio",
+          "type": "ref",
+          "ref": "socios",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Descrição",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "dueDate",
+          "label": "Vencimento",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Pendente",
+            "Recebido",
+            "Cancelado",
+            "Estornado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "memberId",
+        "name",
+        "value",
+        "dueDate",
+        "status"
+      ]
+    },
+    {
+      "key": "agenda",
+      "title": "Agenda / Locações",
+      "group": "Agenda",
+      "fields": [
+        {
+          "key": "courtId",
+          "label": "Quadra",
+          "type": "ref",
+          "ref": "quadras",
+          "required": true
+        },
+        {
+          "key": "customerId",
+          "label": "Cliente",
+          "type": "ref",
+          "ref": "clientes",
+          "required": true
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "start",
+          "label": "Início",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "end",
+          "label": "Fim",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "tariffId",
+          "label": "Tarifa",
+          "type": "ref",
+          "ref": "tarifas",
+          "required": false
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "label": "Tipo",
+          "type": "select",
+          "options": [
+            "Avulsa",
+            "Mensalista",
+            "Aula",
+            "Evento",
+            "Reposição"
+          ]
+        },
+        {
+          "key": "status",
+          "label": "Pagamento",
+          "type": "select",
+          "options": [
+            "Pendente",
+            "Recebido",
+            "Cancelado",
+            "Estornado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "date",
+        "start",
+        "end",
+        "courtId",
+        "customerId",
+        "value",
+        "kind",
+        "status"
+      ]
+    },
+    {
+      "key": "cobrancas-agenda",
+      "title": "Cobranças Agenda",
+      "group": "Agenda",
+      "fields": [
+        {
+          "key": "bookingId",
+          "label": "Reserva",
+          "type": "ref",
+          "ref": "agenda",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Descrição",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "dueDate",
+          "label": "Vencimento",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Pendente",
+            "Recebido",
+            "Cancelado",
+            "Estornado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "bookingId",
+        "name",
+        "value",
+        "dueDate",
+        "status"
+      ]
+    },
+    {
+      "key": "escolinha",
+      "title": "Gestão de Aulas",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome da turma",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "teacher",
+          "label": "Professor",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "courtId",
+          "label": "Quadra",
+          "type": "ref",
+          "ref": "quadras",
+          "required": true
+        },
+        {
+          "key": "sport",
+          "label": "Esporte",
+          "type": "select",
+          "options": [
+            "Beach Tennis",
+            "Futebol",
+            "Tênis",
+            "Futevôlei",
+            "Vôlei",
+            "Outro"
+          ]
+        },
+        {
+          "key": "day",
+          "label": "Dia",
+          "type": "select",
+          "options": [
+            "Segunda",
+            "Terça",
+            "Quarta",
+            "Quinta",
+            "Sexta",
+            "Sábado",
+            "Domingo"
+          ]
+        },
+        {
+          "key": "start",
+          "label": "Início",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "end",
+          "label": "Fim",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "capacity",
+          "label": "Vagas",
+          "type": "number"
+        },
+        {
+          "key": "value",
+          "label": "Mensalidade (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "name",
+        "teacher",
+        "courtId",
+        "sport",
+        "day",
+        "start"
+      ]
+    },
+    {
+      "key": "matriculas",
+      "title": "Matrículas",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "classId",
+          "label": "Turma",
+          "type": "ref",
+          "ref": "escolinha",
+          "required": true
+        },
+        {
+          "key": "customerId",
+          "label": "Aluno",
+          "type": "ref",
+          "ref": "clientes",
+          "required": true
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "classId",
+        "customerId",
+        "date",
+        "status"
+      ]
+    },
+    {
+      "key": "categorias-produtos-lanchonete",
+      "title": "Categorias de Produtos",
+      "group": "Lanchonete",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "name",
+        "status"
+      ]
+    },
+    {
+      "key": "fornecedores-lanchonete",
+      "title": "Fornecedores",
+      "group": "Lanchonete",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "document",
+          "label": "CPF / CNPJ",
+          "type": "text"
+        },
+        {
+          "key": "email",
+          "label": "E-mail",
+          "type": "email"
+        },
+        {
+          "key": "phone",
+          "label": "Telefone",
+          "type": "tel"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "document",
+        "email",
+        "phone"
+      ]
+    },
+    {
+      "key": "produtos-lanchonete",
+      "title": "Produtos",
+      "group": "Lanchonete",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome do produto",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "categoryId",
+          "label": "Categoria",
+          "type": "ref",
+          "ref": "categorias-produtos-lanchonete",
+          "required": false
+        },
+        {
+          "key": "supplierId",
+          "label": "Fornecedor",
+          "type": "ref",
+          "ref": "fornecedores-lanchonete",
+          "required": false
+        },
+        {
+          "key": "barcode",
+          "label": "Código de barras",
+          "type": "text"
+        },
+        {
+          "key": "cost",
+          "label": "Custo (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Preço de venda (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "stock",
+          "label": "Estoque inicial",
+          "type": "number"
+        },
+        {
+          "key": "minimum",
+          "label": "Estoque mínimo",
+          "type": "number"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "name",
+        "categoryId",
+        "cost",
+        "value",
+        "stock",
+        "status"
+      ]
+    },
+    {
+      "key": "estoque-lanchonete",
+      "title": "Estoque",
+      "group": "Lanchonete",
+      "fields": [
+        {
+          "key": "productId",
+          "label": "Produto",
+          "type": "ref",
+          "ref": "produtos-lanchonete",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "label": "Movimento",
+          "type": "select",
+          "options": [
+            "Entrada",
+            "Saída"
+          ]
+        },
+        {
+          "key": "quantity",
+          "label": "Quantidade",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "productId",
+        "kind",
+        "quantity",
+        "date"
+      ]
+    },
+    {
+      "key": "mesas-lanchonete",
+      "title": "Mesas / Comandas",
+      "group": "Lanchonete",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome / Número",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Livre",
+            "Ocupada",
+            "Inativa"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "name",
+        "status"
+      ]
+    },
+    {
+      "key": "pedidos-lanchonete",
+      "title": "Pedidos",
+      "group": "Lanchonete",
+      "fields": [
+        {
+          "key": "tableId",
+          "label": "Mesa / Comanda",
+          "type": "ref",
+          "ref": "mesas-lanchonete",
+          "required": false
+        },
+        {
+          "key": "customerId",
+          "label": "Cliente",
+          "type": "ref",
+          "ref": "clientes",
+          "required": false
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "items",
+          "label": "Produtos",
+          "type": "items",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Aberto",
+            "Recebido",
+            "Cancelado",
+            "Estornado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "date",
+        "tableId",
+        "customerId",
+        "value",
+        "status"
+      ]
+    },
+    {
+      "key": "contas-bancarias",
+      "title": "Contas Bancárias",
+      "group": "Financeiro",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "bank",
+          "label": "Banco",
+          "type": "text"
+        },
+        {
+          "key": "agency",
+          "label": "Agência",
+          "type": "text"
+        },
+        {
+          "key": "account",
+          "label": "Conta",
+          "type": "text"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "name",
+        "bank",
+        "agency",
+        "account",
+        "status"
+      ]
+    },
+    {
+      "key": "categorias-financeiro",
+      "title": "Categorias Financeiro",
+      "group": "Financeiro",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "label": "Tipo",
+          "type": "select",
+          "options": [
+            "Receita",
+            "Despesa"
+          ]
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "name",
+        "kind",
+        "status"
+      ]
+    },
+    {
+      "key": "contatos-financeiro",
+      "title": "Contatos Financeiro",
+      "group": "Financeiro",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "document",
+          "label": "CPF / CNPJ",
+          "type": "text"
+        },
+        {
+          "key": "email",
+          "label": "E-mail",
+          "type": "email"
+        },
+        {
+          "key": "phone",
+          "label": "Telefone",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "document",
+        "email",
+        "phone"
+      ]
+    },
+    {
+      "key": "lancamentos",
+      "title": "Lançamentos",
+      "group": "Financeiro",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Descrição",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "label": "Tipo",
+          "type": "select",
+          "options": [
+            "Receita",
+            "Despesa"
+          ]
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "accountId",
+          "label": "Conta bancária",
+          "type": "ref",
+          "ref": "contas-bancarias",
+          "required": false
+        },
+        {
+          "key": "categoryId",
+          "label": "Categoria",
+          "type": "ref",
+          "ref": "categorias-financeiro",
+          "required": false
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Pendente",
+            "Recebido",
+            "Cancelado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        },
+        {
+          "key": "categoryType",
+          "label": "Tipo de despesa",
+          "type": "select",
+          "options": [
+            "Variável",
+            "Fixa"
+          ]
+        }
+      ],
+      "columns": [
+        "date",
+        "name",
+        "kind",
+        "value",
+        "accountId",
+        "status"
+      ]
+    },
+    {
+      "key": "cobrancas-avulso",
+      "title": "Cobranças Avulso",
+      "group": "Financeiro",
+      "fields": [
+        {
+          "key": "customerId",
+          "label": "Cliente",
+          "type": "ref",
+          "ref": "clientes",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Descrição",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "dueDate",
+          "label": "Vencimento",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Pendente",
+            "Recebido",
+            "Cancelado",
+            "Estornado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "customerId",
+        "name",
+        "value",
+        "dueDate",
+        "status"
+      ]
+    },
+    {
+      "key": "usuarios",
+      "title": "Usuários",
+      "group": "Configuração",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "E-mail",
+          "type": "email",
+          "required": true
+        },
+        {
+          "key": "password",
+          "label": "Senha (mínimo 10 caracteres)",
+          "type": "password"
+        },
+        {
+          "key": "role",
+          "label": "Permissão",
+          "type": "select",
+          "options": [
+            "Administrador",
+            "Atendente",
+            "Consulta"
+          ]
+        }
+      ],
+      "columns": [
+        "name",
+        "email",
+        "role"
+      ]
+    },
+    {
+      "key": "horarios",
+      "title": "Horários",
+      "group": "Configuração",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Descrição",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "day",
+          "label": "Dia",
+          "type": "select",
+          "options": [
+            "Todos os dias",
+            "Segunda",
+            "Terça",
+            "Quarta",
+            "Quinta",
+            "Sexta",
+            "Sábado",
+            "Domingo"
+          ]
+        },
+        {
+          "key": "start",
+          "label": "Abertura",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "end",
+          "label": "Fechamento",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "day",
+        "start",
+        "end",
+        "status"
+      ]
+    },
+    {
+      "key": "espacos-centro",
+      "title": "Espaços",
+      "group": "Configuração",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "capacity",
+          "label": "Capacidade",
+          "type": "number"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "name",
+        "capacity",
+        "status"
+      ]
+    },
+    {
+      "key": "bloqueios-quadras",
+      "title": "Bloqueios de Quadras",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "primaryCourtId",
+          "label": "Quadra Principal",
+          "type": "ref",
+          "ref": "quadras",
+          "required": true
+        },
+        {
+          "key": "secondaryCourtId",
+          "label": "Quadra Secundária",
+          "type": "ref",
+          "ref": "quadras",
+          "required": true
+        }
+      ],
+      "columns": [
+        "primaryCourtId",
+        "secondaryCourtId"
+      ]
+    },
+    {
+      "key": "professores",
+      "title": "Professores",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "E-mail",
+          "type": "email"
+        },
+        {
+          "key": "phone",
+          "label": "Telefone",
+          "type": "tel"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "email",
+        "phone",
+        "status"
+      ]
+    },
+    {
+      "key": "planos-aulas",
+      "title": "Planos",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Mensalidade (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "lessons",
+          "label": "Aulas por semana",
+          "type": "number"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "value",
+        "lessons",
+        "status"
+      ]
+    },
+    {
+      "key": "frequencias",
+      "title": "Controle de Frequência",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "registrationId",
+          "label": "Aluno matriculado",
+          "type": "ref",
+          "ref": "matriculas",
+          "required": true
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Presença",
+          "type": "select",
+          "options": [
+            "Presente",
+            "Falta",
+            "Justificada"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "registrationId",
+        "date",
+        "status"
+      ]
+    },
+    {
+      "key": "noticias-centro",
+      "title": "Notícias",
+      "group": "Configuração",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Título",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "content",
+          "label": "Conteúdo",
+          "type": "textarea",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Rascunho"
+          ]
+        }
+      ],
+      "columns": [
+        "name",
+        "status"
+      ]
+    },
+    {
+      "key": "notificacoes-app",
+      "title": "Notificações",
+      "group": "Configuração",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Título",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "content",
+          "label": "Mensagem",
+          "type": "textarea",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Rascunho"
+          ]
+        }
+      ],
+      "columns": [
+        "name",
+        "status"
+      ]
+    },
+    {
+      "key": "creditos",
+      "title": "Créditos",
+      "group": "Financeiro",
+      "fields": [
+        {
+          "key": "customerId",
+          "label": "Cliente",
+          "type": "ref",
+          "ref": "clientes",
+          "required": true
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "customerId",
+        "date",
+        "value"
+      ]
+    },
+    {
+      "key": "planos-socios",
+      "title": "Planos",
+      "group": "Cadastros",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome do plano",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Mensalidade (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "description",
+          "label": "Descrição",
+          "type": "textarea"
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "value",
+        "status"
+      ]
+    },
+    {
+      "key": "mensalidades-aulas",
+      "title": "Mensalidades",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "registrationId",
+          "label": "Aluno matriculado",
+          "type": "ref",
+          "ref": "matriculas",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Descrição",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "dueDate",
+          "label": "Vencimento",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Pendente",
+            "Recebido",
+            "Cancelado",
+            "Estornado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "registrationId",
+        "name",
+        "value",
+        "dueDate",
+        "status"
+      ]
+    },
+    {
+      "key": "cobrancas-aulas",
+      "title": "Cobranças",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "registrationId",
+          "label": "Aluno matriculado",
+          "type": "ref",
+          "ref": "matriculas",
+          "required": true
+        },
+        {
+          "key": "name",
+          "label": "Descrição",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "value",
+          "label": "Valor (R$)",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "dueDate",
+          "label": "Vencimento",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Pendente",
+            "Recebido",
+            "Cancelado",
+            "Estornado"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "registrationId",
+        "name",
+        "value",
+        "dueDate",
+        "status"
+      ]
+    },
+    {
+      "key": "contratos-aulas",
+      "title": "Modelo de Contrato",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Título",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "content",
+          "label": "Conteúdo do contrato",
+          "type": "textarea",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "Situação",
+          "type": "select",
+          "options": [
+            "Ativo",
+            "Inativo"
+          ],
+          "presentation": "radio"
+        }
+      ],
+      "columns": [
+        "name",
+        "status"
+      ]
+    },
+    {
+      "key": "aulas",
+      "title": "Aulas",
+      "group": "Aulas / Escolinha",
+      "fields": [
+        {
+          "key": "classId",
+          "label": "Turma",
+          "type": "ref",
+          "ref": "escolinha",
+          "required": true
+        },
+        {
+          "key": "date",
+          "label": "Data",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "start",
+          "label": "Horário inicial",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "end",
+          "label": "Horário final",
+          "type": "time",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "label": "Observações",
+          "type": "textarea"
+        }
+      ],
+      "columns": [
+        "classId",
+        "date",
+        "start",
+        "end"
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "preferencias",
+      "title": "Preferências",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Nome do centro esportivo",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "E-mail",
+          "type": "email"
+        },
+        {
+          "key": "phone",
+          "label": "Telefone",
+          "type": "text"
+        },
+        {
+          "key": "address",
+          "label": "Endereço",
+          "type": "text"
+        },
+        {
+          "key": "city",
+          "label": "Cidade",
+          "type": "text"
+        },
+        {
+          "key": "state",
+          "label": "Estado",
+          "type": "text"
+        },
+        {
+          "key": "defaultDuration",
+          "label": "Duração padrão",
+          "type": "select",
+          "options": [
+            "30",
+            "60",
+            "90",
+            "120"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "reserva-online",
+      "title": "Reserva Online",
+      "fields": [
+        {
+          "key": "status",
+          "label": "Reservas públicas",
+          "type": "select",
+          "options": [
+            "Desativadas"
+          ]
+        },
+        {
+          "key": "notice",
+          "label": "Mensagem para clientes",
+          "type": "textarea"
+        }
+      ]
+    }
+  ]
+}

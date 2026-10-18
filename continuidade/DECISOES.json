@@ -1,0 +1,86 @@
+[
+  {
+    "id": "D01",
+    "title": "Propriedade e referência",
+    "decision": "O usuário declarou ser proprietário do sistema de referência e pediu uma nova versão própria com mesma aparência e funções.",
+    "source": "Mensagens do usuário",
+    "implication": "Não importar dados reais nem gravar na referência durante observação."
+  },
+  {
+    "id": "D02",
+    "title": "Três áreas",
+    "decision": "Plataforma, dono da arena/equipe e jogador têm acessos e rotas próprios.",
+    "source": "Pedido explícito do usuário",
+    "implication": "Preservar autenticação e autorização no servidor."
+  },
+  {
+    "id": "D03",
+    "title": "Separação de dados",
+    "decision": "Demonstração inicial separada; evolução operacional sem copiar cadastros fictícios nem dados do original.",
+    "source": "Decisão do usuário e implementação subsequente",
+    "implication": "Não apagar bancos para atualizar nem aplicar testes em dados principais."
+  },
+  {
+    "id": "D04",
+    "title": "Pagamento online",
+    "decision": "Cartão e Pix pelo Checkout Pro, sem Point nesta etapa.",
+    "source": "Resposta explícita do usuário",
+    "implication": "Sem PAN no frontend/backend próprio e sem falsa confirmação pelo retorno."
+  },
+  {
+    "id": "D05",
+    "title": "Credenciais por recebedor",
+    "decision": "Cada dono de arena configura sua conta; proprietário da plataforma configura outra para mensalidades.",
+    "source": "Pedido explícito do usuário",
+    "implication": "Isolamento financeiro e criptografia de segredos por escopo."
+  },
+  {
+    "id": "D06",
+    "title": "Planos",
+    "decision": "Oito valores observados são equivalentes mensais de contratação anual; seed é rascunho revisável.",
+    "source": "Pedido de copiar valores + evidência da tela e implementação",
+    "implication": "Cobrar total do período e preservar snapshot/versionamento."
+  },
+  {
+    "id": "D07",
+    "title": "Controles centrais",
+    "decision": "Ativar/desativar empresas, administrar planos e enviar reset de senha por e-mail.",
+    "source": "Pedido explícito do usuário",
+    "implication": "Bloqueio manual não é desfeito por recebimento."
+  },
+  {
+    "id": "D08",
+    "title": "Comunicações",
+    "decision": "SMTP configurável e WhatsApp; sem emissão fiscal por enquanto.",
+    "source": "Resposta explícita do usuário",
+    "implication": "WhatsApp Meta foi escolha técnica implementada, ainda requer conta comercial; sem promessa de robô ou NF."
+  },
+  {
+    "id": "D09",
+    "title": "Portal",
+    "decision": "Arena configura página; cliente final cadastra, verifica e-mail, reserva e paga a própria reserva.",
+    "source": "Pedido explícito do usuário",
+    "implication": "Servidor calcula preço e disponibilidade; sem acesso a reservas alheias."
+  },
+  {
+    "id": "D10",
+    "title": "Domínio ausente",
+    "decision": "Pode operar localmente sem APP_PUBLIC_URL em listener loopback.",
+    "source": "Pedido explícito mais recente de comportamento",
+    "implication": "SMTP continua para verificação; checkout externo continua exigindo HTTPS público."
+  },
+  {
+    "id": "D11",
+    "title": "Estado real",
+    "decision": "Testes passaram com providers substituídos e bancos temporários.",
+    "source": "Evidência dos testes e relatórios",
+    "implication": "Não afirmar homologação externa ou implantação publicada."
+  },
+  {
+    "id": "D12",
+    "title": "Continuidade no Claude",
+    "decision": "Exportar histórico disponível, código e andamento de forma completa e portátil.",
+    "source": "Solicitação atual do usuário",
+    "implication": "Não inventar mensagens faltantes nem transportar credenciais junto da conversa."
+  }
+]
