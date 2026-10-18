@@ -112,6 +112,14 @@ Rotas públicas: `GET /api/onboarding/options`, `GET /api/onboarding/slug?value=
 
 `npm run preview:demo` sobe a plataforma em `http://127.0.0.1:3100`, modo `test`, num banco temporário do sistema (nunca em `data/`), com três arenas fictícias e e-mails exibidos só no console. O acesso de demonstração é impresso no terminal. Não use esse comando para operação real.
 
+## Verificação dos botões (ponta a ponta)
+
+`scripts/verify-ui.mjs` sobe a plataforma num banco temporário próprio e clica em todos os botões do painel de administração (menu, busca, filtros, liberação/bloqueio manual, nova senha, planos, pagamentos, SMTP, Mercado Pago, menu do celular) e da página de reserva (faixa de dias, outra data, abas de acesso, cadastro, seleção e cancelamento de horário, reserva, atualização), registrando erros de console e respostas 5xx. Também simula o servidor fora do ar e exige mensagem clara em vez de "Failed to fetch". Requer `playwright-core` (caminho em `QF_PLAYWRIGHT_MODULE`) e usa o Microsoft Edge instalado. Uso: `node scripts/verify-ui.mjs [pasta-de-capturas]`.
+
+No Windows com a execução de scripts do PowerShell bloqueada, `npm run ...` falha em `npm.ps1`; use `node scripts/preview-demo.mjs` ou `npm.cmd run ...`. A demonstração deve rodar num terminal próprio: processos iniciados por ferramentas que se encerram com a sessão param junto e o navegador passa a mostrar "Sem conexão com o servidor".
+
+Ícones: Phosphor Light local (`public/phosphor-light.css`, licença MIT em `docs/PHOSPHOR-ICONS-LICENSE.txt`). A gestão da arena continua usando o Font Awesome local.
+
 ## Validação e publicação
 
 `npm test` cobre os fluxos de isolamento, confirmação de e-mail, recuperação de senha, convites, bloqueio imediato, disponibilidade e privacidade das reservas, contas Mercado Pago separadas, vigência sem duplicação e assinatura do WhatsApp, além das regras anteriores. Os provedores externos são substituídos apenas nos testes.

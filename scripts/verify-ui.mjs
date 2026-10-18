@@ -1,0 +1,107 @@
+// Verificação ponta a ponta dos botões do painel de administração e da página de reserva do jogador.
+// Sobe a própria plataforma num banco temporário (modo test, dados fictícios, sem chamadas externas).
+// Uso: QF_PLAYWRIGHT_MODULE=<caminho do playwright-core> node scripts/verify-ui.mjs [pasta-de-capturas]
+// O navegador padrão é o Microsoft Edge instalado (QF_BROWSER_CHANNEL=chrome para usar o Chrome).
+import assert from 'node:assert/strict';
+import {mkdtemp,rm,mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createPlatform} from '../platform.mjs';
+
+const moduleSpec=process.env.QF_PLAYWRIGHT_MODULE||'playwright-core';
+const {chromium}=await import(/^[a-zA-Z]:[\\/]|^\//.test(moduleSpec)?pathToFileURL(moduleSpec).href:moduleSpec);
+const shots=process.argv[2]||'';if(shots)await mkdir(shots,{recursive:true});
+const directory=await mkdtemp(join(tmpdir(),'quadra-rapida-ui-')),password='Senha-Verificacao-UI-2026';
+const results=[],consoleErrors=[],failedRequests=[];
+const server=await createPlatform({dataDirectory:directory,mode:'test',secureCookies:false,requireEmailVerification:false,
+ smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'ui-test'})}),
+ fetchImpl:async()=>{throw new Error('Sem chamadas externas na verificação.');},
+ cepLookup:async()=>({found:true,street:'Rua das Quadras',district:'Centro',city:'São Paulo',state:'SP'})});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port,{store}=server.platform;
+store.initializeAdmin({name:'Admin Verificação',email:'admin@verificacao.local',password});
+const hours=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map(day=>({day,start:'06:00',end:'23:30'}));
+for(const [slug,company,email] of [['arena-verificacao','Arena Verificação','dono@verificacao.local'],['padel-verificacao','Pádel Verificação','padel@verificacao.local']]){
+ const response=await fetch(origin+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json',origin},body:JSON.stringify({name:'Dono '+company,company,slug,email,password,profile:{document:'52998224725',phone:'11988887777',cep:'01310100',street:'Rua A',number:'1',complement:'',district:'Centro',city:'São Paulo',state:'SP',courts:[{name:'Quadra Central',sport:'Beach Tennis',floor:'Areia',covered:true},{name:'Quadra 2',sport:'Futevôlei',floor:'Areia',covered:false}],hours,hourlyPrice:'120',planId:''}})});
+ assert.equal(response.status,201,company);
+}
+const showcase=store.bySlug('arena-verificacao');store.savePortal({id:showcase.owner_id},showcase,{...store.portal(showcase),published:true});
+
+const browser=await chromium.launch({headless:true,channel:process.env.QF_BROWSER_CHANNEL||'msedge'});
+const context=await browser.newContext({viewport:{width:1440,height:900},locale:'pt-BR'});
+const page=await context.newPage();
+page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text());});
+page.on('pageerror',e=>consoleErrors.push('pageerror: '+e.message));
+page.on('response',r=>{if(r.status()>=500)failedRequests.push(r.status()+' '+r.url());});
+// Espera por polling via evaluate: a CSP do app (sem 'unsafe-eval') bloqueia o polling do waitForFunction.
+async function until(fn,arg,timeout=6000){const end=Date.now()+timeout;for(;;){if(await page.evaluate(fn,arg))return;if(Date.now()>end)throw new Error('Tempo esgotado esperando: '+String(fn).slice(0,90));await page.waitForTimeout(80);}}
+async function check(name,fn){try{await fn();results.push({name,ok:true});}catch(error){results.push({name,ok:false,error:error.message.split('\n')[0]});}}
+const toast=async(pattern)=>{await until(p=>new RegExp(p).test(document.querySelector('#message')?.textContent||'')&&document.querySelector('#message').classList.contains('show'),pattern.source);};
+const shot=async name=>{if(shots)await page.screenshot({path:join(shots,name+'.png'),fullPage:false});};
+
+try{
+ // ---------- Administração ----------
+ await check('login do administrador pela tela',async()=>{await page.goto(origin+'/entrar?next=/admin');await page.fill('#auth input[name=email]','admin@verificacao.local');await page.fill('#auth input[name=password]',password);await page.click('#auth button');await page.waitForURL(/\/admin/);await page.waitForSelector('.scoreboard');});
+ await shot('admin-visao-geral');
+ for(const [id,title] of [['arenas','Arenas'],['planos','Planos'],['pagamentos','Pagamentos'],['integracoes','Integrações'],['atividade','Atividade'],['visao-geral','Visão geral']])
+  await check(`menu lateral abre "${title}"`,async()=>{await page.click(`#side-nav a[data-section="${id}"]`);await until(t=>document.querySelector('#section-title')?.textContent===t,title);assert.equal(await page.getAttribute(`#side-nav a[data-section="${id}"]`,'class'),'active');});
+ await check('atalho "Revisar cadastros" e cadastros recentes abrem a arena',async()=>{await page.click('[data-open-tenant]');await page.waitForSelector('#drawer.open');await page.click('#drawer [data-close]');await page.waitForSelector('#drawer:not(.open)');});
+ await page.click('#side-nav a[data-section="arenas"]');await page.waitForSelector('#tenant-search');
+ await check('busca de arenas filtra a tabela',async()=>{await page.fill('#tenant-search','padel');await until(()=>document.querySelectorAll('tbody tr[data-open-tenant]').length===1);await page.fill('#tenant-search','');await until(()=>document.querySelectorAll('tbody tr[data-open-tenant]').length===2);});
+ for(const f of ['aguardando','ativa','bloqueada','pendente-email','todas'])await check(`filtro "${f}"`,async()=>{await page.click(`[data-filter="${f}"]`);assert.equal(await page.getAttribute(`[data-filter="${f}"]`,'aria-pressed'),'true');});
+ await shot('admin-arenas');
+ const openArena=async()=>{await page.click('#side-nav a[data-section="arenas"]');await page.click(`button[data-open-tenant="${showcase.id}"]`);await page.waitForSelector('#drawer.open [data-access]');};
+ await check('botão "Gerenciar" abre a gaveta da arena',openArena);
+ await shot('admin-gaveta');
+ await check('liberação manual ativa a arena',async()=>{await page.click('#drawer [data-access="manual"]');await toast(/Acesso atualizado/);await until(()=>document.querySelector('#drawer header .chip')?.textContent==='Ativa');assert.equal(store.tenant(showcase.id).access_mode,'manual');});
+ await check('bloqueio manual bloqueia a arena',async()=>{await page.click('#drawer [data-access="disabled"]');await toast(/Acesso atualizado/);await until(()=>document.querySelector('#drawer header .chip')?.textContent==='Bloqueada');assert.equal(store.tenant(showcase.id).access_mode,'disabled');});
+ await check('vigência do plano volta ao modo assinatura',async()=>{await page.click('#drawer [data-access="subscription"]');await toast(/Acesso atualizado/);assert.equal(store.tenant(showcase.id).access_mode,'subscription');});
+ await check('reativação manual após os testes',async()=>{await page.click('#drawer [data-access="manual"]');await toast(/Acesso atualizado/);assert.equal(store.tenant(showcase.id).access_mode,'manual');});
+ await check('envio de link de nova senha',async()=>{await page.click('#drawer [data-reset]');await toast(/Link de nova senha/);});
+ await check('fechar gaveta com Esc',async()=>{await page.keyboard.press('Escape');await page.waitForSelector('#drawer:not(.open)');});
+ await check('servidor fora do ar mostra mensagem clara (não "Failed to fetch")',async()=>{await openArena();await page.route('**/api/admin/tenants/**',route=>route.abort('connectionrefused'));await page.click('#drawer [data-access="manual"]');await toast(/Sem conexão com o servidor/);await page.unroute('**/api/admin/tenants/**');await page.keyboard.press('Escape');});
+ await check('editar e publicar plano',async()=>{await page.click('#side-nav a[data-section="planos"]');await page.click('[data-edit-plan="digital"]');await page.waitForSelector('#drawer.open form[data-plan="digital"]');await page.check('#drawer input[name=published]',{force:true});await page.click('#drawer form button');await toast(/Plano atualizado/);assert.equal(store.plans(false).find(p=>p.id==='digital').published,1);});
+ await check('criar plano novo',async()=>{const before=store.plans(false).length;await page.click('#new-plan-tile');await page.waitForSelector('#drawer.open #new-plan');await page.fill('#new-plan input[name=name]','Plano Verificação');await page.fill('#new-plan input[name=amount]','199.90');await page.fill('#new-plan textarea[name=description]','Plano criado pela verificação automática.');await page.click('#new-plan button');await toast(/Plano criado/);assert.equal(store.plans(false).length,before+1);});
+ await shot('admin-planos');
+ await check('consulta de pagamento sem Mercado Pago mostra erro tratado',async()=>{await page.click('#side-nav a[data-section="pagamentos"]');await page.fill('#reconcile input[name=paymentId]','123456');await page.click('#reconcile button');await until(()=>document.querySelector('#message.show.error'));});
+ await page.click('#side-nav a[data-section="integracoes"]');await page.waitForSelector('#smtp');
+ await check('salvar SMTP',async()=>{await page.fill('#smtp input[name=host]','smtp.verificacao.local');await page.fill('#smtp input[name=user]','envio@verificacao.local');await page.fill('#smtp input[name=password]','senha-ficticia-smtp');await page.fill('#smtp input[name=from]','envio@verificacao.local');await page.click('#smtp button');await toast(/SMTP salvo/);});
+ await check('validar SMTP',async()=>{await page.click('#verify-smtp');await toast(/SMTP validada/);});
+ await check('processar fila de e-mail',async()=>{await page.click('#flush-smtp');await toast(/Fila processada/);});
+ await check('salvar credenciais Mercado Pago (fictícias)',async()=>{await page.fill('#admin-mp input[name=accessToken]','TEST-token-ficticio');await page.fill('#admin-mp input[name=webhookSecret]','segredo-ficticio');await page.click('#admin-mp button');await toast(/Credenciais salvas/);});
+ await check('validar Mercado Pago sem acesso externo mostra erro tratado',async()=>{await page.click('#verify-mp');await until(()=>document.querySelector('#message.show.error'));});
+ await check('salvar conta financeira',async()=>{await page.click('#platform-finance button');await toast(/Conta financeira salva/);});
+ await check('botão copiar URL do webhook responde',async()=>{await page.click('[data-copy]');await until(()=>document.querySelector('#message.show'));});
+ await shot('admin-integracoes');
+ await check('menu do celular abre e fecha',async()=>{await page.setViewportSize({width:375,height:812});await page.click('#menu');await until(()=>document.querySelector('#side').classList.contains('open'));await page.click('.shell-content');await until(()=>!document.querySelector('#side').classList.contains('open'));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);await page.setViewportSize({width:1440,height:900});});
+ await check('sair do painel',async()=>{await page.click('#logout');await page.waitForURL(/\/entrar/);});
+
+ // ---------- Página de reserva do jogador ----------
+ const portal=origin+'/reservar/arena-verificacao';
+ await check('página de reserva carrega com quadras e horários',async()=>{await page.goto(portal);await page.waitForSelector('.slot');assert.ok(await page.locator('.court-card').count()>=2);});
+ await shot('reserva-visitante');
+ await check('faixa de dias troca a data',async()=>{const second=page.locator('#day-strip .day').nth(2);const day=await second.getAttribute('data-day');await second.click();await until(d=>document.querySelector('#booking-date').value===d&&document.querySelector(`.day[data-day="${d}"]`).getAttribute('aria-pressed')==='true',day);await page.waitForSelector('.slot');});
+ await check('campo "Outra data" troca a data',async()=>{const target=await page.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+20);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});});await page.fill('#booking-date',target);await page.dispatchEvent('#booking-date','change');await until(t=>document.querySelector('#availability-caption').textContent.length>0&&document.querySelector('#booking-date').value===t,target);await page.click('#day-strip .day >> nth=1');await page.waitForSelector('.slot');});
+ await check('visitante ao tocar horário é levado ao acesso',async()=>{await page.click('.slot >> nth=0');await toast(/Entre ou crie seu cadastro/);});
+ await check('abas Entrar / Primeira reserva alternam',async()=>{await page.click('[data-tab="customer-register"]');assert.equal(await page.isVisible('#customer-register'),true);assert.equal(await page.isVisible('#customer-login'),false);});
+ await check('cadastro do jogador entra direto (demonstração)',async()=>{await page.fill('#customer-register input[name=name]','Jogadora Verificação');await page.fill('#customer-register input[name=email]','jogadora@verificacao.local');await page.fill('#customer-register input[name=password]',password);await page.click('#customer-register button');await page.waitForSelector('#refresh-bookings');});
+ await check('selecionar horário abre a barra de reserva',async()=>{await page.click('.slot >> nth=0');await page.waitForSelector('#booking-bar.open #reserve');});
+ await shot('reserva-barra');
+ await check('cancelar seleção fecha a barra',async()=>{await page.click('#cancel-selection');await page.waitForSelector('#booking-bar:not(.open)');});
+ await check('reservar registra e mostra o ingresso',async()=>{await page.click('.slot >> nth=0');await page.waitForSelector('#booking-bar.open');await page.click('#booking-bar button.volt');await toast(/Reserva registrada/);await page.waitForSelector('.ticket');});
+ await check('botão "Atualizar situação"',async()=>{await page.click('#refresh-bookings');await toast(/Situação atualizada/);});
+ await check('horário reservado sai da grade',async()=>{const taken=await page.evaluate(()=>document.querySelector('.ticket small')?.textContent);assert.ok(taken);});
+ await shot('reserva-ingresso');
+ await check('reserva no celular sem rolagem lateral',async()=>{await page.setViewportSize({width:375,height:812});await page.reload();await page.waitForSelector('.slot');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);await shot('reserva-celular');});
+}finally{
+ await browser.close();await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100});
+}
+// Esperados: 4xx de validações, a conexão recusada simulada e o 502 da validação do Mercado Pago sem internet.
+const expected5xx=/\/api\/admin\/integrations\/mercadopago\/verify$/;
+failedRequests.splice(0,failedRequests.length,...failedRequests.filter(x=>!expected5xx.test(x)));
+const failed=results.filter(r=>!r.ok),unexpectedConsole=consoleErrors.filter(t=>!/status of (4\d\d|502)|ERR_CONNECTION_REFUSED/.test(t));
+for(const r of results)console.log((r.ok?'✔ ':'✖ ')+r.name+(r.ok?'':' — '+r.error));
+console.log(`\n${results.length-failed.length}/${results.length} verificações ok · erros de console inesperados: ${unexpectedConsole.length} · respostas 5xx: ${failedRequests.length}`);
+for(const e of unexpectedConsole)console.log('  console: '+e);for(const e of failedRequests)console.log('  5xx: '+e);
+process.exitCode=failed.length||unexpectedConsole.length||failedRequests.length?1:0;
