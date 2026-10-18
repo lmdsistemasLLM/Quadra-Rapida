@@ -10,11 +10,11 @@ import {validCpf,validCnpj,normalizeOnboarding} from '../onboarding.mjs';
 const testPassword='Senha-Teste-2026';
 const profile=(extra={})=>({document:'529.982.247-25',phone:'(11) 98888-7777',cep:'01310-100',street:'Avenida Paulista',number:'1000',complement:'',district:'Bela Vista',city:'São Paulo',state:'SP',courts:[{name:'Quadra 1',sport:'Beach Tennis',floor:'Areia',covered:true},{name:'Quadra 2',sport:'Futevôlei',floor:'Areia',covered:false}],hours:[{day:'Segunda',start:'07:00',end:'22:00'},{day:'Sábado',start:'08:00',end:'18:00'}],hourlyPrice:'120',...extra});
 
-async function fixture(t){
+async function fixture(t,{requireEmailVerification=true,mode='test'}={}){
  const directory=await mkdtemp(join(tmpdir(),'quadra-onboarding-')),mail=[],cepCalls=[];
  const smtpFactory=()=>({verify:async()=>true,sendMail:async message=>{mail.push(message);return {messageId:'smtp-test'};}});
  const cepLookup=async cep=>{cepCalls.push(cep);return cep==='01310100'?{found:true,street:'Avenida Paulista',district:'Bela Vista',city:'São Paulo',state:'SP'}:{found:false};};
- const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',fetchImpl:async()=>{throw new Error('Sem chamadas externas neste teste');},smtpFactory,cepLookup});
+ const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',fetchImpl:async()=>{throw new Error('Sem chamadas externas neste teste');},smtpFactory,cepLookup,requireEmailVerification,mode});
  server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
  t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
  function client(){let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET'){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const data=await response.json();if(data?.csrf)csrf=data.csrf;return {status:response.status,data};}};}
@@ -72,4 +72,17 @@ test('consulta de CEP passa pelo servidor e valida o formato',async t=>{
  assert.deepEqual((await c.request('/api/onboarding/cep/01310100')).data,{found:true,street:'Avenida Paulista',district:'Bela Vista',city:'São Paulo',state:'SP'});
  assert.equal((await c.request('/api/onboarding/cep/99999999')).data.found,false);
  assert.equal((await c.request('/api/onboarding/cep/123')).status,400);assert.deepEqual(f.cepCalls,['01310100','99999999']);
+});
+
+test('demonstração pode dispensar a confirmação de e-mail; a plataforma oficial sempre exige',async t=>{
+ const demo=await fixture(t,{requireEmailVerification:false});const owner=demo.client();
+ const created=await owner.request('/api/auth/register',{name:'Dono Demo',company:'Arena Demo',slug:'arena-demo',email:'demo@example.com',password:testPassword,profile:profile()});
+ assert.equal(created.status,201);assert.equal(created.data.emailVerificationRequired,false);assert.equal(demo.mail.length,0);
+ assert.equal((await owner.request('/api/auth/login',{email:'demo@example.com',password:testPassword})).status,200);
+ assert.equal((await demo.client().request('/api/session')).data.emailVerificationRequired,false);
+ const official=await fixture(t);const other=official.client();
+ assert.equal((await other.request('/api/auth/register',{name:'Dono',company:'Arena Oficial',slug:'arena-oficial',email:'oficial@example.com',password:testPassword})).data.emailVerificationRequired,true);
+ assert.equal((await other.request('/api/auth/login',{email:'oficial@example.com',password:testPassword})).status,403);
+ assert.equal((await official.client().request('/api/session')).data.emailVerificationRequired,true);
+ await assert.rejects(createPlatform({dataDirectory:join(tmpdir(),'nunca-criado'),mode:'production',requireEmailVerification:false}),/demonstração/);
 });

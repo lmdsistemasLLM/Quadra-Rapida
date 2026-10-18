@@ -1,14 +1,19 @@
 // Pré-visualização local com dados FICTÍCIOS, em banco temporário separado (nunca usa data/).
 // Uso: npm run preview:demo  → http://127.0.0.1:3100  (e-mails ficam só no console, nenhum envio real)
-import {mkdtemp} from 'node:fs/promises';
+// Só na demonstração, cadastros entram sem confirmar e-mail (PREVIEW_AUTO_VERIFY=0 volta a exigir).
+// O sistema real (npm start) continua exigindo a confirmação por e-mail.
+import {mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createPlatform} from '../platform.mjs';
+import {hashPassword,password} from '../platform-security.mjs';
 
-const port=Number(process.env.PREVIEW_PORT||3100),directory=process.env.PREVIEW_DATA_DIR||await mkdtemp(join(tmpdir(),'quadra-rapida-preview-'));
-const admin={name:'Admin Demonstração',email:'admin@demo.local',password:'Demo-Quadra-Rapida-2026'};
+const port=Number(process.env.PREVIEW_PORT||3100),directory=process.env.PREVIEW_DATA_DIR||join(tmpdir(),'quadra-rapida-preview');
+await mkdir(directory,{recursive:true});
+const autoVerify=process.env.PREVIEW_AUTO_VERIFY!=='0';
+const admin={name:'Admin Demonstração',email:'admin@demo.local',password:'admin-teste'};
 const mails=[];
-const server=await createPlatform({dataDirectory:directory,mode:'test',secureCookies:false,
+const server=await createPlatform({dataDirectory:directory,mode:'test',secureCookies:false,requireEmailVerification:!autoVerify,
  smtpFactory:()=>({verify:async()=>true,sendMail:async message=>{mails.push(message);console.log(`[e-mail fictício] para ${message.to}: ${message.subject}\n${message.text}\n`);return {messageId:'preview'};}}),
  fetchImpl:async()=>{throw new Error('Pré-visualização sem chamadas ao Mercado Pago.');},
  cepLookup:async cep=>cep==='01310100'?{found:true,street:'Avenida Paulista',district:'Bela Vista',city:'São Paulo',state:'SP'}:{found:false}});
@@ -31,4 +36,12 @@ if(!store.db.prepare('SELECT id FROM accounts WHERE superadmin=1').get()){
  }
 }
 console.log(`\nQuadra Rápida (pré-visualização, dados fictícios) em ${origin}\nBanco temporário: ${directory}\nAdministração: ${origin}/admin  ·  ${admin.email} / ${admin.password}\nCadastro: ${origin}/cadastro  (CEP de exemplo: 01310-100)\n`);
+// O administrador definido acima vale sempre: alterar nome, e-mail ou senha neste arquivo e reiniciar aplica a mudança.
+const current=store.db.prepare("SELECT id FROM accounts WHERE kind='platform' AND tenant_id='' AND email=?").get(admin.email.trim().toLowerCase());
+if(current){store.db.prepare('UPDATE accounts SET name=?,password=?,superadmin=1,verified=1,active=1 WHERE id=?').run(admin.name,hashPassword(password(admin.password)),current.id);store.db.prepare('DELETE FROM auth_sessions WHERE account_id=?').run(current.id);}
+else store.initializeAdmin(admin);
+// Página de reservas de exemplo sempre publicada, para testar o lado do jogador.
+const showcase=store.bySlug('arena-beira-mar');if(showcase){const current=store.portal(showcase);if(!current.published)store.savePortal({id:showcase.owner_id},showcase,{...current,published:true,color:current.color==='#213d61'?'#0c1222':current.color});}
+if(autoVerify){const pending=store.db.prepare('UPDATE accounts SET verified=1 WHERE verified=0').run().changes;if(pending)console.log(`[demonstração] ${pending} conta(s) pendente(s) confirmada(s).`);}
+console.log(`Confirmação de e-mail: ${autoVerify?'desligada (somente nesta demonstração)':'exigida, link no console'}`);
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(()=>process.exit(0)));

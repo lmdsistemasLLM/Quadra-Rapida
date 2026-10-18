@@ -9,13 +9,14 @@ import {createPublicBooking} from './public-booking.mjs';
 import {createOnboarding,normalizeOnboarding,seedArena,formatAddress,sportOptions,floorOptions,states,weekDays} from './onboarding.mjs';
 import {fail,readJSON,json,secureHeaders,assertOrigin} from './platform-security.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
-export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DIR||join(root,'data','platform'),publicUrl=process.env.APP_PUBLIC_URL||'',encryptionKey=process.env.PLATFORM_ENCRYPTION_KEY,secureCookies=process.env.NODE_ENV==='production',mode=process.env.PLATFORM_MODE||'production',fetchImpl=fetch,smtpFactory,cepLookup=lookupCep}={}){
+export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DIR||join(root,'data','platform'),publicUrl=process.env.APP_PUBLIC_URL||'',encryptionKey=process.env.PLATFORM_ENCRYPTION_KEY,secureCookies=process.env.NODE_ENV==='production',mode=process.env.PLATFORM_MODE||'production',fetchImpl=fetch,smtpFactory,cepLookup=lookupCep,requireEmailVerification=true}={}){
+ if(requireEmailVerification!==true&&mode==='production')throw fail('A confirmação de e-mail só pode ser desligada na demonstração (PLATFORM_MODE=test).');
  if(!['production','test'].includes(mode))throw fail('PLATFORM_MODE deve ser production ou test.');
  if(publicUrl){let parsed;try{parsed=new URL(publicUrl);}catch{throw fail('APP_PUBLIC_URL inválida.');}if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.pathname!=='/'||parsed.hash||parsed.search||parsed.port)throw fail('APP_PUBLIC_URL deve ser a origem HTTPS pública, sem caminho ou parâmetros.');publicUrl=parsed.origin;}
  if(mode==='production'&&publicUrl)secureCookies=true;
  let server;
  const localUrl=()=>{const address=server?.address();return address&&typeof address==='object'&&['127.0.0.1','::1'].includes(address.address)?`http://${address.address==='::1'?'[::1]':address.address}:${address.port}`:'';};
- const store=await createPlatformStore({dataDirectory,publicUrl,localUrl,encryptionKey,fetchImpl,smtpFactory,secureCookies}),{db,integrations}=store;
+ const store=await createPlatformStore({dataDirectory,publicUrl,localUrl,encryptionKey,fetchImpl,smtpFactory,secureCookies,requireEmailVerification}),{db,integrations}=store;
  const engines=new Map(),trusted=new WeakMap(),onboarding=createOnboarding({db});
  const paymentOptions=scope=>({fetchImpl,config:()=>integrations.paymentConfig(scope,scope==='platform'?'/api/platform/webhooks/mercadopago':'/app/'+store.tenant(scope).slug+'/api/webhooks/mercadopago',scope==='platform'?'/conta?checkout=return':'/reservar/'+store.tenant(scope).slug+'?checkout=return')});
  const billing=await createApp({databasePath:join(dataDirectory,'platform-billing.sqlite'),operationalMode:mode==='production',paymentOptions:paymentOptions('platform'),managedAuth:async()=>null});
@@ -77,7 +78,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
   }
   const publicMatch=path.match(/^\/reservar\/([a-z0-9-]+)(\/api(?:\/.*)?)?$/);
   if(publicMatch){const t=store.bySlug(publicMatch[1]);if(!t||!store.portal(t).published||!store.accessible(t))throw fail('Página de reservas indisponível.',404);const suffix=publicMatch[2];if(!suffix){if(!['GET','HEAD'].includes(req.method))throw fail('Método inválido.',405);await serveFile(req,res,'/platform.html');return;}
-   assertOrigin(req);const session=store.authenticate(req,t.id),action=suffix.slice(4);if(action==='/session'&&req.method==='GET'){json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,portal:store.portal(t),name:t.name});return;}
+   assertOrigin(req);const session=store.authenticate(req,t.id),action=suffix.slice(4);if(action==='/session'&&req.method==='GET'){json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,portal:store.portal(t),name:t.name,emailVerificationRequired:requireEmailVerification});return;}
    if(['/register','/login','/forgot','/resend'].includes(action)&&req.method==='POST'){const input=await readJSON(req);store.rate(req,t.id+action,input.email||'');if(action==='/login'){json(res,200,store.setSession(res,store.login(input,t.id),t.id));return;}if(action==='/register'){json(res,201,store.register(input,t.id));void integrations.flush().catch(()=>{});return;}json(res,200,store.requestToken(input,t.id,action==='/resend'?'verify':'reset'));void integrations.flush().catch(()=>{});return;}
    const e=await engine(t),booking=createPublicBooking({store,engine:e,tenant:t});if(action==='/availability'&&req.method==='GET'){json(res,200,{courts:booking.availability(url.searchParams.get('date')),paymentReady:e.business.payments.status().ready});return;}
    const account=csrf(req,session);
@@ -89,7 +90,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
   }
   if(path.startsWith('/api/')){
    assertOrigin(req);const session=store.authenticate(req);
-   if(path==='/api/session'&&req.method==='GET'){json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,companies:session?store.memberships(session.account.id):[],smtpConfigured:integrations.status('platform','smtp').configured,domainConfigured:!!publicUrl,localUrl:publicUrl?null:localUrl()||null});return;}
+   if(path==='/api/session'&&req.method==='GET'){json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,companies:session?store.memberships(session.account.id):[],smtpConfigured:integrations.status('platform','smtp').configured,emailVerificationRequired:requireEmailVerification,domainConfigured:!!publicUrl,localUrl:publicUrl?null:localUrl()||null});return;}
    if(path==='/api/plans'&&req.method==='GET'){json(res,200,store.plans(true));return;}
    if(path==='/api/onboarding/options'&&req.method==='GET'){json(res,200,{sports:sportOptions,floors:floorOptions,states,weekDays,plans:store.plans(true),initialCourtLimit:5});return;}
    if(path==='/api/onboarding/slug'&&req.method==='GET'){const value=String(url.searchParams.get('value')||'').toLowerCase();const valid=/^[a-z0-9][a-z0-9-]{2,46}[a-z0-9]$/.test(value)&&!['admin','api','app','assets','platform'].includes(value);json(res,200,{value,valid,available:valid&&!store.bySlug(value)});return;}
