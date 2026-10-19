@@ -124,6 +124,10 @@ Política de cancelamento (por arena): permitir ou não pela página, até quant
 
 Cidades são validadas contra a lista oficial de municípios do IBGE (geo/municipios-ibge.json, 5.571 municípios); o nome oficial é gravado. O CEP usa ViaCEP e, se falhar, BrasilAPI. A agenda da gestão mostra de 1 a 31 dias (seleção rápida ou data final), um bloco por dia. O usuário não pode excluir nem alterar o próprio acesso, e o proprietário da arena não pode ser excluído.
 
+## Demonstração sempre no ar
+
+Dê dois cliques em `Iniciar-demonstracao.cmd` (ou `node scripts/demo-control.mjs start`). A demonstração sobe em http://127.0.0.1:3100 por meio de um supervisor criado pelo próprio Windows (WMI), fora do terminal do editor: fechar o aplicativo ou o terminal não a derruba. O supervisor reinicia o servidor se o processo cair e verifica a cada 30 s se ele responde (três falhas seguidas forçam reinício). `Parar-demonstracao.cmd` (ou `demo-control.mjs stop`) desliga; `demo-control.mjs status` mostra a situação e as últimas linhas do registro (`%TEMP%quadra-rapida-previewdemo.log`). Ela não volta sozinha depois de reiniciar o computador.
+
 ## Verificação dos botões (ponta a ponta)
 
 `scripts/verify-ui.mjs` sobe a plataforma num banco temporário próprio e clica em todos os botões do painel de administração (menu, busca, filtros, liberação/bloqueio manual, nova senha, planos, pagamentos, SMTP, Mercado Pago, menu do celular) e da página de reserva (faixa de dias, outra data, abas de acesso, cadastro, seleção e cancelamento de horário, reserva, atualização), registrando erros de console e respostas 5xx. Também simula o servidor fora do ar e exige mensagem clara em vez de "Failed to fetch". Requer `playwright-core` (caminho em `QF_PLAYWRIGHT_MODULE`) e usa o Microsoft Edge instalado. Uso: `node scripts/verify-ui.mjs [pasta-de-capturas]`.
