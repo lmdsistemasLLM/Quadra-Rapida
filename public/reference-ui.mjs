@@ -244,36 +244,9 @@ export const navigation=[
         "icon": ""
       },
       {
-        "label": "Preferências",
-        "route": "preferencias",
-        "icon": ""
-      },
-      {
         "label": "Reserva Online",
         "route": "reserva-online",
         "icon": ""
-      },
-      {
-        "label": "Aplicativo",
-        "route": "aplicativo",
-        "icon": "",
-        "children": [
-          {
-            "label": "Notícias",
-            "route": "noticias-centro",
-            "icon": ""
-          },
-          {
-            "label": "Espaços",
-            "route": "espacos-centro",
-            "icon": ""
-          },
-          {
-            "label": "Notificações",
-            "route": "notificacoes-app",
-            "icon": ""
-          }
-        ]
       },
       {
         "label": "Configurações de Pagamento",

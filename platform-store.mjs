@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createVault,fail,digest,token,hashPassword,checkPassword,password,email,textField} from './platform-security.mjs';
+import {citiesOf,findCity} from './geo.mjs';
 import {createIntegrations} from './integrations.mjs';
 import {withPortalDefaults,normalizePortalExtras,normalizeImage,createRefunds} from './portal-policy.mjs';
 
@@ -54,7 +55,8 @@ export async function createPlatformStore({dataDirectory,publicUrl='',localUrl=(
   if(p.document&&![11,14].includes(p.document.length))throw fail('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).');
   if(p.birth&&(!/^\d{4}-\d{2}-\d{2}$/.test(p.birth)||Number.isNaN(Date.parse(p.birth+'T12:00:00Z'))||p.birth>new Date().toISOString().slice(0,10)))throw fail('Data de nascimento inválida.');
   if(p.zip&&p.zip.length!==8)throw fail('CEP deve ter 8 dígitos.');
-  if(p.state&&!/^[A-Z]{2}$/.test(p.state))throw fail('UF inválida.');
+  if(p.state&&!citiesOf(p.state).length)throw fail('UF inválida.');
+  if(p.city){if(!p.state)throw fail('Escolha a UF da cidade.');const city=findCity(p.state,p.city);if(!city)throw fail(`Cidade não encontrada em ${p.state}. Confira o nome do município.`);p.city=city.name;}
   db.prepare('INSERT INTO customer_profiles VALUES(?,?,?,?) ON CONFLICT(tenant_id,account_id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').run(tenantId,accountId,JSON.stringify(p),now());
   return p;
  }

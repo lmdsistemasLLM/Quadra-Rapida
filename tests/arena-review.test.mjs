@@ -58,3 +58,28 @@ test('Meus Dados da arena começam com os dados do cadastro em etapas',async t=>
  const f=await fixture(t);const boot=(await f.owner.request(f.app+'/bootstrap')).data;
  assert.equal(boot.settings['meus-dados'].name,'Arena Sol');assert.equal(boot.settings['meus-dados'].document,'52998224725');assert.equal(boot.settings['meus-dados'].phone,'(11) 98888-7777');assert.equal(boot.settings['meus-dados'].zip,'01310-100');
 });
+
+test('jogador aluga materiais com a reserva, o valor soma e o estoque vale por horário',async t=>{
+ const f=await fixture(t);
+ const material=(await f.owner.request(f.app+'/records/materiais',{name:'Raquete',value:15,quantity:2,status:'Ativo',online:'Sim'})).data;
+ const hidden=(await f.owner.request(f.app+'/records/materiais',{name:'Interno',value:5,quantity:1,status:'Ativo',online:'Não'})).data;
+ const date=day(3),available=(await f.player.request(f.portal+'/availability?date='+date)).data;
+ assert.deepEqual(available.materials.map(x=>x.name),['Raquete']);
+ const [c1,c2]=available.courts,slot=c1.slots[0];
+ const item=court=>({date,courtId:court.id,start:slot.start,tariffId:court.slots.find(s=>s.start===slot.start).tariffId});
+ assert.equal((await f.player.request(f.portal+'/bookings',{items:[item(c1)],materials:[{materialId:hidden.id,quantity:1}],idempotencyKey:randomUUID()})).status,400,'material fora da reserva online');
+ const created=await f.player.request(f.portal+'/bookings',{items:[item(c1)],materials:[{materialId:material.id,quantity:2}],idempotencyKey:randomUUID()});
+ assert.equal(created.status,201,JSON.stringify(created.data));
+ const booking=f.engine.business.get('agenda',created.data[0].id);assert.equal(booking.value,130);assert.deepEqual(booking.materials.map(x=>[x.name,x.quantity,x.unitValue]),[['Raquete',2,15]]);
+ const other=await f.player.request(f.portal+'/bookings',{items:[item(c2)],materials:[{materialId:material.id,quantity:1}],idempotencyKey:randomUUID()});
+ assert.equal(other.status,409,'as duas raquetes já estão alugadas nesse horário');
+ assert.equal((await f.player.request(f.portal+'/bookings',{items:[item(c2)],idempotencyKey:randomUUID()})).status,201,'sem material a quadra 2 continua disponível');
+});
+
+test('Meus Dados recusa cidade que não existe na UF e normaliza o nome oficial',async t=>{
+ const f=await fixture(t);const base={name:'Arena Sol',document:'52998224725',email:'dona@example.com',phone:'11988887777',zip:'01310100',address:'Rua A',number:'1',complement:'',district:'Centro'};
+ assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,state:'MG',city:'muriaeds'},'PUT')).status,400);
+ assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,state:'XX',city:'Muriaé'},'PUT')).status,400);
+ assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,state:'MG',city:'muriae'},'PUT')).status,200);
+ const saved=(await f.owner.request(f.app+'/bootstrap')).data.settings['meus-dados'];assert.equal(saved.city,'Muriaé');assert.equal(saved.phone,'(11) 98888-7777');assert.equal(saved.document,'529.982.247-25');
+});

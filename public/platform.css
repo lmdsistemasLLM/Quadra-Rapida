@@ -697,3 +697,19 @@ details.more-fields summary small{display:inline;margin-left:auto;font-weight:60
 #customer-register:not([hidden]){display:grid;gap:14px}
 @media (max-width:700px){.booking-bar.has-notes{border-radius:22px}}
 .portal .booking-bar.has-notes label.notes,.booking-bar.has-notes label.notes{color:#c3c9d6;text-transform:none;letter-spacing:0;font-size:12.5px;margin:0;padding:0}
+
+/* ===== Portal: aluguel de materiais na barra de reserva ===== */
+.booking-bar:has(.rentals){flex-wrap:wrap;border-radius:26px;row-gap:12px;padding:16px 16px 16px 22px}
+.booking-bar .rentals{order:9;flex:1 0 100%;margin:0;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(255,255,255,.04);padding:0 14px}
+.booking-bar .rentals summary{display:flex;align-items:center;gap:8px;padding:10px 0;color:#fff;font-size:13.5px;font-weight:700;list-style:none;cursor:pointer}
+.booking-bar .rentals summary::-webkit-details-marker{display:none}
+.booking-bar .rentals summary small{margin-left:auto;color:#7d87a0;font-size:11.5px;font-weight:600}
+.booking-bar .rental-list{display:grid;gap:6px;padding-bottom:12px;max-height:180px;overflow:auto}
+.booking-bar .rental{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid rgba(255,255,255,.07)}
+.booking-bar .rental b{font-size:13.5px;white-space:normal}
+.booking-bar .rental small{display:block;color:#9aa3b8;font-size:12px}
+.booking-bar .stepper{display:inline-flex;align-items:center;gap:6px}
+.booking-bar .stepper output{min-width:22px;text-align:center;font-weight:800;color:var(--accent,var(--volt))}
+.booking-bar .stepper button{--fg:#fff;width:32px;height:32px;padding:0;border-radius:10px;border:1px solid rgba(255,255,255,.16)}
+.booking-bar .stepper button:disabled{opacity:.35}
+@media (max-width:700px){.booking-bar .stepper button{width:36px;height:36px}}

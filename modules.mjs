@@ -34,8 +34,7 @@ export const modules=[
  m('espacos-centro','Espaços','Configuração',[req('name','Nome'),f('capacity','Capacidade','number'),active,notes])
 ];
 export const settings=[
- {key:'meus-dados',title:'Meus Dados',fields:[req('name','Nome do centro esportivo'),f('document','CPF / CNPJ'),f('email','E-mail','email'),f('phone','Telefone / WhatsApp'),f('zip','CEP'),f('address','Endereço'),f('number','Número'),f('complement','Complemento'),f('district','Bairro'),f('city','Cidade'),f('state','Estado (UF)')]},
- {key:'preferencias',title:'Preferências',fields:[sel('defaultDuration','Duração padrão de uma nova reserva (minutos)',['60','30','90','120'])]},
+ {key:'meus-dados',title:'Meus Dados',fields:[req('name','Nome do centro esportivo'),f('document','CPF / CNPJ'),f('email','E-mail','email'),f('phone','Telefone / WhatsApp'),f('zip','CEP'),f('address','Endereço'),f('number','Número'),f('complement','Complemento'),f('district','Bairro'),f('state','Estado (UF)','select',{options:['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'],emptyLabel:'Selecione a UF'}),f('city','Cidade')]},
  {key:'reserva-online',title:'Reserva Online',fields:[sel('status','Reservas públicas',['Desativadas']),f('notice','Mensagem para clientes','textarea')]}
 ];
 
@@ -67,6 +66,8 @@ modules.push(
  m('aulas','Aulas','Aulas / Escolinha',[ref('classId','Turma','escolinha'),date(),req('start','Horário inicial','time'),req('end','Horário final','time'),notes])
 );
 modules.find(x=>x.key==='materiais').fields.push(sel('online','Exibido na Reserva Online',['Sim','Não']));
+// Materiais alugados junto da reserva (pela página do jogador): [{materialId,name,quantity,unitValue}].
+modules.find(x=>x.key==='agenda').fields.push(f('materials','Materiais alugados','rentals'));
 
 modules.find(x=>x.key==='tarifas').fields.push(f('days','Dias da semana','multi',{options:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']}),sel('duration','Duração',['Todas','30 minutos','1 hora','1h30','2 horas']),sel('modality','Modalidade',['Avulsa','Mensalista','Aula']));
 

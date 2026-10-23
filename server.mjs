@@ -5,6 +5,7 @@ import {readFile,mkdir} from 'node:fs/promises';
 import path,{dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {modules,moduleMap,settings,openingHours,summarizeReport} from './modules.mjs';
+import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
@@ -17,6 +18,18 @@ const dayValid=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T
 const minutes=x=>{if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(x||''))throw fail('Horário inválido.');return Number(x.slice(0,2))*60+Number(x.slice(3));};
 const hashPassword=(password,salt=randomBytes(16).toString('hex'))=>salt+':'+scryptSync(password,salt,64).toString('hex');
 const verifyPassword=(password,hash)=>{const[salt,expected]=hash.split(':');const bytes=scryptSync(password,salt,64);return timingSafeEqual(bytes,Buffer.from(expected,'hex'));};
+// Dados do estabelecimento: formatos de documento, telefone e CEP; cidade conferida na lista oficial do IBGE para a UF.
+function normalizeCompany(data){
+ const digits=v=>String(v||'').replace(/\D/g,'');
+ if(!data.name)throw fail('Informe o nome do centro esportivo.');
+ const documentDigits=digits(data.document);if(data.document&&![11,14].includes(documentDigits.length))throw fail('CPF/CNPJ deve ter 11 ou 14 dígitos.');
+ if(documentDigits.length===11)data.document=documentDigits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');else if(documentDigits.length===14)data.document=documentDigits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,'$1.$2.$3/$4-$5');
+ const phone=digits(data.phone);if(data.phone&&(phone.length<10||phone.length>11))throw fail('Informe o telefone com DDD.');if(phone)data.phone='('+phone.slice(0,2)+') '+phone.slice(2,-4)+'-'+phone.slice(-4);
+ const zip=digits(data.zip);if(data.zip&&zip.length!==8)throw fail('CEP deve ter 8 dígitos.');if(zip)data.zip=zip.slice(0,5)+'-'+zip.slice(5);
+ if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))throw fail('E-mail inválido.');
+ if(data.city){if(!data.state)throw fail('Escolha a UF da cidade.');const city=findCity(data.state,data.city);if(!city)throw fail(`Cidade não encontrada em ${data.state}. Confira o nome do município.`);data.city=city.name;}
+ return data;
+}
 export async function createApp({databasePath=join(root,'data','quadrafacil.sqlite'),secureCookies=process.env.NODE_ENV==='production',operationalMode=process.env.QF_MODE==='operational',paymentOptions={},managedAuth=null,managedUsers=null}={}){
  if(databasePath!==':memory:')await mkdir(dirname(databasePath),{recursive:true});
  const db=new DatabaseSync(databasePath);db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
@@ -78,6 +91,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(!Array.isArray(value)||!value.length||value.length>100)throw fail('Adicione entre 1 e 100 itens ao pedido.');
     d.items=value.map(item=>{const product=get('produtos-lanchonete',item.productId);if(!product)throw fail('Produto inválido.');const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>10000)throw fail('Quantidade de produto inválida.');return{productId:product.id,name:product.name,quantity,unitPrice:old?.items?.find(x=>x.productId===product.id)?.unitPrice??product.value};});continue;
    }
+   if(f.type==='rentals'){
+    if(value==='')value=[];
+    if(!Array.isArray(value)||value.length>20)throw fail('Materiais inválidos.');
+    const merged=new Map(),previous=new Map((old?.[f.key]||[]).map(x=>[x.materialId,x]));
+    for(const item of value){const material=get('materiais',item?.materialId),quantity=Number(item?.quantity);if(!material||!Number.isInteger(quantity)||quantity<1||quantity>100)throw fail('Material inválido.');if(!previous.has(material.id)&&material.status==='Inativo')throw fail(material.name+' está inativo.');merged.set(material.id,(merged.get(material.id)||0)+quantity);}
+    d[f.key]=[...merged].map(([id,quantity])=>{const material=get('materiais',id),kept=previous.get(id);return {materialId:id,name:material.name,quantity,unitValue:kept?kept.unitValue:money(material.value||0)};});continue;
+   }
    if(typeof value==='object')throw fail('Formato inválido para '+f.label+'.');
    if(f.type==='money'||f.type==='number'){
     if(value==='')value=0;value=Number(value);
@@ -111,7 +131,11 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(hours.closed)throw fail('O centro está fechado neste dia.');
    if(minutes(d.start)%30||minutes(d.end)%30||minutes(d.start)<minutes(hours.start)||minutes(d.end)>minutes(hours.end))throw fail('A reserva deve respeitar o horário de funcionamento e os intervalos de 30 minutos.');
    const court=get('quadras',d.courtId);if(court.status!=='Ativo')throw fail('A quadra está inativa.');
-   if(d.tariffId){const rate=get('tarifas',d.tariffId);if(rate.courtId!==d.courtId)throw fail('A tarifa não pertence à quadra selecionada.');if(rate.status!=='Ativo'||minutes(d.start)<minutes(rate.start)||minutes(d.end)>minutes(rate.end))throw fail('A tarifa não está disponível neste horário.');d.value=money(rate.value*(minutes(d.end)-minutes(d.start))/60);}
+   if(d.tariffId){const rate=get('tarifas',d.tariffId);if(rate.courtId!==d.courtId)throw fail('A tarifa não pertence à quadra selecionada.');if(rate.status!=='Ativo'||minutes(d.start)<minutes(rate.start)||minutes(d.end)>minutes(rate.end))throw fail('A tarifa não está disponível neste horário.');d.value=money(rate.value*(minutes(d.end)-minutes(d.start))/60+(d.materials||[]).reduce((n,x)=>n+x.unitValue*x.quantity,0));}
+   // Estoque de materiais: soma o que já está alugado em reservas que se sobrepõem no mesmo dia (quantidade 0 = sem limite).
+   if(d.status!=='Cancelado')for(const item of d.materials||[]){const material=get('materiais',item.materialId),stock=Number(material?.quantity)||0;if(!stock)continue;
+    const used=rows('agenda').filter(x=>x.id!==old?.id&&x.status!=='Cancelado'&&x.date===d.date&&minutes(d.start)<minutes(x.end)&&minutes(d.end)>minutes(x.start)).reduce((n,x)=>n+((x.materials||[]).find(m=>m.materialId===item.materialId)?.quantity||0),0);
+    if(used+item.quantity>stock)throw fail(`${material.name}: restam ${Math.max(0,stock-used)} disponíveis nesse horário.`,409);}
    const linked=new Set([d.courtId]);for(const block of rows('bloqueios-quadras')){
     if(block.primaryCourtId===d.courtId)linked.add(block.secondaryCourtId);
     if(block.secondaryCourtId===d.courtId)linked.add(block.primaryCourtId);
@@ -225,7 +249,8 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(path.startsWith('/api/settings/')&&req.method==='PUT'){
      if(user.role!=='Administrador')throw fail('Apenas administradores podem alterar configurações.',403);
      const key=path.split('/')[3],def=settings.find(x=>x.key===key);if(!def)throw fail('Configuração não encontrada.',404);
-     const input=await readBody(req),data={};for(const field of def.fields){const value=String(input[field.key]||'').slice(0,5000);if(field.options&&!field.options.includes(value))throw fail('Opção inválida.');data[field.key]=value;}
+     const input=await readBody(req),data={};for(const field of def.fields){const value=String(input[field.key]||'').slice(0,5000);if(field.options&&!(value===''&&field.emptyLabel)&&!field.options.includes(value))throw fail('Opção inválida para '+field.label+'.');data[field.key]=value.trim();}
+     if(key==='meus-dados')normalizeCompany(data);
      db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run(key,JSON.stringify(data));json(res,200,{ok:true});return;
     }
     if(path==='/api/reports'&&req.method==='POST'){
@@ -237,7 +262,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      const records=rows(def.key).filter(row=>{const receipt=get('lancamentos','recebimento-'+row.id);const date=input.dateSource==='receipt'?(receipt?.createdAt||row.date||row.dueDate||row.createdAt||'').slice(0,10):(row.date||row.dueDate||row.createdAt||'').slice(0,10);return (!input.from||date>=input.from)&&(!input.to||date<=input.to)&&(!input.statuses||input.statuses.includes(row.status||'Ativo'))&&(!input.kinds||input.kinds.includes(row.kind))&&(!input.origins||input.origins.includes('system'));});
      const quote=value=>{let text=String(value??'');if(/^[=+\-@\t\r]/.test(text))text="'"+text;return '\"'+text.replaceAll('\"','\"\"')+'\"';};
      const fields=def.columns.map(key=>def.fields.find(f=>f.key===key)||{key,label:key});
-     const lines=[fields.map(f=>quote(f.label)).join(';'),...records.map(row=>fields.map(f=>{const value=f.type==='ref'?get(f.ref,row[f.key])?.name||'':f.type==='money'?Number(row[f.key]||0).toFixed(2).replace('.',','):row[f.key];return quote(value);}).join(';'))];
+     const lines=[fields.map(f=>quote(f.label)).join(';'),...records.map(row=>fields.map(f=>{const value=f.type==='rentals'?(row[f.key]||[]).map(x=>x.quantity+'x '+x.name).join(', '):f.type==='ref'?get(f.ref,row[f.key])?.name||'':f.type==='money'?Number(row[f.key]||0).toFixed(2).replace('.',','):row[f.key];return quote(value);}).join(';'))];
      if(input.mode==='summary'){lines.length=0;lines.push(['Situação','Quantidade','Total (R$)'].map(quote).join(';'));for(const group of summarizeReport(records))lines.push([group.status,group.count,group.value.toFixed(2).replace('.',',')].map(quote).join(';'));}
      const content=Buffer.from('\uFEFF'+lines.join('\r\n'),'utf8'),id=randomUUID(),name=def.key+'-'+new Date().toISOString().slice(0,10)+'.csv';
      db.prepare('INSERT INTO reports VALUES(?,?,?,?,?,?)').run(id,name,def.key,content,new Date().toISOString(),records.length);audit(user.id,'generate','reports',id);
