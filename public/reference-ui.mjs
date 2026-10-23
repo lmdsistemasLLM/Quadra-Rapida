@@ -277,25 +277,8 @@ export const navigation=[
       },
       {
         "label": "Configurações de Pagamento",
-        "route": "javascript:void(0)",
-        "icon": "",
-        "children": [
-          {
-            "label": "Mercado Pago",
-            "route": "mercadopago",
-            "icon": ""
-          },
-          {
-            "label": "Pagar.me",
-            "route": "configuracoes-pagarme",
-            "icon": ""
-          },
-          {
-            "label": "Definições",
-            "route": "configuracoes-definicoes",
-            "icon": ""
-          }
-        ]
+        "route": "financeiro-config",
+        "icon": ""
       },
       {
         "label": "Configuração de Nota fiscal",
@@ -835,9 +818,15 @@ export const pageProfiles={
     "actions": [],
     "icon": "fas fa-cog"
   },
+  "meus-dados": {
+    "title": "Meus Dados",
+    "description": "Dados do estabelecimento.",
+    "actions": [],
+    "icon": "fas fa-id-card"
+  },
   "preferencias": {
     "title": "Preferências",
-    "description": "",
+    "description": "Como a agenda e os relatórios se comportam.",
     "actions": [],
     "icon": "fas fa-cog"
   },

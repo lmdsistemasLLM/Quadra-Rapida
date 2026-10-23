@@ -19,9 +19,20 @@ export function createPublicBooking({store,engine,tenant}){
   return b.rows('quadras').filter(c=>c.status==='Ativo'&&c.online==='Sim').map(court=>{
    const linked=new Set([court.id]);for(const block of blocks){if(block.primaryCourtId===court.id)linked.add(block.secondaryCourtId);if(block.secondaryCourtId===court.id)linked.add(block.primaryCourtId);}
    const rates=b.rows('tarifas').filter(rate=>rate.status==='Ativo'&&rate.courtId===court.id&&rate.kind==='Avulsa'&&(!rate.modality||rate.modality==='Avulsa')&&(!rate.days?.length||rate.days.includes(weekday))&&(!rate.duration||rate.duration==='Todas'||{'30 minutos':30,'1 hora':60,'1h30':90,'2 horas':120}[rate.duration]===config.duration));
-   const slots=[];for(let start=minutes(hours.start);start+(config.duration||60)<=minutes(hours.end);start+=30){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start)))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(rate)slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:Math.round(rate.value*(end-start)/60*100)});}
+   const length=config.duration||60,step=length%60===0?60:30,first=step===60?Math.ceil(minutes(hours.start)/60)*60:minutes(hours.start);
+   const slots=[];for(let start=first;start+length<=minutes(hours.end);start+=step){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start)))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(rate)slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:Math.round(rate.value*(end-start)/60*100)});}
    return {id:court.id,name:court.name,sport:court.sport,covered:court.covered,notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots};
   });
+ }
+ // Cliente da arena vinculado à conta do jogador; criado com os dados de contato informados no cadastro.
+ const customerFields=account=>{const p=store.customerProfile(tenant.id,account.id);return {name:account.name,email:account.email,kind:p.document?.length===14?'Pessoa jurídica':'Pessoa física',document:p.document||'',phone:p.phone||'',birth:p.birth||'',zip:p.zip||'',address:[p.address,p.complement].filter(Boolean).join(' · '),number:p.number||'',district:p.district||'',city:p.city||'',state:p.state||''};};
+ function linkCustomer(account){const localId='portal-'+account.id;if(!b.get('clientes',localId))b.saveRecord('clientes',{...customerFields(account),status:'Ativo'},localId);store.db.prepare('INSERT OR IGNORE INTO customer_links VALUES(?,?,?)').run(tenant.id,account.id,localId);return {local_id:localId};}
+ const profile=account=>({name:account.name,email:account.email,...store.customerProfile(tenant.id,account.id)});
+ function saveProfile(account,input){
+  store.saveCustomerProfile(tenant.id,account.id,input);
+  const link=store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id);
+  if(link&&b.get('clientes',link.local_id)){const {name,email,...fields}=customerFields(account);b.saveRecord('clientes',fields,link.local_id);}else linkCustomer(account);
+  return profile(account);
  }
  const ownBookings=account=>{const policy=store.portal(tenant).cancel;return store.db.prepare('SELECT booking_id FROM public_bookings WHERE tenant_id=? AND account_id=? ORDER BY created_at DESC').all(tenant.id,account.id).map(row=>{
   const booking=b.get('agenda',row.booking_id);if(!booking)return null;const invoice=b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===booking.id),refund=store.refunds.forBooking(booking.id),cancelled=booking.status==='Cancelado';
@@ -49,7 +60,7 @@ export function createPublicBooking({store,engine,tenant}){
   const notes=typeof input.notes==='string'?input.notes.trim().slice(0,1000):'';if(chosen.some(x=>x.court.showNotes&&x.court.notesRequired)&&!notes)throw fail('Preencha as observações exigidas pela quadra.');
   // Link and reservation are durable in the business database; a recovery lookup prevents an orphan on an interrupted master write.
   let link=store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id);
-  if(!link){const localId='portal-'+account.id;if(!b.get('clientes',localId))b.saveRecord('clientes',{name:account.name,email:account.email,kind:'Pessoa física',status:'Ativo'},localId);store.db.prepare('INSERT OR IGNORE INTO customer_links VALUES(?,?,?)').run(tenant.id,account.id,localId);link={local_id:localId};}
+  if(!link)link=linkCustomer(account);
   b.transaction(()=>{for(const x of chosen)if(!b.get('agenda',idOf(x.i)))b.saveRecord('agenda',{courtId:x.court.id,customerId:link.local_id,date:x.date,start:x.slot.start,end:x.slot.end,tariffId:x.slot.tariffId,kind:'Avulsa',status:'Pendente',notes:(notes?'Reserva online · '+notes:'Reserva online')+(many?` · ${x.i+1}/${chosen.length}`:'')},idOf(x.i));});
   for(const x of chosen){store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,idOf(x.i),keyOf(x.i),store.now());store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('booking-'+idOf(x.i),tenant.id,'','Nova reserva online',x.court.name+' · '+x.date+' · '+x.slot.start+'–'+x.slot.end,store.now());}
   return answer();
@@ -74,5 +85,5 @@ export function createPublicBooking({store,engine,tenant}){
   if(!invoice.payments.some(x=>x.id===String(paymentId)))throw fail('Aguarde a notificação do Mercado Pago. A consulta estará disponível após o primeiro retorno confirmado.',409);
   await b.payments.reconcile(String(paymentId),account.id);return ownBookings(account).find(x=>x.id===booking.id);
  }
- return {availability,ownBookings,reserve,cancel,checkout,reconcile};
+ return {availability,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
 }

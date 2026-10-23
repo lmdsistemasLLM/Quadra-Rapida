@@ -340,3 +340,76 @@ input,textarea,select,[contenteditable=""],[contenteditable=true]{caret-color:au
 #calendar-span{min-height:38px;border-radius:10px}
 .calendar-day-title{margin:26px 0 10px;padding:10px 14px;border-radius:10px;background:#0c1222;color:#fff;font-size:15px;text-transform:capitalize;letter-spacing:0}
 .calendar-day-title:first-of-type{margin-top:12px}
+
+/* ===== Ações das tabelas (ativar / editar / excluir) ===== */
+.reference-table .actions{width:auto}
+.reference-table td.actions,.reference-table .actions{white-space:nowrap}
+.image-action{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;min-width:34px;height:34px;margin:0 2px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text-2);font-size:17px;box-shadow:var(--shadow-1)}
+.image-action:hover{background:var(--surface-2);border-color:var(--line-2);color:var(--text);filter:none}
+.image-action[data-edit]:hover{color:var(--brand);border-color:var(--brand-100);background:var(--brand-50)}
+.image-action[data-delete]:hover{color:var(--bad);border-color:#f6cfd0;background:var(--bad-50)}
+.image-action.receive-action{color:var(--ok)}
+.image-action.receive-action-online{color:var(--brand)}
+.image-action[data-toggle]{padding:0 4px;border:0;background:transparent;box-shadow:none}
+.image-action[data-toggle]:hover{background:transparent}
+.status-switch{position:relative;display:inline-flex;align-items:center;height:24px;min-width:74px;padding:0 9px 0 28px;border-radius:999px;font:800 10.5px/1 var(--body);letter-spacing:.04em;text-transform:uppercase;transition:background .15s,color .15s}
+.status-switch::before{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(12,18,34,.25);transition:left .15s}
+.status-switch.on{background:var(--ok);color:#fff;padding:0 28px 0 10px}
+.status-switch.on::before{left:calc(100% - 21px)}
+.status-switch.off{background:var(--line-2);color:var(--text-2)}
+.image-action[data-toggle]:hover .status-switch.on{background:#0c8455}
+.image-action[data-toggle]:hover .status-switch.off{background:#c3c8ba}
+
+/* ===== Legendas da agenda ===== */
+.reference-legends h2{font:800 11.5px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:14px 0 10px}
+.payment-legends{gap:8px;margin-bottom:6px}
+.payment-legends>span.pay-legend{display:inline-flex;align-items:center;gap:8px;min-height:0;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text-2);font:700 12.5px/1.2 var(--body)}
+.payment-legends .pay-legend .fas{font-size:12px;color:var(--text-3)}
+.payment-legends i.pay-dot{display:inline-block;width:10px;height:10px;border:0;border-radius:50%;background:var(--pay)}
+.pay-legend[data-pay=paid]{--pay:var(--ok)}
+.pay-legend[data-pay=partial]{--pay:var(--warn)}
+.pay-legend[data-pay=unpaid]{--pay:var(--bad)}
+.pay-legend[data-pay=replacement]{--pay:var(--ink-3)}
+.pay-legend[data-pay=exempt]{--pay:var(--text-3)}
+.pay-legend[data-pay=credit]{--pay:var(--volt-600)}
+.type-legends{gap:8px;max-width:none}
+.type-legends>span{display:inline-flex;align-items:center;gap:8px;min-width:0;padding:6px 12px 6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface)!important;color:var(--text-2);font:700 12.5px/1.2 var(--body)}
+.type-legends>span::before{content:'';width:10px;height:10px;border-radius:3px;background:var(--kind,var(--brand))}
+.type-legends [data-kind=Mensalista]{--kind:#2b2370}
+.type-legends [data-kind=Aula]{--kind:#0e8f9a}
+.type-legends [data-kind=Evento]{--kind:var(--info)}
+.type-legends [data-kind="Day Use"]{--kind:#8b7cf6}
+.reference-calendar .booking{border-radius:10px;inset:3px;box-shadow:var(--shadow-1)}
+.reference-calendar .booking:after{border-top:14px solid var(--bad);border-left:14px solid transparent;border-top-right-radius:10px}
+.reference-calendar .booking.paid:after{border-top-color:var(--ok)}
+.calendar-tools select,#calendar-span{min-height:40px}
+.sports-picker>summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sports-picker.has-value>summary{color:var(--text);font-weight:600}
+
+/* ===== Cadastro encadeado (+ Novo ao lado de referências) ===== */
+.ref-select{display:flex;gap:8px;align-items:stretch;width:100%;max-width:100%}
+.ref-select select{flex:1;min-width:0}
+.reference-form-fields .ref-select select{width:auto!important}
+.ref-create{flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 14px;min-height:40px;border:1.5px dashed var(--brand-100);border-radius:10px;background:var(--brand-50);color:var(--brand);font:800 13px/1 var(--body);box-shadow:none}
+.ref-create:hover{background:var(--brand-100);border-color:var(--brand);color:var(--brand-600)}
+.ref-create i{font-size:15px}
+.return-notice{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left-color:var(--volt-600)!important;margin:20px 27px 0}
+.return-notice>i{font-size:20px;color:var(--brand)}
+.return-notice span{flex:1;min-width:200px}
+.return-notice .return-cancel{padding:7px 12px;font-size:12.5px}
+
+/* ===== Ajustes de largura encontrados na revisão ===== */
+.customer-filters{display:flex;flex-wrap:wrap;gap:12px 14px;min-height:0}
+.customer-filters>.reference-filter{flex:1 1 180px;min-width:0}
+.customer-filters .customer-location{flex:2 1 300px;min-width:0}
+.customer-filters input,.customer-filters select{width:100%}
+.titlebar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:20px 22px;margin:20px}
+.titlebar>*{min-width:0}
+.titlebar .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.titlebar .filters input{max-width:100%;min-width:0}
+.titlebar h1{font-size:22px;margin:0}
+.titlebar p{color:#9aa3b8;margin:4px 0 0}
+.panel-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+@media(max-width:520px){.return-notice{margin:16px 15px 0}.ref-create{padding:0 10px}.titlebar{margin:12px}.titlebar .filters input{flex:1 1 130px}}
+.reference-filters .filters{flex-wrap:wrap}
+.reference-filters .filters input[type=date]{flex:1 1 140px;min-width:0}

@@ -673,3 +673,27 @@ th{font-size:12.5px;font-weight:600;color:var(--text-3);background:var(--surface
 /* Cursor de texto só em campos editáveis (evita o cursor piscando em botões e textos ao clicar, ex.: navegação por cursor/F7) */
 body{caret-color:transparent}
 input,textarea,select,[contenteditable=""],[contenteditable=true]{caret-color:auto}
+
+/* ===== Portal: observação na barra de reserva e cadastro do jogador ===== */
+.booking-bar.has-notes{flex-wrap:wrap;border-radius:26px;row-gap:12px;padding:16px 16px 16px 22px}
+.booking-bar.has-notes .notes{order:10;flex:1 0 100%;display:grid;gap:6px;color:#c3c9d6;font-size:12.5px;font-weight:700}
+.booking-bar .notes textarea{min-height:46px;height:46px;max-height:140px;resize:vertical;border-radius:14px;padding:11px 14px;font-size:14px}
+.booking-bar .notes textarea::placeholder{color:#7d87a0}
+.booking-bar .notes textarea:focus{border-color:var(--accent,var(--volt));box-shadow:0 0 0 4px rgba(203,242,61,.16)}
+.booking-bar .grow small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-card .card-head{flex-wrap:wrap}
+.profile-card .card-head p{margin:2px 0 0}
+.profile-meta{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;color:var(--text-2);font-weight:600;font-size:13.5px}
+.profile-meta span{display:inline-flex;align-items:center;gap:6px}
+.profile-card.is-missing{border-color:#f1dea9;box-shadow:0 0 0 4px var(--warn-50)}
+.profile-card form{display:grid;gap:14px;margin-top:6px;padding-top:18px;border-top:1px solid var(--line)}
+.profile-card form[hidden]{display:none}
+.profile-card .actions{display:flex;justify-content:flex-end}
+details.more-fields{margin:2px 0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);padding:0 14px}
+details.more-fields[open]{padding-bottom:14px;display:grid;gap:12px}
+details.more-fields summary{display:flex;align-items:center;gap:8px;padding:12px 0;font-weight:700;color:var(--text);list-style:none}
+details.more-fields summary::-webkit-details-marker{display:none}
+details.more-fields summary small{display:inline;margin-left:auto;font-weight:600}
+#customer-register:not([hidden]){display:grid;gap:14px}
+@media (max-width:700px){.booking-bar.has-notes{border-radius:22px}}
+.portal .booking-bar.has-notes label.notes,.booking-bar.has-notes label.notes{color:#c3c9d6;text-transform:none;letter-spacing:0;font-size:12.5px;margin:0;padding:0}

@@ -26,6 +26,8 @@ export async function createApp({databasePath=join(root,'data','quadrafacil.sqli
  operationalMode=operationalMode||db.prepare("SELECT data FROM settings WHERE key='deployment'").get()?.data==='"operational"';
  if(operationalMode&&db.prepare("SELECT data FROM settings WHERE key='demo'").get()?.data==='true'){db.close();throw fail('O banco de demonstração não pode iniciar em modo operacional. Use npm run db:operational.');}
  if(operationalMode)db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('deployment','"operational"');
+ // Versões antigas guardavam os dados do estabelecimento em Preferências; agora ficam em Meus Dados.
+ {const legacy=JSON.parse(db.prepare("SELECT data FROM settings WHERE key='preferencias'").get()?.data||'null');if(legacy?.name&&!db.prepare("SELECT 1 FROM settings WHERE key='meus-dados'").get()){const {defaultDuration,...company}=legacy;db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('meus-dados',JSON.stringify(company));db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('preferencias',JSON.stringify({defaultDuration:defaultDuration||'60'}));}}
  const userColumns=new Set(db.prepare('PRAGMA table_info(users)').all().map(x=>x.name));
  for(const column of ['created_at','last_login'])if(!userColumns.has(column))db.exec('ALTER TABLE users ADD COLUMN '+column+' TEXT');
  const sessionHash=token=>createHash('sha256').update(token||'').digest('hex');
@@ -99,6 +101,11 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    const bookings=rows('agenda').filter(x=>x.status!=='Cancelado');
    if(bookings.some(a=>a.courtId===d.primaryCourtId&&bookings.some(b=>b.courtId===d.secondaryCourtId&&a.date===b.date&&minutes(a.start)<minutes(b.end)&&minutes(a.end)>minutes(b.start))))throw fail('Existem reservas conflitantes entre essas quadras.',409);
   }
+  if(key==='tarifas'&&d.status!=='Inativo'){
+   const durationOf=x=>!x.duration||x.duration==='Todas'?'':x.duration,modalityOf=x=>x.modality||x.kind||'Avulsa',daysOf=x=>x.days?.length?x.days:null;
+   const clash=rows('tarifas').find(x=>x.id!==old?.id&&x.status!=='Inativo'&&x.courtId===d.courtId&&(x.kind||'Avulsa')===(d.kind||'Avulsa')&&modalityOf(x)===modalityOf(d)&&(!durationOf(x)||!durationOf(d)||durationOf(x)===durationOf(d))&&(!daysOf(x)||!daysOf(d)||daysOf(x).some(day=>daysOf(d).includes(day)))&&minutes(d.start)<minutes(x.end)&&minutes(d.end)>minutes(x.start));
+   if(clash)throw fail(`Já existe a tarifa "${clash.name}" para esta quadra em dia e horário que se sobrepõem (${clash.start}–${clash.end}). Ajuste os dias ou o horário.`,409);
+  }
   if(key==='agenda'){
    const hours=openingHours(rows('horarios'),d.date);
    if(hours.closed)throw fail('O centro está fechado neste dia.');
@@ -158,7 +165,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    put('agenda','demo-reserva-'+i,data);syncLedger('agenda','demo-reserva-'+i,data);
    if(i%4===0)put('lancamentos','demo-despesa-'+i,{name:'Despesa de demonstração',value:45,date:day,kind:'Despesa',status:'Recebido',accountId:'demo-conta'});
   }
-  db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('preferencias',JSON.stringify({name:'Centro Esportivo Demonstração',defaultDuration:'60'}));
+  db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('preferencias',JSON.stringify({defaultDuration:'60'}));db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('meus-dados',JSON.stringify({name:'Centro Esportivo Demonstração'}));
   db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo','true');
  };
  const payments=createPaymentService({db,get,rows,put,syncLedger,transaction,audit,...paymentOptions});

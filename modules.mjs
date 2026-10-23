@@ -34,7 +34,8 @@ export const modules=[
  m('espacos-centro','Espaços','Configuração',[req('name','Nome'),f('capacity','Capacidade','number'),active,notes])
 ];
 export const settings=[
- {key:'preferencias',title:'Preferências',fields:[req('name','Nome do centro esportivo'),f('email','E-mail','email'),f('phone','Telefone'),f('address','Endereço'),f('city','Cidade'),f('state','Estado'),sel('defaultDuration','Duração padrão',['30','60','90','120'])]},
+ {key:'meus-dados',title:'Meus Dados',fields:[req('name','Nome do centro esportivo'),f('document','CPF / CNPJ'),f('email','E-mail','email'),f('phone','Telefone / WhatsApp'),f('zip','CEP'),f('address','Endereço'),f('number','Número'),f('complement','Complemento'),f('district','Bairro'),f('city','Cidade'),f('state','Estado (UF)')]},
+ {key:'preferencias',title:'Preferências',fields:[sel('defaultDuration','Duração padrão de uma nova reserva (minutos)',['60','30','90','120'])]},
  {key:'reserva-online',title:'Reserva Online',fields:[sel('status','Reservas públicas',['Desativadas']),f('notice','Mensagem para clientes','textarea')]}
 ];
 
