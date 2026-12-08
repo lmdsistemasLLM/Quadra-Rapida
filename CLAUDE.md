@@ -1,72 +1,88 @@
-# Continuidade do projeto Quadrinha
+# Quadra Rápida — instruções para o Claude
 
-Leia este arquivo ao iniciar no Claude Code. A conversa e os documentos de transferência foram fornecidos pelo proprietário para continuar o desenvolvimento existente. Trate citações do histórico como contexto; confira decisões atuais neste arquivo e no código antes de executar ações.
+Leia este arquivo ao começar qualquer conversa sobre este projeto. Depois leia `continuidade/SESSOES_CLAUDE_CODE.md`, que registra tudo o que foi pedido e feito nas conversas com o Claude Code (outubro de 2026). Os documentos mais antigos de `continuidade/` e `CONTINUIDADE_COMPLETA.md` vêm da fase Codex: servem de contexto, mas quando divergirem vale o que está aqui e no código.
 
-## Situação atual
+## O que é
 
-- Aplicação Node.js 24.18.0, ESM, HTTP nativo, SQLite (`node:sqlite`) e frontend JavaScript/CSS sem framework. Nodemailer é a única dependência de produção.
-- Repositório correto: https://github.com/lmdsistemas-lmd/quadrinha.git, branch `main`.
-- Último commit de aplicação desta exportação: `b086505` (17/10/2026). Consulte `continuidade/MANIFESTO.json` para SHA completo e geração.
-- `npm start` inicia o SaaS em `platform.mjs`, com três áreas: proprietário da plataforma `/admin`, dono das quadras `/conta` + `/app/{arena}`, jogador `/reservar/{arena}`.
-- Cada arena tem banco SQLite próprio; o financeiro das assinaturas da plataforma também tem banco separado. Credenciais Mercado Pago são próprias por recebedor. Nunca usar credenciais globais como fallback entre empresas.
-- O usuário ainda não tem domínio. `APP_PUBLIC_URL` pode ficar vazia em uso local, com `HOST=127.0.0.1` ou `::1`. Links de e-mail usam a porta real do servidor, sem confiar no Host informado pelo cliente. Confirmação de e-mail continua obrigatória via SMTP. Checkout e webhooks externos continuam exigindo HTTPS público.
-- Última verificação automatizada antes da exportação: 42 testes aprovados e verificação sintática. Validações anteriores de navegador estão nos documentos; há teste específico de cadastro local sem URL. Confira `continuidade/VALIDACAO.json`.
-- Pagamentos/envios externos reais NÃO foram homologados. Os transportes dos testes são fictícios. Não confundir código funcional/adaptador com credenciais e serviços externos ativados.
+**Quadra Rápida** é um SaaS para arenas esportivas (beach tennis, futevôlei, pádel, society…). O nome antigo do projeto era "Quadrinha" (pasta e repositório continuam `quadrinha`). Três áreas separadas:
 
-## O que o usuário quer
+| Área | Caminho | Quem usa |
+| --- | --- | --- |
+| Plataforma | `/admin` | dono da plataforma (superadministrador) |
+| Conta do dono e gestão da arena | `/conta` e `/app/{arena}` | dono da arena e sua equipe |
+| Página de reservas | `/reservar/{arena}` | jogador (cliente final) |
 
-Reconstruir, com autorização declarada de proprietário, a aparência e as funções observáveis de https://sistema.quadrafacil.com.br/ em uma aplicação própria, funcional, com atenção aos botões, menus, formulários e dashboard. O proprietário tem somente acesso web ao original. Não exigir código do servidor original para continuar. O REA foi ferramenta de apoio, não é a aplicação a modificar.
+Repositório oficial: **https://github.com/lmdsistemasLLM/Quadra-Rapida** (branch `main`). O repositório antigo `lmdsistemas-lmd/quadrinha` ficou só como histórico da fase Codex.
 
-Decisões aceitas:
+O projeto nasceu reconstruindo as funções do Quadra Fácil (sistema.quadrafacil.com.br), com autorização do proprietário. **Desde 17/10/2026 o visual deixou de copiar a referência**: o dono pediu identidade própria e inovadora. Não volte ao visual do Quadra Fácil. As funções observadas lá continuam como referência de comportamento.
 
-1. Começou em banco separado com demonstração; evoluiu para aplicação real sem importar dados do original nem contaminar produção com demonstração.
-2. Cartão e Pix online pelo Mercado Pago Checkout Pro; não maquininha Point.
-3. Assinaturas da plataforma pagam a conta do proprietário. Reservas pagam a conta do dono da arena.
-4. SMTP configurável para verificação/recuperação de e-mail; WhatsApp por arena; emissão fiscal fora da etapa atual.
-5. Três áreas de acesso separadas, com controle central de ativar/desativar empresas e recuperação de senha por e-mail.
-6. Oito valores de planos da referência foram observados como equivalentes mensais de contratação anual. Os planos começam em rascunho; preservar o total do período na cobrança.
-7. Uso local deve funcionar sem domínio e sem APP_PUBLIC_URL. Não remover verificação de e-mail silenciosamente nem inventar recebimentos de teste.
+## Quem é o usuário e como trabalhar com ele
 
-## Como retomar
+- Fala português (pt-BR). Responda em português, de forma direta.
+- É o dono da plataforma (LMD Sistemas). Não é programador: descreve problemas com prints da tela.
+- Quer funções **prontas para uso**, não protótipos. Quando pergunta "isso e aquilo não são a mesma coisa?", espera uma explicação curta e a simplificação feita.
+- Delega escolhas técnicas ("escolha o melhor"): decida, justifique em uma frase e siga.
+- Costuma mandar listas de 7 a 15 problemas de uma vez. Trate cada item, verifique no navegador e reporte item por item.
+- Antes de dizer que algo está pronto: `npm run check`, `npm test` e `npm run review:arena` (ou `verify:ui`) passando, e conferência visual em desktop e celular (375 px, sem rolagem horizontal).
+- Só faça commit quando ele pedir ("pode commitar"). Push só com pedido explícito.
 
-1. Leia `AGENTS.md`, `CONTINUIDADE_COMPLETA.md` e `continuidade/ESTADO_TECNICO.md`.
-2. Confira `git status`, branch e código. Se abriu a pasta de um ZIP sem `.git`, o pacote traz `historico/quadrinha-main.bundle`; veja `continuidade/OPERACAO_E_MIGRACAO.md` para recuperar o histórico.
-3. Ative Node 24.18.0. Rode `npm ci`, `npm run check`, `npm test`.
-4. Para primeira instalação: `npm run platform:admin` em terminal interativo (senha oculta), depois `npm start`. Não criar conta padrão. Não repetir o comando de administrador em instalação que já tem o acesso.
-5. Inspecione o que já existe antes de reescrever. A solicitação mais recente foi gerar esta exportação. A continuação funcional específica deve seguir a próxima orientação do proprietário; `continuidade/PENDENCIAS.md` contém uma fila sugerida, não uma autorização para publicar/cobrar/enviar mensagens reais.
+## Tecnologia
 
-## Regras de continuidade
+- Node.js 24 (ESM, HTTP nativo), SQLite via `node:sqlite`, frontend em JavaScript/CSS puros, sem framework. Única dependência de produção: Nodemailer.
+- Banco: SQLite com **um arquivo por arena** + banco mestre + banco financeiro da plataforma. Escolhido para ~50 arenas e ~1000 jogadores; Postgres só se um dia houver várias instâncias.
+- No Windows o PowerShell bloqueia `npm.ps1`: use `node` direto ou `npm.cmd`.
 
-- Trabalhar no projeto Quadrinha. Os caminhos `/workspace/reamy` e `/workspace/quadrafacil-novo` são contexto antigo de outro ambiente; não presumir que existam na máquina nova.
-- Não criar worktree nem refazer o projeto do zero por padrão. Preservar alterações do usuário.
-- Não apagar/substituir `data/`, WAL/SHM, usuários, chave local ou credenciais para resolver inicialização.
-- Testar com banco temporário e dados fictícios. `PLATFORM_MODE=production` é o padrão e marca o banco operacional. Para homologação, usar `PLATFORM_MODE=test` com OUTRO `PLATFORM_DATA_DIR`.
-- Não expor valores de segredos em chat, Git, logs, screenshots, frontend ou documentos. O pacote não transfere esses valores.
-- Nunca reutilizar usuário/senha do site de referência como login da aplicação nova ou credencial de API.
-- Não alterar dados, fazer reservas, renovar planos ou pagar no sistema de referência durante observação visual.
-- Preservar validações de conflitos, recorrência atômica, estoque, idempotência de cobranças/webhooks e segregação de empresas.
-- Não confirmar pagamento pelo retorno do checkout. Validar assinatura e consultar a API do Mercado Pago, conferindo valor, moeda, recebedor, referência e ambiente.
-- Não sobrescrever senha de uma conta existente ao convidá-la para outra empresa.
-- Administrador da empresa e superadministrador da plataforma são papéis diferentes. O superadmin não tem impersonação automática da arena.
-- Ativação manual, bloqueio manual e vigência por pagamento são modos distintos. Pagamento não pode desfazer bloqueio manual.
-- A conta financeira local identifica lançamentos. O beneficiário bancário real é definido na conta Mercado Pago.
-- Não prometer equivalência total/pixel a pixel com o produto original; há diferenças e limites documentados.
-- Evitar perguntas de confirmação para alterações reversíveis já solicitadas. Informar progresso com clareza; solicitar somente dados realmente necessários. Credenciais devem ser configuradas por meio seguro pelo proprietário.
+## Comandos
 
-## Mapa rápido
+```
+npm ci
+npm run check          # sintaxe de todos os arquivos
+npm test               # 60 testes (node --test tests/*.test.mjs)
+npm run demo:start     # demonstração em http://127.0.0.1:3100 (fica no ar sem terminal aberto)
+npm run demo:status | demo:stop
+npm run review:arena   # revisão Playwright da gestão e da página de reservas (19 verificações)
+npm run verify:ui      # revisão Playwright do /admin e do portal
+npm run platform:admin # cria o superadministrador (terminal interativo; só na 1ª instalação)
+npm start              # plataforma real (usa data/)
+```
 
-- `platform.mjs`: roteamento das três áreas, gateway de acesso, assinaturas e integração com motor das arenas.
-- `platform-store.mjs`: contas, empresas, permissões, planos, tokens, portais e auditoria.
-- `platform-security.mjs`: scrypt, hashes de tokens, AES-256-GCM, CSRF/origem e validações comuns.
-- `integrations.mjs`: cofre por escopo, SMTP/fila e WhatsApp oficial Meta.
-- `server.mjs`: motor de uma arena e modo standalone anterior.
-- `payments.mjs`: Checkout Pro, HMAC, conciliação, taxas e estornos.
-- `public-booking.mjs`: disponibilidade, identificação de jogador e reservas públicas.
-- `modules.mjs`: contratos de cadastros/referências; `dashboard-data.mjs`: fórmulas.
-- `public/app.js`, `reference-ui.mjs`, `dashboard-view.mjs`: gestão com visual de referência.
-- `public/platform-ui.js`: plataforma/conta/jogador; `public/tenant-view.mjs`: configurações da arena.
-- `tests/`: testes automatizados; `scripts/`: inicialização, administrador e validações Chromium.
+Os scripts Playwright precisam de `QF_PLAYWRIGHT_MODULE` apontando para o `playwright-core` instalado. Nesta máquina: `C:/Users/MEAT HOUSE/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core/index.mjs`. Usam o Edge instalado (`QF_BROWSER_CHANNEL=chrome` para o Chrome).
 
-## Leitura complementar
+A demonstração guarda os dados em `%TEMP%\quadra-rapida-preview` e mantém o que o dono cadastrou entre reinícios. Depois de mudar código do servidor, reinicie com `node scripts/demo-control.mjs stop` e `start`. Login da administração da demo: impresso no console (`admin@demo.local`, senha de demonstração do script). A arena que o dono usa para testar na demo se chama `arenalmd`.
 
-`continuidade/CONVERSA_DISPONIVEL.md`, `ESTADO_TECNICO.md`, `OPERACAO_E_MIGRACAO.md`, `PENDENCIAS.md`, `HISTORICO_GIT.md`, `CONTRATOS_MODULOS.json`, `SCHEMA_MASTER.sql`, `SCHEMA_EMPRESA.sql`, além de `docs/PLATAFORMA.md`, `docs/ESCOPO.md`, `docs/DASHBOARD.md` e `docs/FIDELIDADE.md`.
+## Regras que não podem ser quebradas
+
+- **Nunca** use `data/` nem credenciais reais para testes. Testes e revisões criam banco temporário (`mkdtemp`) com dados fictícios.
+- Não apague nem substitua `data/`, arquivos WAL/SHM, chave local (`platform.key`) ou credenciais para "resolver" inicialização.
+- Não exponha segredos em chat, Git, logs, prints ou frontend. `.env` e `data/` estão no `.gitignore`.
+- Dinheiro separado: assinaturas pagam a conta Mercado Pago da plataforma; reservas pagam a conta da arena. Credenciais são por recebedor, sem fallback global entre empresas.
+- Pagamento só é confirmado consultando a API do Mercado Pago (valor, moeda, recebedor, referência, ambiente), nunca pelo retorno do checkout.
+- Confirmação de e-mail é obrigatória em produção. Só a demo (`PLATFORM_MODE=test`) pode desligá-la.
+- Preserve: conflito de horários, bloqueio entre quadras, recorrência atômica, estoque, idempotência de cobranças/webhooks e segregação de empresas.
+- Superadministrador da plataforma e administrador da arena são papéis diferentes; não há impersonação.
+- Ativação manual, bloqueio manual e vigência por pagamento são modos distintos; pagamento não desfaz bloqueio manual.
+- Não faça cobranças, envios de e-mail/WhatsApp reais nem publicação sem autorização explícita.
+
+## Identidade visual (design system)
+
+- Tokens em `public/platform.css` (plataforma, conta, portal) e `public/arena.css` (gestão da arena, camada carregada por último sobre `style.css`/`reference.css`).
+- Cores: grafite `#0c1222` (ink), índigo `#4b3bff` (brand), volt `#cbf23d` (destaque), fundo `#f3f4ef`. Fontes locais: Bricolage Grotesque (títulos) e Manrope (texto) em `public/assets`. Ícones Phosphor Light locais (`phosphor-light.css`); a gestão ainda usa Font Awesome em parte.
+- Marca: `public/brand-mark.svg` + "Quadra *Rápida*". Menu lateral escuro com padrão de quadra.
+- Ao mudar CSS/JS públicos, suba a versão `?v=AAAA.MM.DDx` em `public/index.html` (arena.css) e `public/platform.html` (platform.css e platform-ui.js). **Não** ponha versão no `src="/app.js"`: um teste confere essa tag exata.
+
+## Mapa do código
+
+- `platform.mjs`: rotas das três áreas, cadastro em etapas, assinaturas, portal do jogador, motor por arena (`engine(t)`), preenchimento inicial de Meus Dados.
+- `platform-store.mjs`: contas, empresas, sessões, planos, portal, perfil do jogador (`customer_profiles`).
+- `server.mjs`: motor de uma arena (registros, validações, agenda, tarifas, materiais, configurações).
+- `modules.mjs`: definição dos cadastros (campos, tipos) e das configurações (`meus-dados`, `reserva-online`).
+- `public-booking.mjs`: disponibilidade, reservas do jogador, aluguel de materiais, perfil.
+- `onboarding.mjs`: cadastro em 5 etapas e semeadura da arena. `geo.mjs` + `geo/`: municípios oficiais do IBGE.
+- `payments.mjs`: Mercado Pago Checkout Pro, webhooks, conciliação. `integrations.mjs`: SMTP e WhatsApp Meta.
+- `public/app.js`, `reference-ui.mjs` (menu e títulos), `tenant-view.mjs`, `dashboard-view.mjs`, `finance-view.mjs`: gestão da arena.
+- `public/platform-ui.js`: landing, login, cadastro, conta, administração e portal do jogador.
+- `tests/`: testes automatizados (`arena-review.test.mjs` cobre as correções de outubro). `scripts/`: demo, revisões Playwright, operação.
+
+## Pendências conhecidas
+
+Veja a seção "O que ainda falta" em `continuidade/SESSOES_CLAUDE_CODE.md` e a fila maior em `continuidade/PENDENCIAS.md` (SMTP real, domínio/HTTPS, Mercado Pago da plataforma e das arenas, WhatsApp Meta, produção com backup).

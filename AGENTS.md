@@ -1,5 +1,7 @@
 # Desenvolvimento
 
+> Para o Claude Code, as instruções atuais estão em `CLAUDE.md` e `continuidade/SESSOES_CLAUDE_CODE.md`. Os caminhos `/workspace/...` abaixo são do ambiente antigo (Codex).
+
 Esta é a nova aplicação independente no repositório lmdsistemas-lmd/quadrinha. Trabalhe neste checkout (/workspace/quadrinha no ambiente atual). O REA é uma ferramenta separada em /workspace/reamy; não modifique seu código para desenvolver este sistema. Use o checkout/workspace existente; não crie Git worktrees sem pedido explícito.
 
 Use Node 24.18.0. Instale com npm ci; Nodemailer é usado para SMTP com TLS. O padrão npm start inicia platform.mjs (SaaS com três áreas). Leia docs/PLATAFORMA.md. Use npm run platform:admin apenas no terminal local para criar o superadministrador sem senha padrão. Não há criação pública desse papel. Comandos: npm run start:standalone (banco anterior), npm start (SaaS); npm run db:operational (cria destino novo sem substituir); npm run start:operational; npm run check; npm test. O servidor padrão escuta em 127.0.0.1:3000 e o SaaS usa data/platform/. O modo start:standalone usa data/quadrafacil.sqlite. Não apague nem substitua o banco principal para testes; use QF_DATABASE_PATH ou createApp({databasePath}) apontando para um banco temporário.

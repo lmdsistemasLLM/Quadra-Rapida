@@ -1,0 +1,70 @@
+# Conversas com o Claude Code — o que foi pedido, decidido e feito
+
+Registro para continuar o projeto em outra conversa. Período: 17/10/2026 a 08/12/2026. Ordem cronológica. Os commits citados estão no `main`.
+
+## 1. Migração do Codex para o Claude Code (17/10)
+
+- O projeto chegou como pacote ZIP exportado do Codex (`historico/quadrinha-main.bundle`, documentos em `continuidade/`). O Git foi restaurado a partir do bundle, com base no commit `b086505`.
+- Testes travavam no Windows (pasta temporária apagada antes de fechar o SQLite → EBUSY; conexões keep-alive presas). Corrigido em `aa9df28`.
+- **Banco**: o dono pediu "o melhor" para ~50 arenas e ~1000 jogadores com pouca simultaneidade. Decisão: manter SQLite, um arquivo por arena. Postgres só se houver várias instâncias do servidor.
+
+## 2. Marca e identidade própria (17–18/10)
+
+- Nome escolhido: **Quadra Rápida** (já existe um concorrente chamado quadrinha.com.br).
+- O dono pediu identidade própria e inovadora, pesquisando concorrentes (Playtomic, ArenaAi, Partiu Play, Arena Manager), sem copiar ninguém. Resultado: grafite `#0c1222`, índigo `#4b3bff`, volt `#cbf23d`, fundo `#f3f4ef`, Bricolage Grotesque + Manrope locais, marca com raio sobre quadra (`public/brand-mark.svg`), menu lateral escuro com padrão de quadra.
+- `55a7adc`: landing, login, **cadastro do dono em 5 etapas** (conta, CPF/CNPJ, endereço da página, CEP, quadras, horários, preço por hora e plano), validação no servidor antes de criar a conta, arena já semeada com quadras, horários, tarifas e página de reservas não publicada. Nova administração com menu lateral (visão geral, arenas, planos, pagamentos, integrações, atividade).
+- `f7e1e9d`: a gestão da arena (`/app/{arena}`) recebeu a mesma identidade pela camada `public/arena.css`, sem mudar ids nem comportamento.
+- `7238481`, `e9b8aec`: botões e superfícies redesenhados, página do jogador com faixa de dias, horários por período e barra de reserva; o dono pode **solicitar um plano sem pagamento online** e o administrador confirma o pagamento recebido por fora (auditado, uma vez só).
+- `66f5377`: personalização da página de reservas (cores, logo, capa, recado, regras, WhatsApp/Instagram), reserva de vários horários de uma vez (tudo ou nada), **política de cancelamento e reembolso** por arena, cidades validadas pela lista oficial do IBGE, CEP via ViaCEP com BrasilAPI de reserva, agenda de 1 a 31 dias.
+- `de9a14f`, `8df1a4f`: a demo pode dispensar confirmação de e-mail (só em `PLATFORM_MODE=test`); a demo roda por um supervisor fora do terminal do app (`Iniciar-demonstracao.cmd`, `demo-control.mjs start|stop|status`), porque o terminal do app derrubava o processo ao fechar.
+
+## 3. Primeira rodada de correções do dono (22/10) — `e7e4438`
+
+Pedidos do dono (com prints) e o que foi feito:
+
+1. *"Não vejo necessidade da página /conta quando o dono faz login"* → dono com **uma** arena liberada entra direto em `/app/{arena}`. Com várias arenas ou plano pendente, continua em `/conta`. `/conta` segue acessível pelo menu do perfil.
+2. *Cores das legendas da agenda fugindo do design* → legendas viraram chips com pontos nas cores do sistema (Pago verde, Parcial âmbar, Não pago vermelho…).
+3. *Tirar "quadras a visualizar" e "página"* → removidos; a agenda mostra todas as quadras ativas.
+4. *Ativo/inativo, lixeira e lápis antigos* → interruptor verde e ícones de linha (Phosphor) no estilo do site.
+5. *Esportes escolhidos não aparecem no cadastro da quadra* → o seletor mostra "Futevôlei, Vôlei de Praia".
+6. *Duas tarifas avulsas no mesmo dia/horário* → o servidor recusa tarifa que se sobrepõe (mesma quadra, tipo, modalidade, dias e duração em comum, horários cruzando). Tarifas antigas duplicadas só são barradas quando editadas.
+7. *Jogador sem cadastro completo* → celular obrigatório, CPF, nascimento e endereço opcionais; card "Meu cadastro" para editar; os dados vão para o cliente da arena (tabela `customer_profiles`).
+8. *Problema com a observação na barra de reserva* → a observação ganhou linha própria, rótulo e dica.
+9. *Problema com cadastro de sócio* e 10. *Fluxo de aulas não volta ao terminar um cadastro* → a causa era precisar de um cadastro relacionado (cliente, turma) e perder o formulário ao sair para criá-lo. Agora há o botão **"+ Novo"** ao lado de cada seleção: cria o registro e **volta ao formulário de origem com ele já selecionado** (funciona também no diálogo da agenda).
+11. *Dados do cadastro inicial não aparecem em Meus Dados* → Meus Dados virou "dados do estabelecimento", preenchido com o que o dono informou no cadastro em etapas.
+12. *Preferências e Meus Dados iguais* → separados (depois Preferências foi removida, ver seção 4).
+13. *Definições de pagamento com botão de página de reservas* → "Configurações de Pagamento" abre direto a configuração financeira (Mercado Pago).
+14. *Horários 12:30–13:30 com tarifa de 1 h* → para durações de 60/120 min, o portal mostra só horas cheias.
+
+Também: largura corrigida nos filtros de clientes e nos filtros de data do financeiro no celular.
+
+## 4. Segunda rodada de correções (22–23/10) — `a70930f`
+
+1. *Máscara do telefone e do ano da data de nascimento com problema* → máscaras de celular `(32) 98885-8711`, CPF e CEP; nascimento limitado de 1900 até hoje.
+2. *"Cabeçalho acompanha a página" não funcionava* → com a opção ligada, a grade da agenda rola dentro da tela e os nomes das quadras ficam fixos no topo.
+3. *Filtros de clientes tortos* → grade alinhada (Nome, Listar, E-mail, Celular, Telefone, Cidade, UF); telefones formatados nas listas.
+4. *Material não aparece na página de reserva para alugar* → **aluguel de materiais** implementado: materiais ativos, com valor e "Exibido na Reserva Online = Sim" aparecem na barra de reserva com botões +/−. O valor é somado à reserva (cobrado uma vez, no primeiro horário escolhido), o preço fica gravado na reserva e o **estoque vale por horário** (soma o que já está alugado em reservas que se sobrepõem; quantidade 0 = sem limite). Campo `materials` na agenda.
+5. *Meus Dados aceita cidade/UF errada* → UF virou lista; a cidade é conferida na lista do IBGE no navegador e no servidor, com o nome oficial corrigido ("muriae" → "Muriaé"); CEP preenche o endereço; CPF/CNPJ, telefone e CEP formatados. O mesmo vale para o endereço do jogador.
+6. *Tirar o menu Aplicativo* → removido (com Notícias, Espaços e Notificações do app).
+7. *Duração em Preferências e em Reserva Online são a mesma coisa?* → eram diferentes (uma só valia para a agenda interna). Ficou só a de **Reserva Online**, que agora vale também para nova reserva criada clicando na agenda. Preferências foi removida.
+
+Rodou `npm run check`, 60/60 testes e a revisão Playwright.
+
+## 5. Envio ao GitHub (08/12)
+
+- Repositório novo do dono: **https://github.com/lmdsistemasLLM/Quadra-Rapida** (remoto `quadra-rapida`, que passa a ser o oficial). O antigo `lmdsistemas-lmd/quadrinha` (remoto `origin`) tem um commit a mais, só com a pasta `exportacoes/` do Codex, que não foi trazido.
+- `CLAUDE.md` reescrito com o estado atual; este arquivo criado; `scripts/review-arena.mjs` (`npm run review:arena`) guarda a revisão Playwright das correções acima (19 verificações).
+
+## Como o trabalho foi verificado (repita nas próximas mudanças)
+
+1. `npm run check` e `npm test`.
+2. `npm run review:arena` e `npm run verify:ui` (precisam de `QF_PLAYWRIGHT_MODULE`, ver `CLAUDE.md`). Para um problema novo, copie o estilo de `scripts/review-arena.mjs`: banco temporário, cadastro de arena fictícia, Playwright clicando como o usuário.
+3. Conferir prints em 1366 px e 375 px (sem rolagem horizontal).
+4. Reiniciar a demo (`demo-control.mjs stop` e `start`) para o dono testar em http://127.0.0.1:3100.
+
+## O que ainda falta
+
+- **Serviços externos** (implementados, mas sem credenciais reais): SMTP, domínio com HTTPS e `APP_PUBLIC_URL`, Mercado Pago da plataforma e de cada arena, WhatsApp Meta. Nada foi cobrado ou enviado de verdade.
+- **Produção**: hospedagem, backup e restauração de todos os bancos e da chave, monitoramento.
+- **Funções**: reembolso automático pelo Mercado Pago (hoje o reembolso é registrado e feito pelo dono), retenção/expiração de reservas pendentes, feriados e pacotes de tarifas, reserva automática da quadra das turmas, lembretes por WhatsApp, relatórios em PDF, recompensas de indicação. Fila detalhada em `continuidade/PENDENCIAS.md` (texto da fase Codex; os itens de "fidelidade visual ao original" não valem mais).
+- A gestão ainda mistura Font Awesome e Phosphor; `style.css`/`reference.css` continuam como base sobrescrita por `arena.css`.
