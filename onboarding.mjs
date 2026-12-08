@@ -25,22 +25,21 @@ export function validCnpj(value){
 }
 
 // Retorna null quando o cadastro veio sem os dados do assistente (contas criadas pela API simples).
-export function normalizeOnboarding(input,{plans=[]}={}){
+// A licença do License Control é por CNPJ, por isso a arena precisa ser cadastrada com CNPJ.
+export const MAX_COURTS=30;
+export function normalizeOnboarding(input){
  const raw=input?.profile;if(raw===undefined||raw===null)return null;
  if(typeof raw!=='object'||Array.isArray(raw))throw fail('Dados da arena inválidos.');
  const document=digits(raw.document);
- const documentType=document.length===11?'CPF':document.length===14?'CNPJ':'';
- if(!(documentType==='CPF'?validCpf(document):documentType==='CNPJ'&&validCnpj(document)))throw fail('Informe um CPF ou CNPJ válido.');
+ const documentType='CNPJ';
+ if(!validCnpj(document))throw fail('Informe um CNPJ válido. A licença do Quadra Rápida é emitida por CNPJ.');
  const phone=digits(raw.phone);if(!/^[1-9]{2}9?\d{8}$/.test(phone))throw fail('Informe um celular/WhatsApp com DDD.');
  const cep=digits(raw.cep);if(cep.length!==8)throw fail('Informe um CEP com 8 dígitos.');
  const state=String(raw.state||'').toUpperCase();if(!states.includes(state))throw fail('Selecione a UF.');
  const profile={documentType,document,phone,cep,state,street:textField(raw.street,120),number:textField(raw.number,20),complement:textField(raw.complement||'',60,false),district:textField(raw.district,80),city:textField(raw.city,80)};
  const city=findCity(state,profile.city);if(!city)throw fail(`Cidade não encontrada em ${state}. Confira o nome do município.`);profile.city=city.name;
- const plan=raw.planId?plans.find(p=>p.id===String(raw.planId)&&p.published):null;
- if(raw.planId&&!plan)throw fail('O plano escolhido não está disponível.');
- const limit=plan?.court_limit||5;
  if(!Array.isArray(raw.courts)||!raw.courts.length)throw fail('Cadastre ao menos uma quadra.');
- if(raw.courts.length>limit)throw fail(`O ${plan?'plano escolhido':'cadastro inicial'} permite até ${limit} quadras.`);
+ if(raw.courts.length>MAX_COURTS)throw fail(`O cadastro inicial permite até ${MAX_COURTS} quadras.`);
  const courts=raw.courts.map((court,index)=>{
   const sport=String(court?.sport||''),floor=String(court?.floor||'');
   if(!sportOptions.includes(sport))throw fail(`Selecione o esporte da quadra ${index+1}.`);
@@ -59,7 +58,7 @@ export function normalizeOnboarding(input,{plans=[]}={}){
  hours.sort((a,b)=>weekDays.indexOf(a.day)-weekDays.indexOf(b.day));
  const priceCents=Math.round(Number(raw.hourlyPrice)*100);
  if(!Number.isInteger(priceCents)||priceCents<100||priceCents>1000000)throw fail('Informe o valor por hora entre R$ 1,00 e R$ 10.000,00.');
- return {profile,courts,hours,priceCents,planId:plan?.id||null};
+ return {profile,courts,hours,priceCents,planId:null};
 }
 
 export const formatAddress=p=>p?`${p.street}, ${p.number}${p.complement?' - '+p.complement:''} · ${p.district} · ${p.city}/${p.state} · CEP ${p.cep.slice(0,5)}-${p.cep.slice(5)}`:'';

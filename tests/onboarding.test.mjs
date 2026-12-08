@@ -8,7 +8,7 @@ import {createPlatform} from '../platform.mjs';
 import {validCpf,validCnpj,normalizeOnboarding} from '../onboarding.mjs';
 
 const testPassword='Senha-Teste-2026';
-const profile=(extra={})=>({document:'529.982.247-25',phone:'(11) 98888-7777',cep:'01310-100',street:'Avenida Paulista',number:'1000',complement:'',district:'Bela Vista',city:'São Paulo',state:'SP',courts:[{name:'Quadra 1',sport:'Beach Tennis',floor:'Areia',covered:true},{name:'Quadra 2',sport:'Futevôlei',floor:'Areia',covered:false}],hours:[{day:'Segunda',start:'07:00',end:'22:00'},{day:'Sábado',start:'08:00',end:'18:00'}],hourlyPrice:'120',...extra});
+const profile=(extra={})=>({document:'11.222.333/0001-81',phone:'(11) 98888-7777',cep:'01310-100',street:'Avenida Paulista',number:'1000',complement:'',district:'Bela Vista',city:'São Paulo',state:'SP',courts:[{name:'Quadra 1',sport:'Beach Tennis',floor:'Areia',covered:true},{name:'Quadra 2',sport:'Futevôlei',floor:'Areia',covered:false}],hours:[{day:'Segunda',start:'07:00',end:'22:00'},{day:'Sábado',start:'08:00',end:'18:00'}],hourlyPrice:'120',...extra});
 
 async function fixture(t,{requireEmailVerification=true,mode='test'}={}){
  const directory=await mkdtemp(join(tmpdir(),'quadra-onboarding-')),mail=[],cepCalls=[];
@@ -39,7 +39,7 @@ test('cadastro completo grava perfil, quadras, horários, tarifa e página de re
  assert.equal((await f.client().request('/api/onboarding/slug?value=arena-sol')).data.available,false);
  const t1=f.store.bySlug('arena-sol');
  const stored=f.store.db.prepare('SELECT * FROM tenant_profiles WHERE tenant_id=?').get(t1.id);
- assert.equal(stored.document,'52998224725');assert.equal(stored.document_type,'CPF');assert.equal(stored.phone,'11988887777');assert.equal(stored.state,'SP');assert.equal(stored.courts,2);assert.equal(stored.hourly_price_cents,12000);assert.equal(stored.setup_status,'ready');
+ assert.equal(stored.document,'11222333000181');assert.equal(stored.document_type,'CNPJ');assert.equal(t1.cnpj,'11222333000181');assert.equal(t1.access_mode,'license');assert.equal(stored.phone,'11988887777');assert.equal(stored.state,'SP');assert.equal(stored.courts,2);assert.equal(stored.hourly_price_cents,12000);assert.equal(stored.setup_status,'ready');
  const e=await f.server.platform.engine(t1);
  const courts=e.business.rows('quadras').sort((a,b)=>a.position-b.position);assert.deepEqual(courts.map(c=>[c.name,c.sport,c.covered,c.online,c.status]),[['Quadra 1','Beach Tennis','Sim','Sim','Ativo'],['Quadra 2','Futevôlei','Não','Sim','Ativo']]);
  assert.deepEqual(e.business.rows('horarios').map(h=>[h.day,h.start,h.end]).sort(),[['Segunda','07:00','22:00'],['Sábado','08:00','18:00']]);
@@ -51,20 +51,20 @@ test('cadastro completo grava perfil, quadras, horários, tarifa e página de re
 test('dados inválidos não criam conta nem empresa',async t=>{
  const f=await fixture(t);const owner=f.client();
  const base={name:'Dono',company:'Arena X',slug:'arena-x',email:'x@example.com',password:testPassword};
- for(const [extra,pattern] of [[{document:'123.456.789-00'},/CPF ou CNPJ/],[{phone:'1234'},/celular/],[{state:'XX'},/UF/],[{city:'Cidade Inventada'},/Cidade não encontrada/],[{city:'Muriaé'},/Cidade não encontrada em SP/],[{courts:[]},/ao menos uma quadra/],[{courts:Array.from({length:6},(_,i)=>({name:'Q'+i,sport:'Beach Tennis',floor:'Areia'}))},/até 5 quadras/],[{hours:[{day:'Segunda',start:'10:00',end:'10:30'}]},/1 hora/],[{hourlyPrice:'0'},/valor por hora/],[{planId:'start'},/plano escolhido/]]){
+ for(const [extra,pattern] of [[{document:'123.456.789-00'},/CNPJ válido/],[{document:'529.982.247-25'},/CNPJ válido/],[{phone:'1234'},/celular/],[{state:'XX'},/UF/],[{city:'Cidade Inventada'},/Cidade não encontrada/],[{city:'Muriaé'},/Cidade não encontrada em SP/],[{courts:[]},/ao menos uma quadra/],[{courts:Array.from({length:31},(_,i)=>({name:'Q'+i,sport:'Beach Tennis',floor:'Areia'}))},/até 30 quadras/],[{hours:[{day:'Segunda',start:'10:00',end:'10:30'}]},/1 hora/],[{hourlyPrice:'0'},/valor por hora/]]){
   const response=await owner.request('/api/auth/register',{...base,profile:profile(extra)});assert.equal(response.status,400,JSON.stringify(extra));assert.match(response.data.error,pattern);
  }
  assert.equal(f.store.bySlug('arena-x'),undefined);assert.equal(f.store.db.prepare("SELECT count(*) AS total FROM accounts WHERE email='x@example.com'").get().total,0);
 });
 
-test('plano publicado escolhido no cadastro amplia o limite de quadras e fica registrado',async t=>{
+test('cadastro aceita mais quadras sem plano e recusa CNPJ já usado por outra arena',async t=>{
  const f=await fixture(t);
- assert.equal((await f.admin.request('/api/admin/plans/premium',{name:'Quadra Premium',amount:'3904.92',periodMonths:'12',courtLimit:'8',description:'Plano completo',published:true,amountCents:390492},'PUT')).status,200);
  const courts=Array.from({length:7},(_,i)=>({name:'Quadra '+(i+1),sport:'Pádel',floor:'Sintético',covered:true}));
- const response=await f.client().request('/api/auth/register',{name:'Dono',company:'Arena Padel',slug:'arena-padel',email:'padel@example.com',password:testPassword,profile:profile({courts,planId:'premium',document:'11.222.333/0001-81'})});
+ const response=await f.client().request('/api/auth/register',{name:'Dono',company:'Arena Padel',slug:'arena-padel',email:'padel@example.com',password:testPassword,profile:profile({courts,document:'11.444.777/0001-61'})});
  assert.equal(response.status,201,JSON.stringify(response.data));
- const t1=f.store.bySlug('arena-padel'),stored=f.store.db.prepare('SELECT * FROM tenant_profiles WHERE tenant_id=?').get(t1.id);
- assert.equal(stored.desired_plan_id,'premium');assert.equal(stored.document_type,'CNPJ');assert.equal((await f.server.platform.engine(t1)).business.rows('quadras').length,7);
+ const t1=f.store.bySlug('arena-padel');assert.equal(t1.cnpj,'11444777000161');assert.equal((await f.server.platform.engine(t1)).business.rows('quadras').length,7);
+ const repeated=await f.client().request('/api/auth/register',{name:'Outro',company:'Arena Copia',slug:'arena-copia',email:'copia@example.com',password:testPassword,profile:profile({document:'11.444.777/0001-61'})});
+ assert.equal(repeated.status,409);assert.match(repeated.data.error,/CNPJ/);assert.equal(f.store.bySlug('arena-copia'),undefined);
 });
 
 test('consulta de CEP passa pelo servidor e valida o formato',async t=>{

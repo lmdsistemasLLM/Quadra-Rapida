@@ -9,7 +9,7 @@ import {createPlatform} from '../platform.mjs';
 
 const password='Senha-Teste-2026';
 const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});};
-const profile={document:'52998224725',phone:'11988887777',cep:'01310100',street:'Rua A',number:'1',complement:'',district:'Centro',city:'são paulo',state:'SP',courts:[{name:'Q1',sport:'Beach Tennis',floor:'Areia'},{name:'Q2',sport:'Beach Tennis',floor:'Areia'}],hours:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map(d=>({day:d,start:'07:00',end:'22:00'})),hourlyPrice:'100',planId:''};
+const profile={document:'11222333000181',phone:'11988887777',cep:'01310100',street:'Rua A',number:'1',complement:'',district:'Centro',city:'são paulo',state:'SP',courts:[{name:'Q1',sport:'Beach Tennis',floor:'Areia'},{name:'Q2',sport:'Beach Tennis',floor:'Areia'}],hours:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map(d=>({day:d,start:'07:00',end:'22:00'})),hourlyPrice:'100',planId:''};
 async function fixture(t){
  const directory=await mkdtemp(join(tmpdir(),'quadra-portal-'));
  const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',requireEmailVerification:false,fetchImpl:async()=>{throw new Error('offline');},smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'x'})})});
@@ -56,7 +56,7 @@ test('jogador informa celular e endereço e o cliente da arena recebe os dados',
 
 test('Meus Dados da arena começam com os dados do cadastro em etapas',async t=>{
  const f=await fixture(t);const boot=(await f.owner.request(f.app+'/bootstrap')).data;
- assert.equal(boot.settings['meus-dados'].name,'Arena Sol');assert.equal(boot.settings['meus-dados'].document,'52998224725');assert.equal(boot.settings['meus-dados'].phone,'(11) 98888-7777');assert.equal(boot.settings['meus-dados'].zip,'01310-100');
+ assert.equal(boot.settings['meus-dados'].name,'Arena Sol');assert.equal(boot.settings['meus-dados'].document,'11222333000181');assert.equal(boot.settings['meus-dados'].phone,'(11) 98888-7777');assert.equal(boot.settings['meus-dados'].zip,'01310-100');
 });
 
 test('jogador aluga materiais com a reserva, o valor soma e o estoque vale por horário',async t=>{
