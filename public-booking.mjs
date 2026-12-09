@@ -1,3 +1,4 @@
+import {documentoValido,formatarDocumento} from './document.mjs';
 import {randomUUID} from 'node:crypto';
 import {openingHours} from './modules.mjs';
 import {fail} from './platform-security.mjs';
@@ -25,7 +26,7 @@ export function createPublicBooking({store,engine,tenant}){
   });
  }
  // Cliente da arena vinculado à conta do jogador; criado com os dados de contato informados no cadastro.
- const customerFields=account=>{const p=store.customerProfile(tenant.id,account.id);return {name:account.name,email:account.email,kind:p.document?.length===14?'Pessoa jurídica':'Pessoa física',document:p.document||'',phone:p.phone||'',birth:p.birth||'',zip:p.zip||'',address:[p.address,p.complement].filter(Boolean).join(' · '),number:p.number||'',district:p.district||'',city:p.city||'',state:p.state||''};};
+ const customerFields=account=>{const p=store.customerProfile(tenant.id,account.id);return {name:account.name,email:account.email,kind:p.document?.length===14?'Pessoa jurídica':'Pessoa física',...(documentoValido(p.document)?{document:formatarDocumento(p.document)}:{}),phone:p.phone||'',birth:p.birth||'',zip:p.zip||'',address:[p.address,p.complement].filter(Boolean).join(' · '),number:p.number||'',district:p.district||'',city:p.city||'',state:p.state||''};};
  function linkCustomer(account){const localId='portal-'+account.id;if(!b.get('clientes',localId))b.saveRecord('clientes',{...customerFields(account),status:'Ativo'},localId);store.db.prepare('INSERT OR IGNORE INTO customer_links VALUES(?,?,?)').run(tenant.id,account.id,localId);return {local_id:localId};}
  const profile=account=>({name:account.name,email:account.email,...store.customerProfile(tenant.id,account.id)});
  function saveProfile(account,input){

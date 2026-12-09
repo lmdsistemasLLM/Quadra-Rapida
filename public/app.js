@@ -1,4 +1,5 @@
 import {createTenantUI} from '/tenant-view.mjs';
+import {formatarDocumento,mascararDocumento} from '/document.mjs';
 import {modules,moduleMap,settings,openingHours,summarizeReport} from '/modules.mjs';
 import {createFinanceUI} from '/finance-view.mjs';
 import {renderDashboard} from '/dashboard-view.mjs';
@@ -119,6 +120,7 @@ function cellValue(def,key,row){
  if(key==='cityState')return [row.city,row.state].filter(Boolean).join(' - ')||'-';
  if(key==='rateType')return 'Hora';if(key==='courtSport')return get('quadras',row.courtId)?.sport||'-';if(key==='timeRange')return `Das ${row.start} às ${row.end}`;
  if(['phone','telephone'].includes(key)&&row[key]){const d=String(row[key]).replace(/\D/g,'');if(d.length===10||d.length===11)return '('+d.slice(0,2)+') '+d.slice(2,-4)+'-'+d.slice(-4);}if(key==='duration')return row.duration||'-';if(key==='days')return row.days?.length?row.days.join(', '):'Todos';if(key==='sports')return row.sports?.length?row.sports.join(', '):row.sport||'-';
+ if(key==='document'&&row[key])return formatarDocumento(row[key]);
  if(key==='createdAt'||key==='lastLogin')return row[key]?new Date(row[key]).toLocaleString('pt-BR'):'-';
  if(def.key==='materiais'&&key==='online')return row.online||'Sim';
  const field=def.fields.find(x=>x.key===key);
@@ -241,6 +243,8 @@ function mountEditor(key,row={},modal=false){
  if(row.id&&key==='produtos-lanchonete'){const el=host.querySelector('[name=stock]');el.readOnly=true;el.title='Use o módulo Estoque para registrar movimentações.';}
  const calculatePrice=()=>{const tariff=get('tarifas',host.querySelector('[name=tariffId]')?.value);if(!tariff)return;const start=host.querySelector('[name=start]').value,end=host.querySelector('[name=end]').value;const mins=x=>Number(x.slice(0,2))*60+Number(x.slice(3));const duration=mins(end)-mins(start);if(duration>0)host.querySelector('[name=value]').value=(tariff.value*duration/60).toFixed(2);};
  if(key==='agenda')['tariffId','start','end'].forEach(k=>host.querySelector(`[name=${k}]`)?.addEventListener('change',calculatePrice));
+ // CPF/CNPJ nos cadastros (clientes, fornecedores, contatos): mesma máscara de Meus Dados, aceita CNPJ com letras.
+ {const doc=host.querySelector('#record-form [name=document]');if(doc&&!doc.disabled){doc.maxLength=18;doc.autocomplete='off';doc.placeholder='000.000.000-00 ou 00.000.000/0000-00';doc.value=formatarDocumento(doc.value);doc.addEventListener('input',()=>{doc.value=mascararDocumento(doc.value);});}}
  host.querySelector('#record-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;const formData=new FormData(e.target),data=Object.fromEntries(formData);
  for(const f of def.fields){if(f.type==='rentals'){try{data[f.key]=JSON.parse(formData.get(f.key)||'[]');}catch{data[f.key]=[];}}if(f.type==='multi')data[f.key]=formData.getAll(f.key);if(f.type==='checkbox')data[f.key]=formData.has(f.key);}if(def.fields.some(f=>f.type==='items'))data.items=items;try{const saved=await api(`/records/${key}${row.id?'/'+row.id:''}`,{method:row.id?'PUT':'POST',body:data});if(modal)dialog.close();await refresh();const back=pendingReturn();if(back&&back.refKey===key&&!row.id&&saved?.id){resumeReturn(back,{...back.draft,[back.field]:saved.id});toast('Cadastro salvo e selecionado. Continue de onde parou.');return;}if(modal)renderView();else go(state.route+'/listar'+(['escolinha','socios'].includes(state.route)?'?tab='+key:''));toast(state.managed&&key==='usuarios'?'Acesso atualizado. Novos usuários recebem um convite por e-mail.':'Registro salvo com sucesso.');}catch(err){const error=host.querySelector('#form-error');error.textContent=err.message;error.hidden=false;error.scrollIntoView({block:'nearest'});}finally{button.disabled=false;}};
  if(modal)dialog.showModal();
@@ -354,13 +358,13 @@ function bindReportFiles(){document.querySelectorAll('[data-delete-report]').for
 
 function exportCsv(key,rows){const def=moduleMap[key];if(!def)return;const quote=x=>{let s=String(x??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replaceAll('"','""')+'"';};const keys=def.columns;const lines=[keys.map(k=>quote(def.fields.find(x=>x.key===k)?.label||'Total (R$)')).join(';'),...rows.map(row=>keys.map(k=>{const f=def.fields.find(x=>x.key===k);return quote(f?.type==='ref'?get(f.ref,row[k])?.name||'':f?.type==='money'||k==='value'?Number(row[k]||0).toFixed(2).replace('.',','):row[k]);}).join(';'))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`${key}-${today()}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Relatório exportado.');}
 function settingsPage(def){const data=state.settings[def.key]||{};return pageHeader(def.key,def.title)+(def.key==='meus-dados'?'<div class="notice">Dados do estabelecimento usados em recibos, contatos e na sua página de reservas. Vieram do cadastro inicial e podem ser ajustados aqui.</div>':'')+(def.key==='reserva-online'?'<div class="notice">A publicação de reservas online depende da implementação e validação do portal público. As reservas internas já estão disponíveis na agenda.</div>':'')+`<section class="panel settings-panel"><form id="settings-form"><div class="form-grid">${def.fields.map(x=>fieldHtml(x,data)).join('')}</div><div class="dialog-footer">${state.user.role==='Administrador'?'<button class="legacy-button" type="submit">Alterar</button>':'Somente administradores podem alterar configurações.'}</div></form></section>`;}
-// Meus Dados: máscaras, CEP que preenche o endereço e cidade conferida na lista do IBGE da UF escolhida.
+// Meus Dados: máscaras (CPF, CNPJ numérico ou alfanumérico), CEP que preenche o endereço e cidade conferida na lista do IBGE da UF escolhida.
 const onlyDigits=v=>String(v||'').replace(/\D/g,'');
 const fieldMasks={phone:v=>{const d=onlyDigits(v).slice(0,11);return d.length<3?d:d.length<7?`(${d.slice(0,2)}) ${d.slice(2)}`:d.length<11?`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`:`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;},
- document:v=>{const d=onlyDigits(v).slice(0,14);return d.length<=11?d.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/,'.$1-$2'):d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2}).*/,'$1.$2.$3/$4-$5');},
+ document:mascararDocumento,
  zip:v=>{const d=onlyDigits(v).slice(0,8);return d.length>5?d.slice(0,5)+'-'+d.slice(5):d;}};
 function bindCompanyForm(form){
- for(const [name,mask] of Object.entries(fieldMasks)){const el=form.querySelector(`[name=${name}]`);if(!el)continue;el.setAttribute('inputmode','numeric');el.maxLength={phone:15,document:18,zip:9}[name];el.value=mask(el.value);el.addEventListener('input',()=>{el.value=mask(el.value);});}
+ for(const [name,mask] of Object.entries(fieldMasks)){const el=form.querySelector(`[name=${name}]`);if(!el)continue;if(name!=='document')el.setAttribute('inputmode','numeric');el.maxLength={phone:15,document:18,zip:9}[name];el.value=mask(el.value);el.addEventListener('input',()=>{el.value=mask(el.value);});}
  const state=form.querySelector('[name=state]'),city=form.querySelector('[name=city]');if(!state||!city)return;
  city.setAttribute('list','company-cities');city.setAttribute('autocomplete','off');form.insertAdjacentHTML('beforeend','<datalist id="company-cities"></datalist>');
  let cities=[];const key=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();

@@ -3,6 +3,7 @@
 import {moduleMap} from './modules.mjs';
 import {fail,textField} from './platform-security.mjs';
 import {findCity} from './geo.mjs';
+import {normalizarDocumento,documentoValido,tipoDocumento} from './document.mjs';
 
 export const weekDays=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
 export const states=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
@@ -13,26 +14,18 @@ const digits=value=>String(value??'').replace(/\D/g,'');
 const time=value=>{const text=String(value??'');if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(text))throw fail('Use horários no formato HH:MM.');return text;};
 const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
 
-export function validCpf(value){
- const n=digits(value);if(n.length!==11||/^(\d)\1{10}$/.test(n))return false;
- const check=size=>{let sum=0;for(let i=0;i<size;i++)sum+=Number(n[i])*(size+1-i);const rest=(sum*10)%11;return rest===10?0:rest;};
- return check(9)===Number(n[9])&&check(10)===Number(n[10]);
-}
-export function validCnpj(value){
- const n=digits(value);if(n.length!==14||/^(\d)\1{13}$/.test(n))return false;
- const check=size=>{const weights=size===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2];const sum=weights.reduce((total,weight,i)=>total+Number(n[i])*weight,0)%11;return sum<2?0:11-sum;};
- return check(12)===Number(n[12])&&check(13)===Number(n[13]);
-}
+// Validação de CPF e CNPJ (numérico e alfanumérico) fica em document.mjs, compartilhada com o navegador.
+export {cpfValido as validCpf,cnpjValido as validCnpj} from './document.mjs';
 
 // Retorna null quando o cadastro veio sem os dados do assistente (contas criadas pela API simples).
-// A licença do License Control é por CNPJ, por isso a arena precisa ser cadastrada com CNPJ.
+// A licença do License Control é emitida para o documento da arena: CPF ou CNPJ (numérico ou alfanumérico).
 export const MAX_COURTS=30;
 export function normalizeOnboarding(input){
  const raw=input?.profile;if(raw===undefined||raw===null)return null;
  if(typeof raw!=='object'||Array.isArray(raw))throw fail('Dados da arena inválidos.');
- const document=digits(raw.document);
- const documentType='CNPJ';
- if(!validCnpj(document))throw fail('Informe um CNPJ válido. A licença do Quadra Rápida é emitida por CNPJ.');
+ const document=normalizarDocumento(raw.document);
+ if(!documentoValido(document))throw fail('Informe um CPF ou CNPJ válido. A licença do Quadra Rápida é emitida para este documento.');
+ const documentType=tipoDocumento(document).toUpperCase();
  const phone=digits(raw.phone);if(!/^[1-9]{2}9?\d{8}$/.test(phone))throw fail('Informe um celular/WhatsApp com DDD.');
  const cep=digits(raw.cep);if(cep.length!==8)throw fail('Informe um CEP com 8 dígitos.');
  const state=String(raw.state||'').toUpperCase();if(!states.includes(state))throw fail('Selecione a UF.');

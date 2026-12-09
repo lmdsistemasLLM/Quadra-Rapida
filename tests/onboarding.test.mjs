@@ -51,7 +51,7 @@ test('cadastro completo grava perfil, quadras, horários, tarifa e página de re
 test('dados inválidos não criam conta nem empresa',async t=>{
  const f=await fixture(t);const owner=f.client();
  const base={name:'Dono',company:'Arena X',slug:'arena-x',email:'x@example.com',password:testPassword};
- for(const [extra,pattern] of [[{document:'123.456.789-00'},/CNPJ válido/],[{document:'529.982.247-25'},/CNPJ válido/],[{phone:'1234'},/celular/],[{state:'XX'},/UF/],[{city:'Cidade Inventada'},/Cidade não encontrada/],[{city:'Muriaé'},/Cidade não encontrada em SP/],[{courts:[]},/ao menos uma quadra/],[{courts:Array.from({length:31},(_,i)=>({name:'Q'+i,sport:'Beach Tennis',floor:'Areia'}))},/até 30 quadras/],[{hours:[{day:'Segunda',start:'10:00',end:'10:30'}]},/1 hora/],[{hourlyPrice:'0'},/valor por hora/]]){
+ for(const [extra,pattern] of [[{document:'123.456.789-00'},/CPF ou CNPJ válido/],[{document:'12.ABC.345/01DE-36'},/CPF ou CNPJ válido/],[{phone:'1234'},/celular/],[{state:'XX'},/UF/],[{city:'Cidade Inventada'},/Cidade não encontrada/],[{city:'Muriaé'},/Cidade não encontrada em SP/],[{courts:[]},/ao menos uma quadra/],[{courts:Array.from({length:31},(_,i)=>({name:'Q'+i,sport:'Beach Tennis',floor:'Areia'}))},/até 30 quadras/],[{hours:[{day:'Segunda',start:'10:00',end:'10:30'}]},/1 hora/],[{hourlyPrice:'0'},/valor por hora/]]){
   const response=await owner.request('/api/auth/register',{...base,profile:profile(extra)});assert.equal(response.status,400,JSON.stringify(extra));assert.match(response.data.error,pattern);
  }
  assert.equal(f.store.bySlug('arena-x'),undefined);assert.equal(f.store.db.prepare("SELECT count(*) AS total FROM accounts WHERE email='x@example.com'").get().total,0);

@@ -1,3 +1,4 @@
+import {normalizarDocumento,documentoValido,formatarDocumento} from './document.mjs';
 import {createServer} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
@@ -18,12 +19,19 @@ const dayValid=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T
 const minutes=x=>{if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(x||''))throw fail('Horário inválido.');return Number(x.slice(0,2))*60+Number(x.slice(3));};
 const hashPassword=(password,salt=randomBytes(16).toString('hex'))=>salt+':'+scryptSync(password,salt,64).toString('hex');
 const verifyPassword=(password,hash)=>{const[salt,expected]=hash.split(':');const bytes=scryptSync(password,salt,64);return timingSafeEqual(bytes,Buffer.from(expected,'hex'));};
+// CPF/CNPJ digitado: guarda formatado (000.000.000-00 ou XX.XXX.XXX/XXXX-00). Documento já gravado e não alterado fica como está.
+function checkedDocument(value,previous){
+ const text=String(value??'').trim();if(!text)return '';
+ if(previous!=null&&normalizarDocumento(text)===normalizarDocumento(previous))return String(previous);
+ if(!documentoValido(text))throw fail('Informe um CPF ou CNPJ válido.');
+ return formatarDocumento(text);
+}
 // Dados do estabelecimento: formatos de documento, telefone e CEP; cidade conferida na lista oficial do IBGE para a UF.
-function normalizeCompany(data){
+// O documento aceita CPF, CNPJ numérico e CNPJ alfanumérico; os dígitos só são conferidos quando o documento mudou.
+function normalizeCompany(data,old={}){
  const digits=v=>String(v||'').replace(/\D/g,'');
  if(!data.name)throw fail('Informe o nome do centro esportivo.');
- const documentDigits=digits(data.document);if(data.document&&![11,14].includes(documentDigits.length))throw fail('CPF/CNPJ deve ter 11 ou 14 dígitos.');
- if(documentDigits.length===11)data.document=documentDigits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');else if(documentDigits.length===14)data.document=documentDigits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,'$1.$2.$3/$4-$5');
+ data.document=checkedDocument(data.document,old.document);
  const phone=digits(data.phone);if(data.phone&&(phone.length<10||phone.length>11))throw fail('Informe o telefone com DDD.');if(phone)data.phone='('+phone.slice(0,2)+') '+phone.slice(2,-4)+'-'+phone.slice(-4);
  const zip=digits(data.zip);if(data.zip&&zip.length!==8)throw fail('CEP deve ter 8 dígitos.');if(zip)data.zip=zip.slice(0,5)+'-'+zip.slice(5);
  if(data.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))throw fail('E-mail inválido.');
@@ -109,6 +117,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(f.type==='date'&&value&&!dayValid(value))throw fail('Data inválida para '+f.label+'.');
    if(f.type==='time'&&value)minutes(value);
    if(f.type==='email'&&value&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw fail('E-mail inválido.');
+   if(f.key==='document')value=checkedDocument(value,old?.document);
    if(f.type==='select'&&!f.options.includes(value))throw fail('Opção inválida para '+f.label+'.');
    if(f.type==='ref'&&value&&!get(f.ref,value))throw fail('Referência inválida: '+f.label+'.');
    d[f.key]=value;
@@ -250,7 +259,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      if(user.role!=='Administrador')throw fail('Apenas administradores podem alterar configurações.',403);
      const key=path.split('/')[3],def=settings.find(x=>x.key===key);if(!def)throw fail('Configuração não encontrada.',404);
      const input=await readBody(req),data={};for(const field of def.fields){const value=String(input[field.key]||'').slice(0,5000);if(field.options&&!(value===''&&field.emptyLabel)&&!field.options.includes(value))throw fail('Opção inválida para '+field.label+'.');data[field.key]=value.trim();}
-     if(key==='meus-dados')normalizeCompany(data);
+     if(key==='meus-dados')normalizeCompany(data,JSON.parse(db.prepare("SELECT data FROM settings WHERE key='meus-dados'").get()?.data||'{}'));
      db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run(key,JSON.stringify(data));json(res,200,{ok:true});return;
     }
     if(path==='/api/reports'&&req.method==='POST'){
@@ -343,7 +352,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);

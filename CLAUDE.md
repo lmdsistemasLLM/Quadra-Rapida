@@ -37,7 +37,7 @@ O projeto nasceu reconstruindo as funções do Quadra Fácil (sistema.quadrafaci
 ```
 npm ci
 npm run check          # sintaxe de todos os arquivos
-npm test               # 64 testes (node --test tests/*.test.mjs)
+npm test               # 71 testes (node --test tests/*.test.mjs)
 npm run demo:start     # demonstração em http://127.0.0.1:3100 (fica no ar sem terminal aberto)
 npm run demo:status | demo:stop
 npm run review:arena   # revisão Playwright da gestão e da página de reservas (19 verificações)
@@ -55,13 +55,13 @@ A demonstração guarda os dados em `%TEMP%\quadra-rapida-preview` e mantém o q
 - **Nunca** use `data/` nem credenciais reais para testes. Testes e revisões criam banco temporário (`mkdtemp`) com dados fictícios.
 - Não apague nem substitua `data/`, arquivos WAL/SHM, chave local (`platform.key`) ou credenciais para "resolver" inicialização.
 - Não exponha segredos em chat, Git, logs, prints ou frontend. `.env` e `data/` estão no `.gitignore`.
-- **Acesso das arenas vem só do License Control** (decisão do dono em 08/12/2026): a arena abre enquanto houver licença `ativo: true` para o CNPJ dela (`license-control.mjs`, `LICENCA.md`). A venda de planos pelo Quadra Rápida foi desligada; as tabelas antigas `plans` e `subscription_charges` ficaram só como histórico. Não reintroduza planos, checkout de assinatura nem liberação manual em produção.
+- **Acesso das arenas vem só do License Control** (decisão do dono em 08/12/2026): a arena abre enquanto houver licença `ativo: true` para o CPF/CNPJ dela (aceita CPF, CNPJ numérico e CNPJ alfanumérico; regras em `document.mjs`) (`license-control.mjs`, `LICENCA.md`). A venda de planos pelo Quadra Rápida foi desligada; as tabelas antigas `plans` e `subscription_charges` ficaram só como histórico. Não reintroduza planos, checkout de assinatura nem liberação manual em produção.
 - Reservas pagam a conta Mercado Pago da própria arena. Credenciais são por recebedor, sem fallback global entre empresas.
 - Pagamento só é confirmado consultando a API do Mercado Pago (valor, moeda, recebedor, referência, ambiente), nunca pelo retorno do checkout.
 - Confirmação de e-mail é obrigatória em produção. Só a demo (`PLATFORM_MODE=test`) pode desligá-la.
 - Preserve: conflito de horários, bloqueio entre quadras, recorrência atômica, estoque, idempotência de cobranças/webhooks e segregação de empresas.
 - Superadministrador da plataforma e administrador da arena são papéis diferentes; não há impersonação.
-- Modos de acesso (`tenants.access_mode`): `license` (padrão, segue a licença), `disabled` (bloqueio manual, vence a licença) e `manual` (liberação só na demonstração, `PLATFORM_MODE=test`). Arena nova exige CNPJ válido e único.
+- Modos de acesso (`tenants.access_mode`): `license` (padrão, segue a licença), `disabled` (bloqueio manual, vence a licença) e `manual` (liberação só na demonstração, `PLATFORM_MODE=test`). Arena nova exige CPF ou CNPJ válido e único. Documento sempre normalizado com `normalizarDocumento` (sem pontuação, maiúsculas, mantém letras); nunca use `replace(/\D/g,'')` em CPF/CNPJ.
 - Não faça cobranças, envios de e-mail/WhatsApp reais nem publicação sem autorização explícita.
 
 ## Identidade visual (design system)
@@ -74,8 +74,9 @@ A demonstração guarda os dados em `%TEMP%\quadra-rapida-preview` e mantém o q
 ## Mapa do código
 
 - `platform.mjs`: rotas das três áreas, cadastro em etapas, sincronização do License Control, portal do jogador, motor por arena (`engine(t)`), preenchimento inicial de Meus Dados.
-- `license-control.mjs`: endpoint de sincronização do License Control (token, idempotência, fora de ordem) e consulta da licença por CNPJ.
-- `platform-store.mjs`: contas, empresas (com CNPJ), sessões, regra de acesso, portal, perfil do jogador (`customer_profiles`).
+- `license-control.mjs`: endpoint de sincronização do License Control (token, idempotência, fora de ordem) e consulta da licença por CPF/CNPJ (`tipo_documento`).
+- `document.mjs`: CPF/CNPJ (inclusive alfanumérico): normalizar, validar, formatar e máscara. Compartilhado com o navegador em `/document.mjs`.
+- `platform-store.mjs`: contas, empresas (com CPF/CNPJ), sessões, regra de acesso, portal, perfil do jogador (`customer_profiles`).
 - `server.mjs`: motor de uma arena (registros, validações, agenda, tarifas, materiais, configurações).
 - `modules.mjs`: definição dos cadastros (campos, tipos) e das configurações (`meus-dados`, `reserva-online`).
 - `public-booking.mjs`: disponibilidade, reservas do jogador, aluguel de materiais, perfil.
