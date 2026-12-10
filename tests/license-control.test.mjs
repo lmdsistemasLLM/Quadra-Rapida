@@ -90,7 +90,12 @@ test('administrador corrige o CNPJ de uma arena, sem repetir CNPJ de outra',asyn
  await f.sync(payload({tenant_id:'lc-nova',cnpj:'11444777000161'}));assert.equal(f.accessible(),false);
  assert.equal((await f.admin.request('/api/admin/tenants/'+f.tenant.id+'/cnpj',{cnpj:'11.444.777/0001-61'})).data.cnpj,'11444777000161');assert.equal(f.accessible(),true);
  assert.equal((await f.admin.request('/api/admin/tenants/'+f.tenant.id+'/cnpj',{cnpj:'123'})).status,400);
+ assert.equal((await f.admin.request('/api/admin/tenants/'+f.tenant.id+'/cnpj',{cnpj:'12.ABC.345/01DE-36'})).status,400);
+ // Cliente com CPF: o administrador troca o documento e a licença do CPF passa a valer.
+ await f.sync(payload({tenant_id:'lc-cpf',cnpj:'52998224725',tipo_documento:'cpf',empresa:'Maria da Silva',nome_fantasia:'Maria da Silva'}));
+ assert.equal((await f.admin.request('/api/admin/tenants/'+f.tenant.id+'/cnpj',{cnpj:'529.982.247-25'})).data.cnpj,'52998224725');assert.equal(f.accessible(),true);
+ assert.equal((await f.admin.request('/api/admin/tenants/'+f.tenant.id+'/cnpj',{cnpj:'11.444.777/0001-61'})).data.cnpj,'11444777000161');
  const overview=(await f.admin.request('/api/admin/overview')).data;assert.equal(overview.licenseSync.configured,true);assert.equal(overview.licenseSync.url,'https://arena.example'+SYNC);
- assert.equal(overview.licenses.length,1);assert.equal(overview.tenants[0].license.ativo,true);assert.ok(!JSON.stringify(overview).includes(syncToken),'token nunca vai para o navegador');
+ assert.equal(overview.licenses.length,2);assert.equal(overview.tenants[0].license.ativo,true);assert.ok(!JSON.stringify(overview).includes(syncToken),'token nunca vai para o navegador');
  assert.equal((await f.owner.request('/api/admin/overview')).status,403);
 });

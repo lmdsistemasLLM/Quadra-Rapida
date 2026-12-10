@@ -52,11 +52,16 @@ test('jogador informa celular e endereço e o cliente da arena recebe os dados',
  assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal(saved.data.phone,'11977776666');assert.equal(saved.data.state,'SP');
  const customer=f.engine.business.rows('clientes').find(x=>x.email==='jogador@example.com');assert.equal(customer.phone,'11977776666');assert.equal(customer.city,'São Paulo');
  const fresh=await f.player.request(f.portal+'/profile');assert.equal(fresh.data.district,'Bela Vista');
+ assert.equal(customer.document,'529.982.247-25');assert.equal(customer.kind,'Pessoa física');
+ // Jogador com CNPJ alfanumérico (empresa): aceito em minúsculas e com pontuação; dígito errado é recusado.
+ assert.equal((await f.player.request(f.portal+'/profile',{phone:'11977776666',document:'12.ABC.345/01DE-36'})).status,400);
+ const company=await f.player.request(f.portal+'/profile',{phone:'11977776666',document:'12.abc.345/01de-35'});assert.equal(company.status,200,JSON.stringify(company.data));assert.equal(company.data.document,'12ABC34501DE35');
+ const linked=f.engine.business.rows('clientes').find(x=>x.email==='jogador@example.com');assert.equal(linked.document,'12.ABC.345/01DE-35');assert.equal(linked.kind,'Pessoa jurídica');
 });
 
 test('Meus Dados da arena começam com os dados do cadastro em etapas',async t=>{
  const f=await fixture(t);const boot=(await f.owner.request(f.app+'/bootstrap')).data;
- assert.equal(boot.settings['meus-dados'].name,'Arena Sol');assert.equal(boot.settings['meus-dados'].document,'11222333000181');assert.equal(boot.settings['meus-dados'].phone,'(11) 98888-7777');assert.equal(boot.settings['meus-dados'].zip,'01310-100');
+ assert.equal(boot.settings['meus-dados'].name,'Arena Sol');assert.equal(boot.settings['meus-dados'].document,'11.222.333/0001-81');assert.equal(boot.settings['meus-dados'].phone,'(11) 98888-7777');assert.equal(boot.settings['meus-dados'].zip,'01310-100');
 });
 
 test('jogador aluga materiais com a reserva, o valor soma e o estoque vale por horário',async t=>{
@@ -82,4 +87,17 @@ test('Meus Dados recusa cidade que não existe na UF e normaliza o nome oficial'
  assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,state:'XX',city:'Muriaé'},'PUT')).status,400);
  assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,state:'MG',city:'muriae'},'PUT')).status,200);
  const saved=(await f.owner.request(f.app+'/bootstrap')).data.settings['meus-dados'];assert.equal(saved.city,'Muriaé');assert.equal(saved.phone,'(11) 98888-7777');assert.equal(saved.document,'529.982.247-25');
+});
+
+test('CPF/CNPJ alfanumérico em Meus Dados e nos cadastros; documento antigo gravado continua aceito',async t=>{
+ const f=await fixture(t);const base={name:'Arena Sol',email:'dona@example.com',phone:'11988887777',zip:'01310100',address:'Rua A',number:'1',complement:'',district:'Centro',state:'SP',city:'São Paulo'};
+ assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,document:'12.abc.345/01de-35'},'PUT')).status,200);
+ assert.equal((await f.owner.request(f.app+'/bootstrap')).data.settings['meus-dados'].document,'12.ABC.345/01DE-35');
+ assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,document:'12.ABC.345/01DE-36'},'PUT')).status,400);
+ // Documento antigo com dígito errado já gravado: salvar outro campo sem mexer nele continua funcionando.
+ f.engine.business.db.prepare("UPDATE settings SET data=? WHERE key='meus-dados'").run(JSON.stringify({...base,document:'11.222.333/0001-82'}));
+ assert.equal((await f.owner.request(f.app+'/settings/meus-dados',{...base,document:'11.222.333/0001-82',number:'2'},'PUT')).status,200);
+ const client=await f.owner.request(f.app+'/records/clientes',{name:'Maria da Silva',kind:'Pessoa física',document:'52998224725',status:'Ativo'},'POST');
+ assert.equal(client.status,201,JSON.stringify(client.data));assert.equal(f.engine.business.get('clientes',client.data.id).document,'529.982.247-25');
+ assert.equal((await f.owner.request(f.app+'/records/clientes',{name:'Errado',document:'529.982.247-24'},'POST')).status,400);
 });
