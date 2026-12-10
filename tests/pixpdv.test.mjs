@@ -24,7 +24,8 @@ async function fixture(t){
   const reply=data=>new Response(JSON.stringify({data}),{status:200,headers:{'Content-Type':'application/json'}});
   if(u.pathname==='/api-h/v1/qrdinamico')return reply({qrcodeId:'QR'+calls.length,qrcode:'00020126580014br.gov.bcb.pix0136ficticio5204000053039865802BR',qrcodeBase64:'iVBORw0KGgo=',url:'https://pixnopdv.com.br/qr/ficticio'});
   if(u.pathname==='/api-h/v1/qrstatus')return reply(pixStatus);
-  if(u.pathname==='/api-h/v1/webhook/recebimento')return reply({ok:true});
+  if(u.pathname==='/api-h/v1/webhook/recebimento')return calls.filter(c=>c.url.pathname.endsWith('/webhook/recebimento')).length>1?new Response(JSON.stringify({error:{code:409,description:'URL já cadastrada'}}),{status:409}):reply({ok:true});
+  if(u.pathname==='/api-h/v1/saldo')return reply({total:10,disponivel:10,bloqueado:0});
   return new Response('{}',{status:404});
  };
  const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',requireEmailVerification:false,fetchImpl,smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'x'})})});
@@ -54,7 +55,7 @@ test('PixPDV: credenciais não voltam para a tela, Pix usa o valor do servidor e
  const booking=await f.reserve();assert.equal(booking.payment.mode,'online');
  const charge=(await f.player.request(f.portal+'/bookings/'+booking.id+'/checkout',{})).data;
  assert.equal(charge.provider,'pixpdv',JSON.stringify(charge));assert.equal(charge.amountCents,Math.round(booking.value*100));assert.match(charge.emv,/^000201/);assert.match(charge.image,/^data:image\/png;base64,/);
- const sent=JSON.parse(f.calls.find(c=>c.url.pathname.endsWith('/qrdinamico')).options.body);assert.equal(sent.valor,booking.value);assert.ok(sent.minutos>=5&&sent.minutos<=16);
+ const sent=JSON.parse(f.calls.find(c=>c.url.pathname.endsWith('/qrdinamico')).options.body);assert.equal(sent.valor,booking.value);assert.ok(sent.minutos>=5&&sent.minutos<=16);assert.equal(sent.imagem,true,'pede a imagem do QR');
  const again=(await f.player.request(f.portal+'/bookings/'+booking.id+'/checkout',{})).data;assert.equal(again.id,charge.id,'mesmo Pix, sem cobrança nova');
  assert.equal(f.calls.filter(c=>c.url.pathname.endsWith('/qrdinamico')).length,1);
  // Aviso falso não confirma nada: só a consulta.
@@ -89,4 +90,22 @@ test('PixPDV: pagamento confirmado marca a reserva como paga; pago depois da lib
  await f.engine.business.pix.reconcile(invoice.id);
  assert.equal(f.engine.business.get('agenda',late.id).status,'Cancelado','reserva liberada não volta sozinha');
  const refund=f.store.refunds.forBooking(late.id);assert.ok(refund,'pedido de reembolso criado');assert.equal(refund.amount_cents,Math.round(late.value*100));assert.equal(refund.percent,100);
+});
+
+test('PixPDV: validar conexão usa /saldo, registrar aviso repetido não dá erro e aviso sem qrcodeId consulta as cobranças abertas',async t=>{
+ const f=await fixture(t);
+ const v=await f.owner.request(f.app+'/integrations/pixpdv/verify',{});assert.equal(v.status,200,JSON.stringify(v.data));assert.ok(!('disponivel' in v.data),'saldo não vai para a tela');
+ assert.ok(f.calls.some(c=>c.url.pathname.endsWith('/saldo')));
+ assert.equal((await f.owner.request(f.app+'/integrations/pixpdv/webhook',{})).status,200);
+ const again=await f.owner.request(f.app+'/integrations/pixpdv/webhook',{});assert.equal(again.status,200,'409 da PixPDV = já cadastrado');assert.equal(again.data.already,true);
+ const booking=await f.reserve();await f.player.request(f.portal+'/bookings/'+booking.id+'/checkout',{});
+ f.setStatus({status:'APPROVED',valor:booking.value,endToEndId:'E555',sender:{nome:'Fulano',valor:booking.value}});
+ const hook=(await f.owner.request(f.app+'/integrations/pixpdv')).data.webhookUrl;
+ // Formato do /qrstatus: sem qrcodeId, só identificadorId/txId desconhecidos.
+ assert.equal((await fetch(f.origin+new URL(hook).pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'APPROVED',identificadorId:'outro-id',txId:'tx1'})})).status,200);
+ assert.equal(f.engine.business.get('agenda',booking.id).status,'Recebido','confirmado pela consulta, não pelo aviso');
+ // Pagou valor diferente (sender.valor) vai para revisão.
+ const other=await f.reserve();await f.player.request(f.portal+'/bookings/'+other.id+'/checkout',{});
+ f.setStatus({status:'APPROVED',valor:other.value,sender:{valor:1}});
+ const r=(await f.player.request(f.portal+'/bookings/'+other.id+'/pix',{})).data;assert.equal(r.pix.status,'review');
 });
