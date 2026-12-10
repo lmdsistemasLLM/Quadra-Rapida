@@ -8,8 +8,8 @@ import {createPlatform} from '../platform.mjs';
 // A validação do SMTP explica o motivo da falha (sem expor a senha) e responde 422,
 // porque proxies como a Cloudflare trocam respostas 502 pela própria página de erro.
 test('validar SMTP mostra o motivo da falha sem expor a senha',async t=>{
- const directory=await mkdtemp(join(tmpdir(),'quadra-smtp-'));let failure=null;
- const server=await createPlatform({dataDirectory:directory,mode:'test',smtpFactory:()=>({verify:async()=>{if(failure)throw failure;return true;},sendMail:async()=>{if(failure)throw failure;return {messageId:'x'};}})});
+ const directory=await mkdtemp(join(tmpdir(),'quadra-smtp-'));let failure=null;const sent=[];
+ const server=await createPlatform({dataDirectory:directory,mode:'test',publicUrl:'https://quadra.example.com',smtpFactory:()=>({verify:async()=>{if(failure)throw failure;return true;},sendMail:async m=>{if(failure)throw failure;sent.push(m);return {messageId:'x'};}})});
  t.after(async()=>{server.emit('close');await rm(directory,{recursive:true,force:true});});
  const {integrations}=server.platform.store;
  integrations.save('platform','smtp',{host:'smtp.gmail.com',port:587,user:'envio@example.com',password:'senha-secreta-smtp',from:'envio@example.com'});
@@ -36,4 +36,10 @@ test('validar SMTP mostra o motivo da falha sem expor a senha',async t=>{
  failure=new Error('x');integrations.enqueue('outro@example.com','Confirme','link');await integrations.flush();db.prepare("UPDATE mail_outbox SET attempts=5 WHERE status='retry'").run();
  failure=null;integrations.save('platform','smtp',{host:'smtp.gmail.com',port:587,user:'envio@example.com',from:'envio@example.com'});await integrations.flush();
  assert.equal(db.prepare("SELECT count(*) AS n FROM mail_outbox WHERE status='sent'").get().n,2,'salvar o SMTP devolve os e-mails parados para a fila');
+ // Cadastro real gera e-mail com HTML, versão texto e o nome Quadra Rápida como remetente.
+ sent.length=0;const {store}=server.platform;
+ db.prepare('INSERT INTO accounts VALUES(?,?,?,?,?,?,0,0,1,?)').run('conta-teste','platform','','Maria Souza','maria@example.com','x',new Date().toISOString());
+ store.queueToken(store.accountById('conta-teste'),'verify');await integrations.flush({force:true});
+ assert.equal(sent.length,1);assert.deepEqual(sent[0].from,{name:'Quadra Rápida',address:'envio@example.com'});
+ assert.match(sent[0].subject,/Confirme seu e-mail/);assert.match(sent[0].html,/Olá, Maria!/);assert.ok(sent[0].html.includes('https://quadra.example.com/acesso?token='));assert.match(sent[0].text,/acesso\?token=/);
 });
