@@ -40,6 +40,19 @@ test('cadastro avisa a LMD, libera demonstração só de leitura e expira em 7 d
  const boot=(await owner.request(prefix+'/bootstrap'));assert.equal(boot.status,200);
  assert.equal(boot.data.records.quadras.length,4);assert.ok(boot.data.records.agenda.length>20,'agenda fictícia preenchida');
  assert.ok(!JSON.stringify(boot.data).includes('maria@example.com'),'quem olha a demonstração não aparece nos dados dela');
+ // Conteúdo em todas as telas: aulas, lanchonete com fotos, financeiro, sócios e agenda variada.
+ const r=boot.data.records;
+ for(const key of ['escolinha','professores','planos-aulas','matriculas','mensalidades-aulas','frequencias','aulas','produtos-lanchonete','pedidos-lanchonete','mesas-lanchonete','lancamentos','categorias-financeiro','socios','cobrancas-socios','materiais','cobrancas-avulso','creditos'])assert.ok(r[key]?.length>0,'demonstração com '+key);
+ assert.ok(r.clientes.every(c=>/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(c.document||'')),'clientes com CPF');
+ assert.ok(new Set(r.agenda.map(b=>b.kind)).size>=3,'tipos de locação variados');assert.ok(new Set(r.agenda.map(b=>b.value)).size>=3,'valores variados');
+ assert.ok(r.agenda.some(b=>b.materials?.length),'aluguel de material na agenda');
+ const demoT=store.db.prepare('SELECT * FROM tenants WHERE is_demo=1').get(),e=await server.platform.engine(demoT);
+ assert.ok(e.business.photos.list('quadras',r.quadras[0].id).length>0,'quadra com foto');assert.ok(r['produtos-lanchonete'].some(p=>e.business.photos.list('produtos-lanchonete',p.id).length),'produto com foto');
+ // Página de reservas da demonstração: publicada, aberta a qualquer pessoa, sem entrar nem reservar.
+ const visitor=client(),pub='/reservar/'+demoT.slug+'/api';
+ const session=(await visitor.request(pub+'/session')).data;assert.equal(session.demo,true);assert.equal(session.portal.published,true);assert.ok(session.portal.cover.startsWith('data:image/jpeg'));
+ const avail=await visitor.request(pub+'/availability?date='+new Date(Date.now()+86400000).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}));assert.equal(avail.data?.courts?.length,4,JSON.stringify(avail));
+ assert.equal((await visitor.request(pub+'/login',{email:'x@example.com',password:'x'})).status,403);
  const blocked=await owner.request(prefix+'/records/clientes',{name:'Teste'});
  assert.equal(blocked.status,403);assert.match(blocked.data.error,/demonstração não é possível salvar/);
  // Demonstração não aparece entre as arenas do painel administrativo.
