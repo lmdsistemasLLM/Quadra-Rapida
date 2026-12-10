@@ -13,7 +13,7 @@ await mkdir(directory,{recursive:true});
 const autoVerify=process.env.PREVIEW_AUTO_VERIFY!=='0';
 const admin={name:'Admin Demonstração',email:'admin@demo.local',password:'admin-teste'};
 const mails=[];
-const server=await createPlatform({dataDirectory:directory,mode:'test',secureCookies:false,requireEmailVerification:!autoVerify,
+const server=await createPlatform({dataDirectory:directory,mode:'test',secureCookies:false,requireEmailVerification:!autoVerify,licenseSyncToken:'demo-license-token',
  smtpFactory:()=>({verify:async()=>true,sendMail:async message=>{mails.push(message);console.log(`[e-mail fictício] para ${message.to}: ${message.subject}\n${message.text}\n`);return {messageId:'preview'};}}),
  fetchImpl:async()=>{throw new Error('Pré-visualização sem chamadas ao Mercado Pago.');},});
 await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
@@ -21,20 +21,20 @@ const {store}=server.platform,origin='http://127.0.0.1:'+port;
 if(!store.db.prepare('SELECT id FROM accounts WHERE superadmin=1').get()){
  store.initializeAdmin(admin);
  store.integrations.save('platform','smtp',{host:'smtp.demo.local',port:587,user:'demo',password:'smtp-ficticio',from:'nao-responda@demo.local'});
- const plans=[['start',12,8,true],['premium',12,12,true],['web',12,6,false]];
- for(const [id,period,courts,published] of plans){const p=store.plans(false).find(x=>x.id===id);store.savePlan({id:'preview'},{name:p.name,amountCents:p.amount_cents,periodMonths:period,courtLimit:courts,description:'Agenda, reservas online, financeiro e página própria da arena. (demonstração)',published},id);}
  const arenas=[
-  ['Mariana Souza','mariana@demo.local','Arena Beira-Mar','arena-beira-mar','52998224725','11988887777','São Paulo','SP',[['Quadra 1','Beach Tennis','Areia',true],['Quadra 2','Beach Tennis','Areia',false],['Quadra 3','Futevôlei','Areia',false]],'premium','manual'],
-  ['Carlos Lima','carlos@demo.local','Clube Pádel Sul','padel-sul','11222333000181','51999990000','Porto Alegre','RS',[['Pádel 1','Pádel','Sintético',true],['Pádel 2','Pádel','Sintético',true]],'start',null],
-  ['Joana Prado','joana@demo.local','Society do Bairro','society-bairro','39053344705','31977776666','Belo Horizonte','MG',[['Campo A','Futebol Society','Sintético',false]],'',  'disabled'],
+  ['Mariana Souza','mariana@demo.local','Arena Beira-Mar','arena-beira-mar','12345678000195','11988887777','São Paulo','SP',[['Quadra 1','Beach Tennis','Areia',true],['Quadra 2','Beach Tennis','Areia',false],['Quadra 3','Futevôlei','Areia',false]],'','license'],
+  ['Carlos Lima','carlos@demo.local','Clube Pádel Sul','padel-sul','11222333000181','51999990000','Porto Alegre','RS',[['Pádel 1','Pádel','Sintético',true],['Pádel 2','Pádel','Sintético',true]],'',null],
+  ['Joana Prado','joana@demo.local','Society do Bairro','society-bairro','98765432000198','31977776666','Belo Horizonte','MG',[['Campo A','Futebol Society','Sintético',false]],'',  'disabled'],
  ];
- for(const [name,email,company,slug,document,phone,city,state,courts,planId,mode] of arenas){
-  const response=await fetch(origin+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json',origin},body:JSON.stringify({name,email,company,slug,password:admin.password,profile:{document,phone,cep:'01310100',street:'Rua das Quadras',number:'100',complement:'',district:'Centro',city,state,courts:courts.map(([n,sport,floor,covered])=>({name:n,sport,floor,covered})),hourlyPrice:'120',hours:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map((day,i)=>({day,start:i<5?'07:00':'08:00',end:i<5?'23:00':'20:00'})),planId}})});
+ for(const [name,email,company,slug,document,phone,city,state,courts,,mode] of arenas){
+  const response=await fetch(origin+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json',origin},body:JSON.stringify({name,email,company,slug,password:admin.password,profile:{document,phone,cep:'01310100',street:'Rua das Quadras',number:'100',complement:'',district:'Centro',city,state,courts:courts.map(([n,sport,floor,covered])=>({name:n,sport,floor,covered})),hourlyPrice:'120',hours:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map((day,i)=>({day,start:i<5?'07:00':'08:00',end:i<5?'23:00':'20:00'}))}})});
   if(!response.ok)throw new Error(company+': '+(await response.json()).error);
   if(mode){const t=store.bySlug(slug);store.db.prepare('UPDATE accounts SET verified=1 WHERE id=?').run(t.owner_id);store.db.prepare('UPDATE tenants SET access_mode=? WHERE id=?').run(mode,t.id);store.audit('preview','set_access_'+mode,t.id);}
+  // Licença fictícia, como se tivesse chegado do License Control.
+  if(mode==='license')store.licenses.sync({tenant_id:'demo-'+slug,cnpj:document,empresa:company+' LTDA',nome_fantasia:company,produto:'Quadra Rápida',status:'active',validade:new Date(Date.now()+365*86400000).toISOString(),ativo:true,updated_at:new Date().toISOString()});
  }
 }
-console.log(`\nQuadra Rápida (pré-visualização, dados fictícios) em ${origin}\nBanco temporário: ${directory}\nAdministração: ${origin}/admin  ·  ${admin.email} / ${admin.password}\nCadastro: ${origin}/cadastro  (CEP de exemplo: 01310-100)\n`);
+console.log(`\nQuadra Rápida (pré-visualização, dados fictícios) em ${origin}\nBanco temporário: ${directory}\nAdministração: ${origin}/admin  ·  ${admin.email} / ${admin.password}\nCadastro: ${origin}/cadastro  (CEP de exemplo: 01310-100)\nLicenças (License Control fictício): POST ${origin}/api/internal/license-control/tenants/sync com Authorization: Bearer demo-license-token\n`);
 // O administrador definido acima vale sempre: alterar nome, e-mail ou senha neste arquivo e reiniciar aplica a mudança.
 const current=store.db.prepare("SELECT id FROM accounts WHERE kind='platform' AND tenant_id='' AND email=?").get(admin.email.trim().toLowerCase());
 if(current){store.db.prepare('UPDATE accounts SET name=?,password=?,superadmin=1,verified=1,active=1 WHERE id=?').run(admin.name,hashPassword(password(admin.password)),current.id);store.db.prepare('DELETE FROM auth_sessions WHERE account_id=?').run(current.id);}
