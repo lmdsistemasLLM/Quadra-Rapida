@@ -30,7 +30,7 @@ e usa SQLite (um arquivo por arena). As tabelas novas são criadas sozinhas ao i
    ```
 3. **Preencher o `.env`:**
    ```env
-   APP_PUBLIC_URL=https://quadrarapida.lmdsistemasweb.com.br
+   APP_PUBLIC_URL=https://quadrarapida.lmdsistemasdev.qzz.io
    PLATFORM_MODE=production
    NODE_ENV=production
    PORT=4030
@@ -42,10 +42,10 @@ e usa SQLite (um arquivo por arena). As tabelas novas são criadas sozinhas ao i
    ```powershell
    node --env-file=.env scripts/platform-admin.mjs
    ```
-5. **DNS:** crie o registro do domínio (ex.: `quadrarapida.lmdsistemasweb.com.br`) apontando para o IP da VPS.
+5. **DNS:** crie o registro do domínio `quadrarapida.lmdsistemasdev.qzz.io` apontando para o IP da VPS.
 6. **Caddy:** acrescente um bloco próprio no `C:\Projetos\caddy\CaddyFile.production`, sem mexer nos blocos dos outros sistemas:
    ```caddyfile
-   quadrarapida.lmdsistemasweb.com.br {
+   quadrarapida.lmdsistemasdev.qzz.io {
      encode gzip
      reverse_proxy 127.0.0.1:4030
    }
