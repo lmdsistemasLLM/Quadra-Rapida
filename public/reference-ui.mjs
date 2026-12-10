@@ -143,16 +143,6 @@ export const navigation=[
         "icon": ""
       },
       {
-        "label": "Minhas Compras",
-        "route": "minhas-compras",
-        "icon": ""
-      },
-      {
-        "label": "Meus Cartões",
-        "route": "meus-cartoes",
-        "icon": ""
-      },
-      {
         "label": "Transações Financeiras",
         "route": "javascript:void(0)",
         "icon": "",
@@ -197,11 +187,6 @@ export const navigation=[
       {
         "label": "Indique e Ganhe",
         "route": "indique-e-ganhe",
-        "icon": ""
-      },
-      {
-        "label": "Renovar Plano",
-        "route": "marketplace",
         "icon": ""
       }
     ]
@@ -626,6 +611,12 @@ export const pageProfiles={
     "title": "Lista de Pedidos",
     "description": "",
     "actions": [
+      {
+        "label": "Abrir PDV",
+        "icon": "fas fa-cash-register",
+        "route": "pedidos-lanchonete/pdv",
+        "primary": false
+      },
       {
         "label": "Cadastrar",
         "icon": "fas fa-plus-circle",

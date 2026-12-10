@@ -40,7 +40,7 @@
  --shadow-3:0 30px 80px -20px rgba(4,37,79,.35);
  --display:Bricolage,'Manrope',system-ui,sans-serif;--body:Manrope,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
  --court:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--ink-line) calc(25% - 1px) 25%),repeating-linear-gradient(0deg,transparent 0 calc(33.3% - 1px),var(--ink-line) calc(33.3% - 1px) 33.3%);
- --side-w:264px;
+ --side-w:232px;
  /* aliases antigos usados por style.css/reference.css */
  --navy:var(--ink);--blue:var(--brand);--orange:var(--volt);--border:var(--line);--muted:var(--text-3);--green:var(--ok);--red:var(--bad);
  font-family:var(--body);color:var(--text-2);background:var(--bg);font-size:14px
@@ -142,13 +142,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--brand)}
  .topnav .navitem>a>span,.topnav .navitem>button>span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
  .topnav>ul>.navitem.active>a::before,.topnav>ul>.navitem.active>button::before{content:'';position:absolute;left:-14px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--volt)}
  .topnav .navitem>a .fa-chevron-down,.topnav .navitem>button .fa-chevron-down{margin-left:auto;font-size:10px;transition:transform .2s}
- .topnav .navitem:is(.open,.active,:focus-within)>a .fa-chevron-down,.topnav .navitem:is(.open,.active,:focus-within)>button .fa-chevron-down{transform:rotate(180deg)}
+ .topnav .navitem.open>a .fa-chevron-down,.topnav .navitem.open>button .fa-chevron-down{transform:rotate(180deg)}
  .topnav .dropdown,.topnav .subsubmenu{position:static;width:auto;min-width:0;margin:2px 0 6px 21px;padding:0 0 0 10px;background:transparent;border:0;border-left:1px solid var(--ink-line);border-radius:0;box-shadow:none}
- .topnav .navitem:not(.open,.active,:focus-within)>:is(.dropdown,.subsubmenu){display:none}
- .topnav .navitem:is(.open,.active,:focus-within)>:is(.dropdown,.subsubmenu){display:block}
+ .topnav .navitem:not(.open)>:is(.dropdown,.subsubmenu){display:none}
+ .topnav .navitem.open>:is(.dropdown,.subsubmenu){display:block}
  .topnav .dropdown .navitem>a,.topnav .dropdown .navitem>button,.topnav .subsubmenu .navitem>a,.topnav .subsubmenu .navitem>button{min-height:34px;padding:7px 10px;border-radius:9px;white-space:normal;width:100%}
  .topnav .dropdown .navitem .fa-chevron-right{margin-left:auto;transition:transform .2s}
- .topnav .dropdown .navitem:is(.open,.active,:focus-within)>:is(a,button) .fa-chevron-right{transform:rotate(90deg)}
+ .topnav .dropdown .navitem.open>:is(a,button) .fa-chevron-right{transform:rotate(90deg)}
  .topbar-logo{display:none}
  .dashboard-workspace .dashboard-header-sticky{left:var(--side-w)}
 }
@@ -517,3 +517,82 @@ h1,h2,h3,h4{letter-spacing:-.015em}
 .ps-refund-actions .legacy-button:not(.primary):hover{background:#eef0ff;color:var(--brand)}
 .ps-refund small.ps-refund-error{color:#9e4650}
 .ps-refund.is-processing .badge{background:#fff4d6;color:#7a4b00}
+
+/* Menu lateral mais estreito, com opção de recolher só para os ícones (lembrado no navegador) */
+.nav-mini-btn{display:none}
+@media(min-width:961px){
+ .topnav{padding:16px 10px 24px}
+ .topnav .navitem>a,.topnav .navitem>button{min-height:40px;padding:9px 10px;gap:10px;font-size:13.5px}
+ .topnav .mobile-menu-brand{gap:6px}
+ .nav-mini-btn{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:#aeb5c7;cursor:pointer}
+ .nav-mini-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+ body.nav-mini{--side-w:72px}
+ body.nav-mini .topnav{padding:16px 8px 24px;overflow-x:hidden}
+ body.nav-mini .topnav .mobile-menu-brand{flex-direction:column;padding:4px 0 16px}
+ body.nav-mini .topnav .brand>span{display:none}
+ body.nav-mini .nav-mini-btn{margin:8px 0 0;transform:rotate(180deg)}
+ body.nav-mini .topnav .navitem>a>span,body.nav-mini .topnav .navitem>button>span,body.nav-mini .topnav .navitem>:is(a,button) .fa-chevron-down{display:none}
+ body.nav-mini .topnav .navitem>a,body.nav-mini .topnav .navitem>button{justify-content:center;padding:10px 0}
+ body.nav-mini .topnav .navitem>:is(.dropdown,.subsubmenu){display:none!important}
+ body.nav-mini .topnav>ul>.navitem.active>a::before,body.nav-mini .topnav>ul>.navitem.active>button::before{left:-8px}
+}
+
+/* PDV da lanchonete */
+.pdv{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.pdv-catalog{min-width:0}
+.pdv-tools{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.pdv-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.pdv-search i{color:var(--text-3)}
+.pdv-search input{border:0;outline:0;flex:1;min-height:44px;background:transparent;font:inherit}
+.pdv-cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.pdv-cats button{flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-weight:600;color:var(--text-2);cursor:pointer}
+.pdv-cats button[aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+.pdv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pdv-product{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:2px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 8px 10px;cursor:pointer;font:inherit;transition:border-color .15s,transform .1s}
+.pdv-product:hover{border-color:var(--brand)}
+.pdv-product:active{transform:scale(.98)}
+.pdv-product img,.pdv-initials{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;margin-bottom:6px;background:var(--brand-50)}
+.pdv-initials{display:grid;place-items:center;font-size:28px;font-weight:800;color:var(--brand)}
+.pdv-name{font-weight:700;color:var(--text);line-height:1.25}
+.pdv-price{font-weight:800;color:var(--brand);font-size:16px}
+.pdv-stock{font-size:12px;color:var(--text-3)}
+.pdv-badge{position:absolute;top:6px;right:6px;min-width:26px;height:26px;border-radius:999px;background:var(--brand);color:#fff;font-weight:800;display:grid;place-items:center;padding:0 6px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.pdv-product.is-out{opacity:.5;cursor:not-allowed}
+.pdv-empty{grid-column:1/-1;padding:28px;text-align:center;color:var(--text-3);background:#fff;border:1px dashed var(--line);border-radius:14px}
+.pdv-cart{position:sticky;top:12px;background:#fff;border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;max-height:calc(100vh - 24px);overflow:hidden}
+.pdv-cart-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.pdv-cart-head h2{margin:0;font-size:17px}
+.pdv-cart-head span{color:var(--text-3);font-size:13px}
+.pdv-cart-body{flex:1;overflow:auto;min-height:120px}
+.pdv-cart-empty{padding:28px 16px;text-align:center;color:var(--text-3)}
+.pdv-cart-empty i{font-size:28px;color:var(--brand-100)}
+.pdv-lines{list-style:none;margin:0;padding:4px 12px}
+.pdv-lines li{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.pdv-lines li b{display:block;font-size:14px}
+.pdv-lines li small{color:var(--text-3)}
+.pdv-lines li strong{min-width:72px;text-align:right}
+.pdv-qty{display:flex;align-items:center;gap:6px}
+.pdv-qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--brand-50);color:var(--brand);font-size:18px;font-weight:700;cursor:pointer;line-height:1}
+.pdv-qty span{min-width:20px;text-align:center;font-weight:700}
+.pdv-cart-foot{border-top:1px solid var(--line);padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px}
+.pdv-who{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pdv-who label,.pdv-cash label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--text-2)}
+.pdv-who select,.pdv-cash input{min-height:38px;border:1px solid var(--line);border-radius:10px;padding:0 8px;font:inherit;background:#fff;min-width:0}
+.pdv-pay{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pdv-pay button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 6px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--text-2)}
+.pdv-pay button[aria-pressed=true]{border-color:var(--brand);background:var(--brand-50);color:var(--brand)}
+.pdv-cash{display:flex;align-items:flex-end;gap:10px}
+.pdv-cash label{flex:1}
+.pdv-cash span{font-weight:700;color:var(--ok);padding-bottom:9px}
+.pdv-cash span.is-short{color:var(--bad)}
+.pdv-mobile-bar{display:none}
+.pdv-cash[hidden]{display:none}
+.pdv-total{display:flex;justify-content:space-between;align-items:baseline}
+.pdv-total strong{font-size:26px;color:var(--text)}
+.pdv-buttons{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px}
+.pdv-buttons button{min-height:46px;padding:6px 10px;line-height:1.2;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}
+.pdv-open{border:1px solid var(--line);background:#fff;color:var(--text-2)}
+.pdv-finish{border:0;background:var(--brand);color:#fff}
+.pdv-buttons button:disabled{opacity:.45;cursor:not-allowed}
+.pdv-clear{border:0;background:none;color:var(--bad);font:inherit;font-size:13px;cursor:pointer;align-self:center}
+@media (max-width:960px){.pdv{grid-template-columns:1fr;padding-bottom:70px}.pdv-mobile-bar{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:30;align-items:center;justify-content:space-between;gap:10px;background:var(--ink);color:#fff;border:0;border-radius:14px;padding:12px 16px;font:inherit;font-weight:700;box-shadow:var(--shadow-3);cursor:pointer}.pdv-mobile-bar[hidden]{display:none}.pdv-mobile-bar strong{font-size:18px;color:#fff}.pdv-cart{position:static;max-height:none}.pdv-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}

@@ -137,6 +137,8 @@ test('fotos de quadras e materiais: cadastro na gestão e exibição na página 
  const product=f.engine.business.saveRecord('produtos-lanchonete',{name:'Água',cost:1,value:5,stock:10});
  const prodPhoto=await f.owner.request(f.app+'/photos/produtos-lanchonete/'+product.id,{dataUrl:png});assert.equal(prodPhoto.status,201);
  assert.equal((await f.player.raw('/reservar/arena-sol/api/photo/'+prodPhoto.data[0])).status,404,'foto de produto não é pública');
+ const covers=await f.owner.request(f.app+'/photos/produtos-lanchonete');assert.equal(covers.status,200);assert.equal(covers.data[product.id],prodPhoto.data[0],'PDV recebe a capa de cada produto numa chamada');
+ assert.equal((await f.player.raw('/reservar/arena-sol/api/photos/produtos-lanchonete')).status,404);
  const courts=(await f.player.request(f.portal+'/availability?date='+day(2))).data.courts,listed=courts.find(c=>c.id===court.id);
  assert.deepEqual(listed.photos,added.data);
  const pub=await f.player.raw('/reservar/arena-sol/api/photo/'+added.data[0]);assert.equal(pub.status,200);assert.equal(pub.headers.get('content-type'),'image/png');
