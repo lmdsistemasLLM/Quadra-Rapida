@@ -9,6 +9,7 @@ import {modules,moduleMap,settings,openingHours,summarizeReport} from './modules
 import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 import {createPixService} from './pixpdv.mjs';
+import {importCustomers} from './customer-import.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
  const relative=paths.relative(paths.resolve(directory),paths.resolve(filename));
@@ -322,6 +323,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
        audit(user.id,'create','cobrancas-socios',id);created++;
       }return{created,skipped};
      });json(res,200,result);return;
+    }
+    if(path==='/api/customers/import'&&req.method==='POST'){
+     const input=await readBody(req);
+     if(!Array.isArray(input.records)||!input.records.length||input.records.length>1000)throw fail('Envie entre 1 e 1000 clientes por vez.');
+     if(input.records.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw fail('Linhas inválidas.');
+     const dryRun=input.dryRun===true,run=()=>importCustomers({rows:input.records,existing:rows('clientes'),update:input.update===true,dryRun,save:(data,id)=>{const saved=saveRecord('clientes',data,id);audit(user.id,id?'import_update':'import','clientes',saved.id);return saved;}});
+     json(res,dryRun?200:201,dryRun?run():transaction(run));return;
     }
     if(path==='/api/products/import'&&req.method==='POST'){
      const input=await readBody(req);

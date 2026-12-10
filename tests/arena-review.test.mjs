@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createPlatform} from '../platform.mjs';
+import {cpfFor} from './cpf-teste.mjs';
 
 const password='Senha-Teste-2026';
 const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});};
@@ -23,7 +24,7 @@ async function fixture(t){
  const app='/app/arena-sol/api',portal='/reservar/arena-sol/api';
  const save=async extra=>{const current=(await owner.request(app+'/portal')).data;const r=await owner.request(app+'/portal',{...current,published:true,...extra},'PUT');assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
  await save({});
- const player=client();await player.request(portal+'/session');assert.equal((await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password})).status,201);assert.equal((await player.request(portal+'/login',{email:'jogador@example.com',password})).status,200);
+ const player=client();await player.request(portal+'/session');assert.equal((await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password,profile:{document:cpfFor('jogador@example.com'),phone:'11987654321'}})).status,201);assert.equal((await player.request(portal+'/login',{email:'jogador@example.com',password})).status,200);
  const engine=await server.platform.engine(tenant);
  return {store,owner,player,app,portal,save,engine,tenant};
 }

@@ -320,6 +320,12 @@ export const pageProfiles={
     "description": "Gerencie seus clientes e informações de contato.",
     "actions": [
       {
+        "label": "Importação",
+        "icon": "fas fa-file-import",
+        "route": "clientes/importacao",
+        "primary": false
+      },
+      {
         "label": "Cadastrar",
         "icon": "fas fa-plus-circle",
         "route": "clientes/cadastrar",

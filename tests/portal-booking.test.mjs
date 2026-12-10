@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createPlatform} from '../platform.mjs';
 import {cancellationFor} from '../portal-policy.mjs';
+import {cpfFor} from './cpf-teste.mjs';
 
 const password='Senha-Teste-2026';
 const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});};
@@ -24,7 +25,7 @@ async function fixture(t){
  const app='/app/arena-sol/api',portal='/reservar/arena-sol/api';
  const save=async extra=>{const current=(await owner.request(app+'/portal')).data;const r=await owner.request(app+'/portal',{...current,published:true,...extra},'PUT');assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
  await save({});
- const player=client();await player.request(portal+'/session');assert.equal((await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password})).status,201);assert.equal((await player.request(portal+'/login',{email:'jogador@example.com',password})).status,200);
+ const player=client();await player.request(portal+'/session');assert.equal((await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password,profile:{document:cpfFor('jogador@example.com'),phone:'11987654321'}})).status,201);assert.equal((await player.request(portal+'/login',{email:'jogador@example.com',password})).status,200);
  const engine=await server.platform.engine(tenant);
  return {store,owner,player,app,portal,save,engine,tenant};
 }
@@ -146,4 +147,27 @@ test('fotos de quadras e materiais: cadastro na gestão e exibição na página 
  await f.owner.request(f.app+'/records/quadras/'+court.id,{...court,online:'Não'},'PUT');
  assert.equal((await f.player.raw('/reservar/arena-sol/api/photo/'+added.data[0])).status,404);
  const removed=await f.owner.request(f.app+'/photos/quadras/'+court.id+'/'+added.data[0],undefined,'DELETE');assert.equal(removed.status,200);assert.deepEqual(removed.data,[]);
+});
+
+test('importação de clientes e reserva online pelo CPF não duplicam o cliente da arena',async t=>{
+ const f=await fixture(t),cpf=cpfFor('jogador@example.com');
+ const records=[{name:'Jogador Antigo',document:cpf,phone:'11 3333-4444',city:'Santos'},{name:'Outra Pessoa',document:'111.444.777-35',email:'outra@example.com'},{name:'Sem CPF válido',document:'123'}];
+ const check=await f.owner.request(f.app+'/customers/import',{records,dryRun:true,update:true});
+ assert.equal(check.status,200,JSON.stringify(check.data));assert.deepEqual(check.data.totals,{novo:2,completado:0,existente:0,erro:1});
+ assert.equal(f.engine.business.rows('clientes').filter(c=>c.name==='Jogador Antigo').length,0,'conferir não grava');
+ const done=await f.owner.request(f.app+'/customers/import',{records,update:true});assert.equal(done.status,201);assert.equal(done.data.totals.novo,2);
+ const again=await f.owner.request(f.app+'/customers/import',{records,update:true});assert.equal(again.data.totals.novo,0,'reimportar o mesmo arquivo não duplica');
+ const imported=f.engine.business.rows('clientes').find(c=>c.name==='Jogador Antigo');
+ // Jogador que já tem CPF no cadastro da arena reserva: usa o cliente importado.
+ const [slot]=await pick(f,day(3),1);
+ const booked=await f.player.request(f.portal+'/bookings',{items:[slot],idempotencyKey:randomUUID()});assert.equal(booked.status,201,JSON.stringify(booked.data));
+ const booking=f.engine.business.rows('agenda').find(b=>b.date===slot.date&&b.start===slot.start);
+ assert.equal(booking.customerId,imported.id);
+ assert.equal(f.engine.business.rows('clientes').filter(c=>String(c.id).startsWith('portal-')).length,0,'não criou cliente duplicado');
+ const merged=f.engine.business.get('clientes',imported.id);assert.equal(merged.name,'Jogador Antigo','nome da arena é mantido');assert.equal(merged.email,'jogador@example.com','completa o que faltava');assert.equal(merged.city,'Santos');
+ // Cadastro na página exige CPF/CNPJ válido e único na arena.
+ const other=f.player;// mesma origem, só para chamar a rota
+ assert.equal((await other.request(f.portal+'/register',{name:'Sem documento',email:'sem@example.com',password,profile:{phone:'11987654321'}})).status,400);
+ assert.equal((await other.request(f.portal+'/register',{name:'Repetido',email:'rep@example.com',password,profile:{document:cpf,phone:'11987654321'}})).status,409);
+ assert.ok([401,403].includes((await f.player.request(f.app+'/customers/import',{records})).status),'jogador não importa clientes');
 });

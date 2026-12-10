@@ -1,4 +1,4 @@
-import {documentoValido,formatarDocumento} from './document.mjs';
+import {documentoValido,formatarDocumento,normalizarDocumento} from './document.mjs';
 import {randomUUID} from 'node:crypto';
 import {openingHours} from './modules.mjs';
 import {fail} from './platform-security.mjs';
@@ -49,7 +49,23 @@ export function createPublicBooking({store,engine,tenant}){
  }
  // Cliente da arena vinculado à conta do jogador; criado com os dados de contato informados no cadastro.
  const customerFields=account=>{const p=store.customerProfile(tenant.id,account.id);return {name:account.name,email:account.email,kind:p.document?.length===14?'Pessoa jurídica':'Pessoa física',...(documentoValido(p.document)?{document:formatarDocumento(p.document)}:{}),phone:p.phone||'',birth:p.birth||'',zip:p.zip||'',address:[p.address,p.complement].filter(Boolean).join(' · '),number:p.number||'',district:p.district||'',city:p.city||'',state:p.state||''};};
- function linkCustomer(account){const localId='portal-'+account.id;if(!b.get('clientes',localId))b.saveRecord('clientes',{...customerFields(account),status:'Ativo'},localId);store.db.prepare('INSERT OR IGNORE INTO customer_links VALUES(?,?,?)').run(tenant.id,account.id,localId);return {local_id:localId};}
+ // Primeira reserva: procura o cliente que a arena já tem (cadastrado à mão ou importado) pelo CPF/CNPJ e depois pelo e-mail,
+ // para não duplicar. Só usa um cadastro que ainda não esteja ligado a outro jogador; completa apenas campos vazios.
+ function existingCustomer(account){
+  const fields=customerFields(account),doc=fields.document?normalizarDocumento(fields.document):'',mail=String(account.email||'').toLowerCase();
+  const taken=new Set(store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=?').all(tenant.id).map(x=>x.local_id));
+  const free=b.rows('clientes').filter(c=>!taken.has(c.id)&&!String(c.id).startsWith('portal-'));
+  return (doc&&free.find(c=>c.document&&normalizarDocumento(c.document)===doc))||(mail&&free.find(c=>String(c.email||'').toLowerCase()===mail))||null;
+ }
+ function linkCustomer(account){
+  let localId='portal-'+account.id;
+  if(!b.get('clientes',localId)){
+   const found=existingCustomer(account);
+   if(found){localId=found.id;const fields=customerFields(account),missing=Object.fromEntries(Object.entries(fields).filter(([k,v])=>k!=='kind'&&v&&!String(found[k]??'').trim()));if(Object.keys(missing).length)b.saveRecord('clientes',{...found,...missing},found.id);}
+   else b.saveRecord('clientes',{...customerFields(account),status:'Ativo'},localId);
+  }
+  store.db.prepare('INSERT OR IGNORE INTO customer_links VALUES(?,?,?)').run(tenant.id,account.id,localId);return {local_id:localId};
+ }
  const profile=account=>({name:account.name,email:account.email,...store.customerProfile(tenant.id,account.id)});
  function saveProfile(account,input){
   store.saveCustomerProfile(tenant.id,account.id,input);
@@ -68,6 +84,8 @@ export function createPublicBooking({store,engine,tenant}){
  // Aceita um horário (date/courtId/start/tariffId) ou vários em "items". Todos são gravados juntos ou nenhum é.
  function reserve(account,input){
   const key=input.idempotencyKey||'';if(!/^[a-f0-9-]{16,80}$/.test(key))throw fail('Atualize a página e tente novamente.');
+  // CPF/CNPJ identifica o jogador na arena (encontra o cadastro que a arena já tinha e evita duplicar).
+  if(!documentoValido(store.customerProfile(tenant.id,account.id).document))throw fail('Informe seu CPF ou CNPJ em "Meu cadastro" para reservar. É com ele que a arena encontra o seu cadastro.',400);
   const many=Array.isArray(input.items),items=many?input.items:[{date:input.date,courtId:input.courtId,start:input.start,tariffId:input.tariffId}],config=store.portal(tenant);
   if(!items.length||items.length>(config.maxSlots||1))throw fail(`Selecione de 1 a ${config.maxSlots||1} horários por reserva.`);
   const keyOf=i=>many?key+'#'+i:key,idOf=i=>'portal-'+account.id+'-'+key+(many?'-'+i:'');

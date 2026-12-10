@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createPlatform} from '../platform.mjs';
+import {cpfFor} from './cpf-teste.mjs';
 
 const password='Senha-Teste-2026';
 const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});};
@@ -45,7 +46,7 @@ async function fixture(t){
  const app='/app/arena-sol/api',portal='/reservar/arena-sol/api';
  assert.equal((await owner.request(app+'/integrations/mercadopago',{environment:'test',enabled:true,accessToken:'TEST-ficticio',webhookSecret:'assinatura-ficticia'},'PUT')).status,200);
  const current=(await owner.request(app+'/portal')).data;assert.equal((await owner.request(app+'/portal',{...current,published:true},'PUT')).status,200);
- const player=client();await player.request(portal+'/session');await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password});await player.request(portal+'/login',{email:'jogador@example.com',password});
+ const player=client();await player.request(portal+'/session');await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password,profile:{document:cpfFor('jogador@example.com'),phone:'11987654321'}});await player.request(portal+'/login',{email:'jogador@example.com',password});
  const engine=await server.platform.engine(tenant);
  // Reserva paga pelo Mercado Pago (cobrança e pagamento conciliado gravados como a conciliação faria) e cancelada com reembolso.
  const paidRefund=async(amountCents=10000)=>{

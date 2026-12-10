@@ -7,6 +7,7 @@ import {navigation,pageProfiles} from '/reference-ui.mjs';
 import {createPdv} from '/pdv-view.mjs';
 import {monthSummary,monthView} from '/agenda-month.mjs';
 import {customerCard} from '/customer-card.mjs';
+import {createImportUI} from '/import-view.mjs';
 const tenantPrefix=location.pathname.match(/^\/app\/[a-z0-9-]+/)?.[0]||'';
 const apiBase=tenantPrefix+'/api';
 const app=document.querySelector('#app'),dialog=document.querySelector('#editor');
@@ -66,7 +67,7 @@ function render(){
  if(state.restoreDraft?.modal)edit(state.restoreDraft.key,{},'dialog');
 }
 setInterval(()=>{const node=document.querySelector('#clock-time');if(node)node.textContent=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}).replaceAll(':',' : ');},1000);
-let pdvUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,pageHeader,go,canEdit})).page(),bind:()=>pdvUI.bind()};
+let pdvUI,importUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,pageHeader,go,canEdit})).page(),bind:()=>pdvUI.bind()};
 function pageHeader(key,title,actions){
  const profile=pageProfiles[key]||{};const list=actions??(['cadastrar','editar'].includes(state.view)?profile.createActions:null)??profile.actions??[];
  return `<header class="page-header-card"><div class="page-header-info"><span class="page-header-icon">${icon(profile.icon)}</span><div class="page-header-text"><h1>${esc(title||profile.title||moduleMap[key]?.title||routeLabel(key))}</h1>${profile.description?`<p>${esc(profile.description)}</p>`:''}</div></div><div class="page-header-actions">${list.filter(a=>canEdit()||!['Cadastrar','Importação','Abrir PDV'].includes(a.label)).map(a=>`<a class="page-header-btn ${a.primary?'page-header-btn-primary':''}" href="#${esc(a.route)}" data-page-action="${esc(a.label)}">${icon(a.icon)}${esc(a.label)}</a>`).join('')}</div></header>`;
@@ -100,6 +101,7 @@ function renderView(){
  if(state.route==='dashboard'){view.innerHTML=dashboard();bindDashboard();return;}
  if(state.route==='home-agenda'){view.innerHTML=calendar();bindCalendar();return;}
  if(state.route==='quadras'&&state.view==='bloqueios'){view.innerHTML=blocksPage();bindBlocks();return;}
+ if(state.route==='clientes'&&state.view==='importacao'){importUI||=createImportUI({api,esc,toast,refresh,pageHeader,go,canEdit});view.innerHTML=importUI.page();importUI.bind();return;}
  if(state.route==='pedidos-lanchonete'&&state.view==='pdv'){view.innerHTML=pdv.page();pdv.bind();return;}
  if(state.route==='produtos-lanchonete'&&state.view==='importacao'){view.innerHTML=importPage();bindImport();return;}
  if(state.route==='horarios'){view.innerHTML=hoursPage();bindHours();return;}
