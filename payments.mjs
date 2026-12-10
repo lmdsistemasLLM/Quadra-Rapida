@@ -186,7 +186,12 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
    let state=invoice.status;
    if(['approved','refunded','charged_back'].includes(payment.status)){
     if(alreadyPaid.length){state='review';event(invoice.id,String(paymentId),'overpayment','Outro pagamento desta cobrança já foi conciliado. Revisão manual necessária.');}
-    else if(get(invoice.billing_module,invoice.billing_id)?.status==='Cancelado'||get(invoice.source_module,invoice.source_id)?.status==='Cancelado'){state='review';event(invoice.id,String(paymentId),'cancelled_origin_payment','Pagamento vinculado a registro cancelado. Revisão manual necessária; a reserva não foi reativada.');if(invoice.source_module==='agenda')onLatePayment({bookingId:invoice.source_id,amountCents:invoice.amount_cents,provider:'mercadopago'});}
+    else if(get(invoice.billing_module,invoice.billing_id)?.status==='Cancelado'||get(invoice.source_module,invoice.source_id)?.status==='Cancelado'){
+     // Pagamento já conhecido (ex.: reserva paga e depois cancelada, agora devolvida): só acompanha o estorno, sem novo alerta.
+     const known=old&&['approved','refunded','charged_back'].includes(old.status);
+     if(known&&refunded>0)state=refunded===invoice.amount_cents?'refunded':'partially_refunded';
+     else{state='review';event(invoice.id,String(paymentId),'cancelled_origin_payment','Pagamento vinculado a registro cancelado. Revisão manual necessária; a reserva não foi reativada.');if(!known&&invoice.source_module==='agenda')onLatePayment({bookingId:invoice.source_id,amountCents:invoice.amount_cents,provider:'mercadopago'});}
+    }
     else{
      const record=get(invoice.billing_module,invoice.billing_id);if(!record)throw failure('Registro de origem não encontrado.',409);
      // All changes and event deduplication share the same SQLite transaction.
@@ -215,5 +220,42 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
   db.prepare('INSERT OR IGNORE INTO webhook_receipts VALUES(?,?,?)').run(fingerprint,id,timestamp());return {ok:true};
  }
  const history=()=>db.prepare('SELECT id,invoice_id AS invoiceId,payment_id AS paymentId,event_type AS type,detail,created_at AS createdAt,snapshot FROM payment_events ORDER BY created_at DESC LIMIT 200').all();
- return {status,saveSettings,verifyConnection,createCheckout,reconcile,webhook,list,history,protectedRecord};
+ // Devolução pelo Mercado Pago. Quem decide é a arena (botão com confirmação); o resultado só vale depois de consultado na API.
+ const refundTarget=bookingId=>{
+  const invoice=db.prepare("SELECT * FROM invoices WHERE source_module='agenda' AND source_id=?").get(String(bookingId));
+  if(!invoice||(invoice.provider||'mercadopago')!=='mercadopago')return null;
+  const paid=db.prepare("SELECT * FROM provider_payments WHERE invoice_id=? AND status IN ('approved','refunded') ORDER BY approved_at LIMIT 1").get(invoice.id);
+  return paid?{invoiceId:invoice.id,paymentId:paid.id,method:paid.method,amountCents:paid.amount_cents,refundedCents:paid.refunded_cents,environment:invoice.environment}:null;
+ };
+ const refundReady=()=>!!config.enabled&&!!config.accessToken&&!demo();
+ const methodLabel=(type,method,lastFour)=>type==='bank_transfer'||method==='pix'?'Pix':['credit_card','debit_card','prepaid_card'].includes(type)?`Cartão ${method?method.charAt(0).toUpperCase()+method.slice(1)+' ':''}${lastFour?'final '+lastFour:''}`.trim():type==='account_money'?'Saldo Mercado Pago':type==='ticket'?'Boleto':method||'Mercado Pago';
+ async function refundCheck(paymentId){
+  if(!paymentIdPattern.test(String(paymentId)))throw failure('Identificador de pagamento inválido.');
+  if(!refundReady())throw failure('A integração Mercado Pago da arena não está ativa.',409);
+  const payment=await api('/v1/payments/'+paymentId);
+  const invoice=db.prepare('SELECT * FROM invoices WHERE id=?').get(String(payment.external_reference||''));
+  if(!invoice||String(payment.id)!==String(paymentId)||String(payment.collector_id)!==invoice.merchant_id||payment.currency_id!=='BRL')throw failure('O pagamento não corresponde à cobrança da arena.',409);
+  const refundedCents=['refunded','charged_back'].includes(payment.status)?invoice.amount_cents:cents(payment.transaction_amount_refunded||0);
+  if(!Number.isSafeInteger(refundedCents)||refundedCents<0||refundedCents>invoice.amount_cents)throw failure('Valor de estorno inválido.',502);
+  const refunds=(Array.isArray(payment.refunds)?payment.refunds:[]).map(r=>({id:String(r.id||''),amountCents:cents(r.amount||0),status:String(r.status||''),createdAt:r.date_created||null}));
+  const lastFour=/^\d{4}$/.test(String(payment.card?.last_four_digits||''))?String(payment.card.last_four_digits):'';
+  return {paymentCents:invoice.amount_cents,refundedCents,refunds,method:methodLabel(String(payment.payment_type_id||''),String(payment.payment_method_id||''),lastFour)};
+ }
+ // Envia a devolução com a chave única da solicitação: repetir com a mesma chave não cria outra devolução.
+ async function requestRefund(paymentId,amountCents,key){
+  if(!paymentIdPattern.test(String(paymentId)))throw failure('Identificador de pagamento inválido.');
+  if(!refundReady())throw failure('A integração Mercado Pago da arena não está ativa.',409);
+  if(!Number.isSafeInteger(amountCents)||amountCents<=0)throw failure('Valor de devolução inválido.');
+  let response;
+  try{response=await fetchImpl(`https://api.mercadopago.com/v1/payments/${paymentId}/refunds`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+config.accessToken,'Content-Type':'application/json','X-Idempotency-Key':key},body:JSON.stringify({amount:Number((amountCents/100).toFixed(2))})});}
+  catch{return {outcome:'unknown',message:'Sem resposta do Mercado Pago.'};}
+  if(response.status>=500||response.status===429||response.status===409)return {outcome:'unknown',message:'O Mercado Pago não respondeu agora (HTTP '+response.status+').'};
+  let body=null;try{body=await response.json();}catch{}
+  if(!response.ok){const code=body?.cause?.[0]?.code||body?.error||'';return {outcome:'rejected',message:`O Mercado Pago não aceitou a devolução${code?' (código '+String(code).slice(0,20)+')':''}. Os motivos mais comuns são saldo insuficiente na conta, pagamento antigo demais ou já devolvido. Confira no painel do Mercado Pago ou devolva por Pix e marque como feito.`};}
+  if(!body)return {outcome:'unknown',message:'Resposta ilegível do Mercado Pago.'};
+  const status=String(body.status||'');
+  if(['rejected','cancelled'].includes(status))return {outcome:'rejected',message:'O Mercado Pago recusou a devolução. Confira o saldo da conta ou devolva por Pix e marque como feito.'};
+  return {outcome:'sent',refundId:String(body.id||''),status};
+ }
+ return {status,saveSettings,verifyConnection,createCheckout,reconcile,webhook,list,history,protectedRecord,refundTarget,refundReady,refundCheck,requestRefund};
 }
