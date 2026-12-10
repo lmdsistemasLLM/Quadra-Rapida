@@ -57,7 +57,7 @@ export async function createApp({databasePath=join(root,'data','quadrafacil.sqli
  const attempts=new Map();
  // Fotos de quadras e materiais (mostradas na página de reservas). Guardadas à parte para não pesar as listas.
  db.exec('CREATE TABLE IF NOT EXISTS record_photos(id TEXT PRIMARY KEY,module TEXT NOT NULL,record_id TEXT NOT NULL,position INTEGER NOT NULL,mime TEXT NOT NULL,data BLOB NOT NULL,created_at TEXT NOT NULL);CREATE INDEX IF NOT EXISTS record_photos_record ON record_photos(module,record_id,position)');
- const PHOTO_LIMIT={quadras:4,materiais:2};
+ const PHOTO_LIMIT={quadras:4,materiais:2,'produtos-lanchonete':2};
  const photos={
   list:(module,id)=>db.prepare('SELECT id FROM record_photos WHERE module=? AND record_id=? ORDER BY position,created_at').all(module,id).map(x=>x.id),
   file:id=>db.prepare('SELECT module,record_id,mime,data FROM record_photos WHERE id=?').get(String(id)),
@@ -262,7 +262,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     }
     if(user.role==='Consulta'&&req.method!=='GET')throw fail('Sua permissão permite apenas consulta.',403);
     const photoFile=path.match(/^\/api\/photos\/file\/([a-zA-Z0-9-]+)$/);if(photoFile&&req.method==='GET'){const row=photos.file(photoFile[1]);if(!row)throw fail('Foto não encontrada.',404);res.writeHead(200,{'Content-Type':row.mime,'Cache-Control':'private, max-age=86400'});res.end(Buffer.from(row.data));return;}
-    const photoRoute=path.match(/^\/api\/photos\/(quadras|materiais)\/([a-zA-Z0-9-]+)(?:\/([a-zA-Z0-9-]+))?$/);
+    const photoRoute=path.match(/^\/api\/photos\/(quadras|materiais|produtos-lanchonete)\/([a-zA-Z0-9-]+)(?:\/([a-zA-Z0-9-]+))?$/);
     if(photoRoute){const [,module,id,photoId]=photoRoute;if(req.method==='GET'&&!photoId){json(res,200,photos.list(module,id));return;}
      if(req.method==='POST'&&!photoId){const input=await readBody(req);const list=photos.add(module,id,input.dataUrl);audit(user.id,'photo_add',module,id);json(res,201,list);return;}
      if(req.method==='DELETE'&&photoId){const list=photos.remove(module,id,photoId);audit(user.id,'photo_remove',module,id);json(res,200,list);return;}

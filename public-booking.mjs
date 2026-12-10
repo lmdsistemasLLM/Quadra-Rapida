@@ -118,6 +118,6 @@ export function createPublicBooking({store,engine,tenant}){
   await b.payments.reconcile(String(paymentId),account.id);return ownBookings(account).find(x=>x.id===booking.id);
  }
  // Só fotos de quadras e materiais que aparecem na página de reservas.
- function photo(id){const row=b.photos?.file(id);if(!row)return null;const r=b.get(row.module,row.record_id);if(!r)return null;if(row.module==='quadras'&&(r.status!=='Ativo'||r.online!=='Sim'))return null;if(row.module==='materiais'&&(r.status==='Inativo'||r.online==='Não'))return null;return row;}
+ function photo(id){const row=b.photos?.file(id);if(!row||!['quadras','materiais'].includes(row.module))return null;const r=b.get(row.module,row.record_id);if(!r)return null;if(row.module==='quadras'&&(r.status!=='Ativo'||r.online!=='Sim'))return null;if(row.module==='materiais'&&(r.status==='Inativo'||r.online==='Não'))return null;return row;}
  return {photo,releaseExpired,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
 }
