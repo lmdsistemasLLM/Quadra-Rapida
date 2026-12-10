@@ -909,3 +909,15 @@ body.is-portal[data-page=cor]{--page-bg:color-mix(in srgb,var(--arena-color) 10%
  .portal:not([data-template=vitrine]) .court-photos{grid-column:1;grid-row:1/span 20;margin:0;align-self:stretch;min-height:220px}
  .portal:not([data-template=vitrine]) .court-photos [data-main]{position:absolute;inset:0;height:100%;aspect-ratio:auto}
 }
+/* Pix (PixPDV) na página de reservas */
+.pix-dialog{border:0;border-radius:24px;padding:22px;width:min(400px,calc(100vw - 24px));box-shadow:var(--shadow-3);text-align:center}
+.pix-dialog::backdrop{background:rgba(4,20,45,.55)}
+.pix-head{display:flex;align-items:center;justify-content:space-between;font-family:var(--display);font-size:18px}
+.pix-amount{font-family:var(--display);font-size:30px;font-weight:800;margin:6px 0 10px;color:var(--text)}
+.pix-qr{display:block;width:220px;height:220px;margin:0 auto 10px;image-rendering:pixelated;border-radius:12px;box-shadow:0 0 0 1px var(--line)}
+.pix-help{color:var(--text-2);font-size:13.5px;margin:0 0 10px}
+.pix-code{display:grid;gap:6px;text-align:left;font-size:12.5px;font-weight:700;color:var(--text-3)}
+.pix-code textarea{font:12px/1.4 ui-monospace,Consolas,monospace;resize:none;word-break:break-all}
+.pix-buttons{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.pix-buttons button:not(.secondary){--bg:var(--arena-color,var(--brand));--fg:var(--on-arena,#fff);background:var(--bg)!important}
+.pix-timer{margin:12px 0 0;font-size:12.5px;color:var(--text-3)}

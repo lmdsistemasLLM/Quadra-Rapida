@@ -12,7 +12,7 @@ export const pageModes=['claro','cor'];
 export const paymentModes=['escolha','online','local'];
 export const holdOptions=[10,15,20,30,45,60];
 export const portalDefaults={theme:'escuro',accent:'#4fb3ff',welcome:'',rules:'',instagram:'',whatsapp:'',showAddress:true,showPhone:true,daysAhead:90,maxSlots:4,logo:'',cover:'',template:'classico',page:'claro',
- payment:{mode:'escolha',holdMinutes:20},
+ payment:{mode:'escolha',holdMinutes:20,provider:'mercadopago'},
  cancel:{allowed:true,untilHours:24,refund:'integral',refundPercent:50,refundUntilHours:24,text:''}};
 const hex=v=>/^#[a-f0-9]{6}$/i.test(String(v||''));
 const int=(v,min,max,fallback)=>{const n=Number(v);return Number.isInteger(n)&&n>=min&&n<=max?n:fallback;};
@@ -37,9 +37,10 @@ export function normalizePortalExtras(input,previous={}){
  const page=src.page===undefined?old.page:String(src.page);if(!pageModes.includes(page))throw fail('Fundo da página inválido.');
  const payIn=src.payment&&typeof src.payment==='object'?src.payment:{},mode=payIn.mode===undefined?old.payment.mode:String(payIn.mode);if(!paymentModes.includes(mode))throw fail('Forma de pagamento inválida.');
  const holdMinutes=Number(payIn.holdMinutes??old.payment.holdMinutes);if(!holdOptions.includes(holdMinutes))throw fail('Prazo para pagar inválido.');
+ const provider=payIn.provider===undefined?old.payment.provider:String(payIn.provider);if(!['mercadopago','pixpdv'].includes(provider))throw fail('Recebedor inválido.');
  const daysAhead=int(src.daysAhead??old.daysAhead,1,90,null);if(daysAhead===null)throw fail('Antecedência máxima entre 1 e 90 dias.');
  const maxSlots=int(src.maxSlots??old.maxSlots,1,8,null);if(maxSlots===null)throw fail('Horários por reserva entre 1 e 8.');
- return {theme,accent,template,page,payment:{mode,holdMinutes},instagram,whatsapp,daysAhead,maxSlots,cancel,welcome:textField(src.welcome??old.welcome,400,false),rules:textField(src.rules??old.rules,2000,false),showAddress:bool(src.showAddress,old.showAddress),showPhone:bool(src.showPhone,old.showPhone),logo:old.logo,cover:old.cover};
+ return {theme,accent,template,page,payment:{mode,holdMinutes,provider},instagram,whatsapp,daysAhead,maxSlots,cancel,welcome:textField(src.welcome??old.welcome,400,false),rules:textField(src.rules??old.rules,2000,false),showAddress:bool(src.showAddress,old.showAddress),showPhone:bool(src.showPhone,old.showPhone),logo:old.logo,cover:old.cover};
 }
 
 // Imagens pequenas guardadas como data URL (a CSP só permite imagens da própria origem ou data:).

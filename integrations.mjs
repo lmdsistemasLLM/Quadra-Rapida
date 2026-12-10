@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import {createHmac,timingSafeEqual,randomUUID} from 'node:crypto';
 import {fail,textField} from './platform-security.mjs';
+import {normalizarDocumento,documentoValido} from './document.mjs';
 export function createIntegrations({db,vault,publicUrl,fetchImpl=fetch,smtpFactory=nodemailer.createTransport}){
  db.exec(`CREATE TABLE IF NOT EXISTS integrations(scope TEXT NOT NULL,provider TEXT NOT NULL,encrypted TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(scope,provider));CREATE TABLE IF NOT EXISTS mail_outbox(id TEXT PRIMARY KEY,encrypted TEXT NOT NULL,status TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,last_attempt TEXT);CREATE TABLE IF NOT EXISTS whatsapp_messages(id TEXT PRIMARY KEY,scope TEXT NOT NULL,provider_id TEXT UNIQUE,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);`);
  if(!db.prepare('PRAGMA table_info(mail_outbox)').all().some(c=>c.name==='last_error'))db.exec('ALTER TABLE mail_outbox ADD COLUMN last_error TEXT');
@@ -10,6 +11,11 @@ export function createIntegrations({db,vault,publicUrl,fetchImpl=fetch,smtpFacto
   if(provider==='mercadopago'){
    if(!['test','production'].includes(input.environment))throw fail('Selecione homologação ou produção.');
    result={environment:input.environment,enabled:input.enabled===true,accessToken:input.accessToken?textField(input.accessToken,500):old.accessToken||'',webhookSecret:input.webhookSecret?textField(input.webhookSecret,500):old.webhookSecret||''};
+  }else if(provider==='pixpdv'){
+   // CNPJ da conta PixPDV (usuário da API), token (senha) e SecretKey (assinatura Json-Hash). Vazio mantém o salvo.
+   if(!['sandbox','production'].includes(input.environment))throw fail('Selecione sandbox ou produção.');
+   const cnpj=normalizarDocumento(input.cnpj||old.cnpj||'');if(cnpj.length!==14||!documentoValido(cnpj))throw fail('Informe o CNPJ cadastrado na PixPDV.');
+   result={environment:input.environment,enabled:input.enabled===true,cnpj,token:input.token?textField(input.token,500):old.token||'',secretKey:input.secretKey?textField(input.secretKey,500):old.secretKey||'',hookToken:old.hookToken||randomUUID().replace(/-/g,'')};
   }else if(provider==='smtp'){
    const host=textField(input.host,253),port=Number(input.port);if(!/^[a-zA-Z0-9.-]+$/.test(host)||![465,587,2525].includes(port))throw fail('Use um servidor SMTP e porta 465, 587 ou 2525.');
    const from=textField(input.from,254);if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(from))throw fail('Remetente inválido.');
@@ -24,6 +30,7 @@ export function createIntegrations({db,vault,publicUrl,fetchImpl=fetch,smtpFacto
  const status=(scope,provider)=>{
   const c=get(scope,provider);
   if(provider==='mercadopago')return {environment:c.environment||'test',enabled:!!c.enabled,tokenConfigured:!!c.accessToken,webhookConfigured:!!c.webhookSecret};
+  if(provider==='pixpdv')return {environment:c.environment||'sandbox',enabled:!!c.enabled,cnpj:c.cnpj||'',tokenConfigured:!!c.token,secretConfigured:!!c.secretKey,webhookUrl:publicUrl&&c.hookToken?`${publicUrl}/api/pixpdv/${scope}/${c.hookToken}`:null};
   if(provider==='smtp')return {host:c.host||'',port:c.port||587,user:c.user||'',from:c.from||'',passwordConfigured:!!c.password,configured:!!(c.host&&c.password&&c.from),lastError:db.prepare("SELECT last_error AS error,last_attempt AS at FROM mail_outbox WHERE status<>'sent' AND last_error IS NOT NULL ORDER BY last_attempt DESC LIMIT 1").get()||null};
   if(provider==='whatsapp')return {phoneNumberId:c.phoneNumberId||'',template:c.template||'',language:c.language||'pt_BR',enabled:!!c.enabled,tokenConfigured:!!c.accessToken,appSecretConfigured:!!c.appSecret,verifyTokenConfigured:!!c.verifyToken,webhookUrl:publicUrl?publicUrl+'/api/whatsapp/'+scope:null};
   throw fail('Integração não encontrada.',404);
