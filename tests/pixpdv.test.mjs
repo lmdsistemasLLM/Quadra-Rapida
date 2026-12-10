@@ -15,7 +15,7 @@ const SECRET='segredo-ficticio',TOKEN='token-ficticio',CNPJ='11222333000181';
 
 async function fixture(t){
  const directory=await mkdtemp(join(tmpdir(),'quadra-pix-'));
- const calls=[];let pixStatus={status:'CREATED'};
+ const calls=[];let pixStatus={status:'CREATED'};const refund={mode:'ok',calls:0};
  const fetchImpl=async(url,options={})=>{
   const u=new URL(url);calls.push({url:u,options});
   if(u.hostname!=='pixnopdv.com.br')throw new Error('offline');
@@ -25,6 +25,7 @@ async function fixture(t){
   if(u.pathname==='/api-h/v1/qrdinamico')return reply({qrcodeId:'QR'+calls.length,qrcode:'00020126580014br.gov.bcb.pix0136ficticio5204000053039865802BR',qrcodeBase64:'iVBORw0KGgo=',url:'https://pixnopdv.com.br/qr/ficticio'});
   if(u.pathname==='/api-h/v1/qrstatus')return reply(pixStatus);
   if(u.pathname==='/api-h/v1/webhook/recebimento')return calls.filter(c=>c.url.pathname.endsWith('/webhook/recebimento')).length>1?new Response(JSON.stringify({error:{code:409,description:'URL já cadastrada'}}),{status:409}):reply({ok:true});
+  if(u.pathname==='/api-h/v1/qrrefund'){refund.calls++;assert.deepEqual(Object.keys(JSON.parse(options.body)),['qrcodeId'],'só o qrcodeId, sem valor');if(refund.mode==='drop')throw new Error('caiu');if(refund.mode==='reject')return new Response(JSON.stringify({error:{code:406,description:'saldo'}}),{status:406});pixStatus={...pixStatus,status:'REFUNDED'};return reply({refundId:'RF-1'});}
   if(u.pathname==='/api-h/v1/saldo')return reply({total:10,disponivel:10,bloqueado:0});
   return new Response('{}',{status:404});
  };
@@ -45,7 +46,7 @@ async function fixture(t){
  const player=client();await player.request(portal+'/session');await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password});await player.request(portal+'/login',{email:'jogador@example.com',password});
  const engine=await server.platform.engine(tenant);
  const reserve=async()=>{const courts=(await player.request(portal+'/availability?date='+day(3))).data.courts,s=courts[0].slots[0];const r=await player.request(portal+'/bookings',{date:day(3),courtId:courts[0].id,start:s.start,tariffId:s.tariffId,idempotencyKey:randomUUID()});assert.equal(r.status,201,JSON.stringify(r.data));return r.data;};
- return {store,owner,player,app,portal,engine,tenant,calls,setStatus:v=>{pixStatus=v;},reserve,origin};
+ return {store,owner,player,app,portal,engine,tenant,calls,setStatus:v=>{pixStatus=v;},reserve,origin,refund,mpRefunds:server.platform.mpRefunds};
 }
 
 test('PixPDV: credenciais não voltam para a tela, Pix usa o valor do servidor e confirma só pela consulta',async t=>{
@@ -108,4 +109,26 @@ test('PixPDV: validar conexão usa /saldo, registrar aviso repetido não dá err
  const other=await f.reserve();await f.player.request(f.portal+'/bookings/'+other.id+'/checkout',{});
  f.setStatus({status:'APPROVED',valor:other.value,sender:{valor:1}});
  const r=(await f.player.request(f.portal+'/bookings/'+other.id+'/pix',{})).data;assert.equal(r.pix.status,'review');
+});
+
+test('PixPDV: devolução integral com um clique; se a conexão cai, só consulta e nunca reenvia',async t=>{
+ const f=await fixture(t);
+ const pay=async()=>{const b=await f.reserve();await f.player.request(f.portal+'/bookings/'+b.id+'/checkout',{});f.setStatus({status:'APPROVED',valor:b.value,endToEndId:'E1',sender:{valor:b.value}});await f.player.request(f.portal+'/bookings/'+b.id+'/pix',{});assert.equal(f.engine.business.get('agenda',b.id).status,'Recebido');
+  const c=await f.player.request(f.portal+'/bookings/'+b.id+'/cancel',{});assert.equal(c.status,200,JSON.stringify(c.data));return f.store.refunds.forBooking(b.id);};
+ let row=await pay();assert.equal(row.percent,100);
+ let list=(await f.owner.request(f.app+'/refunds')).data;assert.equal(list.find(x=>x.id===row.id).online.channel,'pixpdv');
+ let r=await f.owner.request(f.app+'/refunds/'+row.id+'/devolver',{});assert.equal(r.status,200,JSON.stringify(r.data));
+ assert.equal(r.data.status,'reembolsado');assert.equal(r.data.provider_refund_id,'RF-1');assert.equal(r.data.method,'Pix');assert.equal(f.refund.calls,1);
+ assert.ok(f.engine.business.get('lancamentos','refund-'+row.id),'despesa no financeiro');
+ // A conexão cai: fica em andamento, a verificação só consulta, nunca reenvia.
+ f.refund.mode='drop';row=await pay();
+ r=await f.owner.request(f.app+'/refunds/'+row.id+'/devolver',{});assert.equal(r.data.status,'processando');assert.equal(f.refund.calls,2);
+ await f.mpRefunds.poll();await f.mpRefunds.poll();assert.equal(f.refund.calls,2,'não reenvia sozinho');
+ f.setStatus({status:'REFUNDED'});await f.mpRefunds.poll();assert.equal(f.store.refunds.get(f.tenant.id,row.id).status,'reembolsado');assert.equal(f.refund.calls,2);
+ // Reembolso parcial: a PixPDV não faz; o botão não aparece e a rota recusa.
+ f.refund.mode='ok';const partial=await f.reserve();await f.player.request(f.portal+'/bookings/'+partial.id+'/checkout',{});f.setStatus({status:'APPROVED',valor:partial.value,sender:{valor:partial.value}});await f.player.request(f.portal+'/bookings/'+partial.id+'/pix',{});
+ const account=f.store.db.prepare('SELECT account_id FROM public_bookings WHERE booking_id=?').get(partial.id).account_id;
+ const id=f.store.refunds.create({tenantId:f.tenant.id,bookingId:partial.id,accountId:account,amountCents:1000,paidCents:Math.round(partial.value*100),percent:10,reason:'parcial'});
+ list=(await f.owner.request(f.app+'/refunds')).data;assert.equal(list.find(x=>x.id===id).online,null);
+ assert.equal((await f.owner.request(f.app+'/refunds/'+id+'/devolver',{})).status,409);assert.equal(f.refund.calls,2);
 });

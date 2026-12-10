@@ -126,5 +126,28 @@ export function createPixService({db,get,put,syncLedger,transaction,audit,config
  async function registerWebhook(url){try{await api('/webhook/recebimento',{method:'POST',body:{url}});}catch(error){if(error.providerStatus===409)return {ok:true,already:true};throw error;}return {ok:true};}
  // Valida as credenciais com uma consulta simples e sem parâmetros (/saldo). Não devolve o saldo para a tela.
  async function verify(){await api('/saldo');return {ok:true};}
- return {status,createCharge,reconcile,webhook,forBooking,pending,registerWebhook,verify};
+ // Devolução (/qrrefund): só valor integral. Nunca é reenviada sozinha; em dúvida, consulta o /qrstatus.
+ const refundReady=()=>{const c=cfg();return !!c.enabled&&!!c.cnpj&&!!c.token&&!!c.secretKey&&!!PIXPDV_URL[c.environment||'sandbox']&&!demo();};
+ const refundTarget=bookingId=>{
+  const invoice=invoiceRow('agenda',String(bookingId));if(!invoice||invoice.provider!=='pixpdv'||!invoice.preference_id)return null;
+  const paid=db.prepare("SELECT * FROM provider_payments WHERE invoice_id=? AND status='approved'").get(invoice.id);
+  return paid?{invoiceId:invoice.id,paymentId:invoice.preference_id,amountCents:invoice.amount_cents}:null;
+ };
+ async function refundCheck(qrId){
+  if(!qrIdPattern.test(String(qrId)))throw failure('Identificador do Pix inválido.');
+  if(!refundReady())throw failure('A integração PixPDV da arena não está ativa.',409);
+  const data=await api('/qrstatus?qrcodeid='+encodeURIComponent(qrId));
+  const state=String(data.status||'').toUpperCase();
+  return {state,refunded:state==='REFUNDED',approved:state==='APPROVED'};
+ }
+ async function requestRefund(qrId){
+  if(!qrIdPattern.test(String(qrId)))throw failure('Identificador do Pix inválido.');
+  if(!refundReady())throw failure('A integração PixPDV da arena não está ativa.',409);
+  try{const data=await api('/qrrefund',{method:'POST',body:{qrcodeId:String(qrId)}});return {outcome:'sent',refundId:String(data.refundId??data.refundid??'').slice(0,120)};}
+  catch(error){
+   if(error.providerStatus&&error.providerStatus<500&&error.providerStatus!==429)return {outcome:'rejected',message:`A PixPDV não aceitou a devolução (HTTP ${error.providerStatus}). Confira o saldo da conta PixPDV ou devolva por Pix e marque como feito.`};
+   return {outcome:'unknown',message:'Sem resposta da PixPDV.'};
+  }
+ }
+ return {status,createCharge,reconcile,webhook,forBooking,pending,registerWebhook,verify,refundReady,refundTarget,refundCheck,requestRefund};
 }
