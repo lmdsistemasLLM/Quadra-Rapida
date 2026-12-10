@@ -29,4 +29,11 @@ test('validar SMTP mostra o motivo da falha sem expor a senha',async t=>{
  failure=Object.assign(new Error('Invalid login'),{code:'EAUTH',responseCode:535});
  integrations.enqueue('dono@example.com','Confirme seu e-mail','link');await integrations.flush();
  const status=integrations.status('platform','smtp');assert.match(status.lastError.error,/recusou o usuário ou a senha/);assert.ok(!JSON.stringify(status).includes('senha-secreta-smtp'));
+ // E-mail que esgotou as tentativas volta a ser enviado ao corrigir o SMTP ou ao processar a fila.
+ const {db}=server.platform.store;db.prepare("UPDATE mail_outbox SET attempts=5,last_attempt=? WHERE status='retry'").run(new Date().toISOString());
+ failure=null;await integrations.flush();assert.equal(db.prepare("SELECT count(*) AS n FROM mail_outbox WHERE status='sent'").get().n,0,'sem reenvio automático depois de 5 tentativas');
+ await integrations.flush({force:true});assert.equal(db.prepare("SELECT count(*) AS n FROM mail_outbox WHERE status='sent'").get().n,1,'Processar fila reenvia');
+ failure=new Error('x');integrations.enqueue('outro@example.com','Confirme','link');await integrations.flush();db.prepare("UPDATE mail_outbox SET attempts=5 WHERE status='retry'").run();
+ failure=null;integrations.save('platform','smtp',{host:'smtp.gmail.com',port:587,user:'envio@example.com',from:'envio@example.com'});await integrations.flush();
+ assert.equal(db.prepare("SELECT count(*) AS n FROM mail_outbox WHERE status='sent'").get().n,2,'salvar o SMTP devolve os e-mails parados para a fila');
 });
