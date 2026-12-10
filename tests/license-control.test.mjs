@@ -99,3 +99,28 @@ test('administrador corrige o CNPJ de uma arena, sem repetir CNPJ de outra',asyn
  assert.equal(overview.licenses.length,2);assert.equal(overview.tenants[0].license.ativo,true);assert.ok(!JSON.stringify(overview).includes(syncToken),'token nunca vai para o navegador');
  assert.equal((await f.owner.request('/api/admin/overview')).status,403);
 });
+
+test('revenda: vem na licença, a arena fica ligada a ela e a conta da revenda vê só as arenas dela',async t=>{
+ const f=await fixture(t);
+ assert.equal((await f.sync(payload({revenda:{id:'REV-01',nome:'Revenda Norte'}}))).status,200);
+ // Outra licença de outra revenda, sem arena.
+ assert.equal((await f.sync(payload({tenant_id:'lc-2',cnpj:'52998224725',tipo_documento:'cpf',revenda_id:'REV-02',revenda_nome:'Revenda Sul'}))).status,200);
+ assert.equal((await f.sync(payload({tenant_id:'lc-3',cnpj:'11444777000161',revenda:{nome:'Sem id'}}))).status,400,'nome sem id é recusado');
+ assert.equal((await f.sync(payload({tenant_id:'lc-4',cnpj:'11444777000161',revenda:{id:'com espaço'}}))).status,400);
+ const overview=(await f.admin.request('/api/admin/overview')).data;
+ const arena=overview.tenants.find(x=>x.id===f.tenant.id);assert.equal(arena.license.resellerId,'REV-01');assert.equal(arena.license.resellerName,'Revenda Norte');
+ const norte=overview.resellers.find(r=>r.id==='REV-01');assert.equal(norte.arenas.length,1);assert.equal(norte.activeLicenses,1);
+ assert.equal(overview.resellers.find(r=>r.id==='REV-02').arenas.length,0);
+ // Conta da revenda: precisa existir; vê só as arenas da revenda dela.
+ assert.equal((await f.admin.request('/api/admin/resellers/REV-01/members',{email:'ninguem@example.com'})).status,404);
+ const reg=await f.admin.request('/api/admin/resellers/REV-01/members',{email:'dona@example.com'});assert.equal(reg.status,200,JSON.stringify(reg.data));
+ const mine=await f.owner.request('/api/revenda/arenas');assert.equal(mine.status,200,JSON.stringify(mine.data));assert.equal(mine.data.reseller.name,'Revenda Norte');assert.deepEqual(mine.data.arenas.map(a=>a.id),[f.tenant.id]);
+ assert.equal((await f.admin.request('/api/admin/resellers/REV-02/members',{email:'dona@example.com'})).status,409,'uma revenda por conta');
+ assert.equal((await f.owner.request('/api/admin/overview')).status,403,'revenda não é administrador');
+ const member=(await f.admin.request('/api/admin/overview')).data.resellers.find(r=>r.id==='REV-01').members[0];
+ assert.equal((await f.admin.request('/api/admin/resellers/REV-01/members/'+member.account_id,undefined,'DELETE')).status,200);
+ assert.equal((await f.owner.request('/api/revenda/arenas')).status,403);
+ // Licença sem revenda volta a ser venda direta.
+ assert.equal((await f.sync(payload({updated_at:'2026-12-09T12:00:00.000Z',revenda:null}))).status,200);
+ assert.equal((await f.admin.request('/api/admin/overview')).data.tenants.find(x=>x.id===f.tenant.id).license.resellerId,null);
+});

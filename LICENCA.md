@@ -40,6 +40,21 @@ Content-Type: application/json
 - Respostas: `200 {"success":true,"action":"created"|"updated"|"disabled"|"ignored"}` ou `400 {"success":false,"errors":[...]}`.
 - Os dados ficam na tabela `license_tenants` do banco mestre (`platform.sqlite`), com a coluna `tipo_documento` (`cpf` | `cnpj`). Bancos antigos ganham a coluna automaticamente na inicialização, preenchida pelo tamanho do documento.
 
+## Revenda (campo opcional no aviso)
+
+O License Control já sabe de qual revenda é cada cliente. Para o Quadra Rápida saber também, o aviso de sincronização precisa levar:
+
+```json
+"revenda": { "id": "REV-01", "nome": "Revenda Norte" }
+```
+
+- `id`: código fixo da revenda no License Control (letras, números, `.`, `-`, `_` ou `:`; até 100 caracteres). `nome`: nome para exibir.
+- Também são aceitos os campos soltos `revenda_id` e `revenda_nome`.
+- Cliente de venda direta da LMD: mande `"revenda": null` ou não mande o campo. Um aviso sem revenda apaga a revenda que havia antes.
+- Nome sem `id`, ou `id` com caracteres inválidos, volta **400**.
+- A revenda é só informativa: o acesso da arena continua sendo decidido pelo campo `ativo`.
+- Em `/admin` › Revendas aparecem as revendas recebidas, as arenas de cada uma (pelo CPF/CNPJ da licença) e quem tem acesso de revenda. Uma conta com acesso de revenda consulta só as arenas da revenda dela em `GET /api/revenda/arenas`. A tela própria da revenda fica para uma próxima etapa.
+
 ## Parte B do roteiro (consulta com `LICENSE_KEY`)
 
 Não foi implementada. Ela foi pensada para sistemas instalados um por cliente, com uma chave e um CNPJ por `.env`. O Quadra Rápida é um servidor só para todas as arenas, então a Parte A já basta para liberar e bloquear cada arena. Se no futuro for preciso validar também online, a chave de cada arena deve ficar no banco, não no `.env`.
