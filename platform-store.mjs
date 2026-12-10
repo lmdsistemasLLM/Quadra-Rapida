@@ -23,6 +23,7 @@ export async function createPlatformStore({dataDirectory,publicUrl='',localUrl=(
  CREATE TABLE IF NOT EXISTS portal_settings(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),data TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS customer_profiles(tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,data TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(tenant_id,account_id));
  CREATE TABLE IF NOT EXISTS customer_links(tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,local_id TEXT NOT NULL,PRIMARY KEY(tenant_id,account_id));
+ CREATE TABLE IF NOT EXISTS booking_holds(tenant_id TEXT NOT NULL,booking_id TEXT NOT NULL,mode TEXT NOT NULL,hold_until TEXT,released_at TEXT,PRIMARY KEY(tenant_id,booking_id));
  CREATE TABLE IF NOT EXISTS public_bookings(tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,booking_id TEXT NOT NULL,idempotency_key TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(tenant_id,booking_id),UNIQUE(tenant_id,account_id,idempotency_key));
  CREATE TABLE IF NOT EXISTS platform_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,title TEXT NOT NULL,content TEXT NOT NULL,read_at TEXT,created_at TEXT NOT NULL);

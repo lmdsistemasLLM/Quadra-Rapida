@@ -599,7 +599,7 @@ th{font-size:12.5px;font-weight:600;color:var(--text-3);background:var(--surface
 @media (max-width:560px){.facts{grid-template-columns:1fr 1fr}.facts div:nth-child(3){grid-column:1/-1;border-left:0;padding-left:0;border-top:1px solid var(--line)}.arena-main,.plan-side{padding:20px}}
 
 /* ===== Página de reservas personalizável (tema, destaque, logo, capa) ===== */
-.portal{--accent:var(--volt)}
+body:not(.is-portal) .portal{--accent:var(--volt)}
 .portal .arena-banner .eyebrow{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
 .portal .arena-meta i{color:var(--accent)}
 .portal .day[aria-pressed=true] b,.portal .booking-bar .total,.portal .ticket .date b{color:var(--accent)}
@@ -808,3 +808,104 @@ h1,h2,.hero h1,.auth-side h2{font-weight:700}
 .dash.single{grid-template-columns:1fr}
 .side-stack{display:grid;gap:20px;min-width:0}
 .side-stack>.card{margin:0}
+
+/* ===== Página de reservas: cores da arena, modelos (clássico, vitrine, agenda) e pagamento ===== */
+body.is-portal{--page-bg:#ebf0f6;background:var(--page-bg);overflow-x:clip}
+body.is-portal[data-page=cor]{--page-bg:color-mix(in srgb,var(--arena-color) 10%,#f3f5f9)}
+.portal-top .arena-brand{gap:12px;font-size:17px;color:var(--text)}
+.portal-top .arena-brand img{height:38px;width:auto;max-width:120px;object-fit:contain;border-radius:10px}
+.arena-initials{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--arena-color);color:var(--on-arena);font-size:14px}
+.portal .court-badge,.portal .ticket .date{background:var(--arena-color);color:var(--accent)}
+.portal .day[aria-pressed=true]{--bg:var(--arena-color);--fg:color-mix(in srgb,var(--on-arena) 75%,transparent)}
+.portal .slot[aria-pressed=true]{--bg:var(--arena-color);--fg:var(--on-arena)}
+.portal .slot:hover{box-shadow:inset 0 0 0 1.5px var(--arena-color)}
+.portal .tabs button[aria-selected=true]{--bg:var(--arena-color);--fg:var(--on-arena)}
+.portal .access-card .forms button.block,.portal .ticket .button.sm,.portal .ticket button[data-pay],.booking-bar .volt{--bg:var(--arena-color);--fg:var(--on-arena);--bubble:var(--accent);--bubble-fg:var(--on-accent)}
+.portal .access-card .forms button.block:hover,.portal .ticket .button.sm:hover,.booking-bar .volt:hover{--bg:color-mix(in srgb,var(--arena-color) 82%,#000)}
+.booking-bar .volt{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 70%,transparent)}
+.portal .access-card .pitch{background:linear-gradient(160deg,color-mix(in srgb,var(--arena-color) 88%,#fff),color-mix(in srgb,var(--arena-color) 78%,#000))}
+.portal .access-card .pitch,.portal .access-card .pitch h2,.portal .access-card .pitch b{color:var(--on-arena)}
+.portal .access-card .pitch p,.portal .access-card .pitch small{color:color-mix(in srgb,var(--on-arena) 72%,transparent)}
+.portal .access-card .pitch .perks i{color:var(--accent)}
+.booking-bar:not(.open){visibility:hidden;transition:transform .55s var(--ease),visibility 0s .55s}
+.powered{text-align:center;font-size:12.5px;color:var(--text-3);margin:8px 0 0}
+.powered a{color:inherit}
+.pay-choice{display:flex;gap:6px;flex:none}
+.pay-choice label{cursor:pointer}
+.pay-choice input{position:absolute;opacity:0;pointer-events:none}
+.pay-choice span{display:grid;grid-template-columns:auto 1fr;column-gap:7px;align-items:center;padding:7px 12px;border-radius:14px;font-size:13px;font-weight:700;color:#e6ebf3;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);white-space:nowrap}
+.pay-choice span i{grid-row:span 2;font-size:18px;color:var(--accent)}
+.pay-choice span small{font-size:11px;color:#9aa3b8;font-weight:600}
+.pay-choice input:checked+span{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 2px var(--accent)}
+.pay-choice input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.pay-note{display:flex;align-items:center;gap:6px;max-width:230px}
+.pay-note i{color:var(--accent);font-size:16px}
+.pay-deadline{display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--warn)!important;font-weight:700}
+.booking-bar.has-pay{width:min(1010px,calc(100vw - 24px))}
+.booking-bar.has-pay .grow{min-width:140px}
+@media (max-width:760px){.booking-bar.has-pay{flex-wrap:wrap;border-radius:26px}.booking-bar .grow{order:1}.booking-bar .total{order:2}.booking-bar #cancel-selection{order:3;width:38px}.booking-bar.has-pay .pay-choice{order:5;width:100%}.booking-bar .volt{order:6}.booking-bar .pay-note{order:5;max-width:none;width:100%}.pay-choice label{flex:1}.pay-choice span{white-space:normal}}
+
+/* Modelo vitrine: capa grande de ponta a ponta, tudo centralizado, quadras em duas colunas. */
+.portal[data-template=vitrine]{max-width:1180px}
+.portal[data-template=vitrine] .arena-banner{width:100vw;margin:-32px 0 0 calc(50% - 50vw);border-radius:0 0 44px 44px;min-height:min(480px,70vh);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;padding:72px 24px 52px;box-shadow:none}
+.portal[data-template=vitrine] .arena-banner::after{display:none}
+.portal[data-template=vitrine] .arena-banner.has-cover::before{background:linear-gradient(0deg,color-mix(in srgb,var(--arena-color) 92%,#000) 8%,color-mix(in srgb,var(--arena-color) 45%,transparent) 60%,rgba(0,0,0,.15)),var(--cover) center/cover no-repeat}
+.portal[data-template=vitrine] .arena-banner:not(.has-cover)::before{background:radial-gradient(80% 90% at 50% 0%,color-mix(in srgb,var(--accent) 35%,transparent),transparent 70%),linear-gradient(180deg,color-mix(in srgb,var(--arena-color) 80%,#000),var(--arena-color))}
+.portal[data-template=vitrine] .arena-banner h1{max-width:none;font-size:clamp(38px,6.5vw,72px);color:#fff}
+.portal[data-template=vitrine] .arena-banner p{margin:0 auto;color:rgba(255,255,255,.85)}
+.portal[data-template=vitrine] .arena-meta{justify-content:center}
+.portal[data-template=vitrine] .arena-logo{max-height:96px;padding:10px;border-radius:24px;box-shadow:0 0 0 6px rgba(255,255,255,.18)}
+.portal[data-template=vitrine] .section-head{justify-content:center;text-align:center}
+.portal[data-template=vitrine] .section-head>div{width:100%}
+.portal[data-template=vitrine] .day-pick{margin:0 auto}
+.portal[data-template=vitrine] .day-strip{justify-content:safe center}
+.portal[data-template=vitrine] .courts{grid-template-columns:repeat(auto-fill,minmax(min(100%,470px),1fr))}
+.portal[data-template=vitrine] .court-card{border-top:5px solid var(--accent)}
+.portal[data-template=vitrine] .slot{border-radius:999px;justify-items:center;text-align:center}
+.portal[data-template=vitrine][data-theme=claro] .arena-banner h1{color:#fff}
+
+/* Modelo agenda: topo compacto e quadro de horários (linhas) por quadra (colunas). */
+.portal[data-template=agenda] .arena-banner{display:grid;grid-template-columns:auto 1fr;column-gap:22px;align-items:center;padding:24px 28px;border-radius:24px}
+.portal[data-template=agenda] .arena-banner>:first-child{grid-row:span 3;margin:0}
+.portal[data-template=agenda] .arena-banner .eyebrow{display:none}
+.portal[data-template=agenda] .arena-banner:not(:has(.arena-logo)){grid-template-columns:1fr}
+.portal[data-template=agenda] .arena-banner h1{font-size:clamp(26px,3.4vw,34px);margin:0 0 4px;max-width:none}
+.portal[data-template=agenda] .arena-meta{margin-top:12px}
+.portal[data-template=agenda] .arena-meta span,.portal[data-template=agenda] .arena-meta a{padding:5px 11px;font-size:12px}
+.portal[data-template=agenda] .arena-banner::after{display:none}
+.matrix-wrap{overflow-x:auto;background:var(--surface);border-radius:22px;box-shadow:var(--bezel);padding:6px}
+.matrix{border-collapse:separate;border-spacing:4px;width:100%}
+.matrix th,.matrix td{padding:0;text-align:center}
+.matrix thead th{padding:12px 8px 10px;min-width:132px;vertical-align:bottom}
+.matrix thead th .court-badge{width:34px;height:34px;border-radius:11px;font-size:17px;margin:0 auto 6px}
+.matrix thead th b{display:block;font-family:var(--display);font-size:15px}
+.matrix thead th:first-child{min-width:84px;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--text-3)}
+.matrix tbody th{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding:0 10px;font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.matrix tbody th small{font-family:var(--body);font-size:11px}
+.matrix .slot.mini{width:100%;justify-items:center;text-align:center;padding:9px 8px;border-radius:12px}
+.matrix .slot.mini b{font-size:15px}
+.matrix .slot.mini small{font-size:11px;color:var(--ok)}
+.matrix .slot.mini[aria-pressed=true] small{color:var(--accent)}
+.matrix .taken{display:grid;place-items:center;min-height:52px;border-radius:12px;font-size:12px;font-weight:700;color:var(--text-3);background:repeating-linear-gradient(135deg,var(--surface-2) 0 8px,transparent 8px 16px);box-shadow:inset 0 0 0 1px var(--line)}
+@media (max-width:760px){.portal[data-template=agenda] .arena-banner{grid-template-columns:1fr;padding:22px}.portal[data-template=agenda] .arena-banner>:first-child{grid-row:auto;margin-bottom:12px;justify-self:start}.portal[data-template=vitrine] .arena-banner{margin-top:-20px;min-height:360px;padding:56px 18px 40px}}
+.portal .access-card .forms button.block,.portal .ticket .button.sm,.portal .ticket button[data-pay],.booking-bar .volt{background:var(--bg)!important}
+.matrix th{color:var(--text)}
+/* Fotos das quadras e dos materiais */
+.court-card.has-photo{padding-top:0;overflow:hidden}
+.court-photos{position:relative;margin:0 -22px 18px}
+.court-photos [data-main]{display:block;width:100%;aspect-ratio:16/7;object-fit:cover;background:var(--surface-2)}
+.court-thumbs{position:absolute;left:14px;bottom:12px;display:flex;gap:6px}
+.court-thumbs button{padding:0;width:48px;height:36px;border-radius:9px;overflow:hidden;box-shadow:0 0 0 2px rgba(255,255,255,.7);--bg:transparent}
+.court-thumbs button[aria-pressed=true]{box-shadow:0 0 0 3px var(--accent)}
+.court-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.portal[data-template=vitrine] .court-photos [data-main]{aspect-ratio:16/8}
+.matrix .court-avatar{display:block;width:44px;height:44px;border-radius:12px;object-fit:cover;margin:0 auto 6px;box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--line)}
+.booking-bar .rental-photo{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none}
+.booking-bar .rental .grow-name{flex:1;min-width:0}
+@media (min-width:900px){
+ .portal:not([data-template=vitrine]) .court-card.has-photo{display:grid;grid-template-columns:300px minmax(0,1fr);column-gap:22px;padding:0 22px 22px 0}
+ .portal:not([data-template=vitrine]) .court-card.has-photo>*:not(.court-photos){grid-column:2}
+ .portal:not([data-template=vitrine]) .court-card.has-photo>header{margin-top:22px}
+ .portal:not([data-template=vitrine]) .court-photos{grid-column:1;grid-row:1/span 20;margin:0;align-self:stretch;min-height:220px}
+ .portal:not([data-template=vitrine]) .court-photos [data-main]{position:absolute;inset:0;height:100%;aspect-ratio:auto}
+}

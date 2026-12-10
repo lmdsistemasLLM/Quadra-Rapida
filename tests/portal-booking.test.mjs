@@ -16,7 +16,7 @@ async function fixture(t){
  const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',requireEmailVerification:false,fetchImpl:async()=>{throw new Error('offline');},smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'x'})})});
  server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
  t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
- const client=()=>{let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET'){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const data=await response.json();if(data?.csrf)csrf=data.csrf;return {status:response.status,data};}};};
+ const client=()=>{let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET'){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const data=await response.json();if(data?.csrf)csrf=data.csrf;return {status:response.status,data};},raw:path=>fetch(origin+path,{headers:{cookie}})};};
  const {store}=server.platform;store.initializeAdmin({name:'Admin',email:'admin@example.com',password});
  const admin=client();await admin.request('/api/auth/login',{email:'admin@example.com',password});
  const owner=client();assert.equal((await owner.request('/api/auth/register',{name:'Dona',company:'Arena Sol',slug:'arena-sol',email:'dona@example.com',password,profile})).status,201);
@@ -84,4 +84,64 @@ test('personalização da página é validada e cidade precisa existir na UF',as
  assert.equal((await f.owner.request(f.app+'/portal/image',{kind:'logo',dataUrl:'data:image/svg+xml;base64,PHN2Zz4='},'PUT')).status,400,'SVG não é aceito');
  assert.equal((await f.owner.request(f.app+'/portal/image',{kind:'logo',dataUrl:''},'PUT')).data.logo,'');
  assert.equal(f.store.db.prepare('SELECT city FROM tenant_profiles WHERE tenant_id=?').get(f.tenant.id).city,'São Paulo','nome oficial gravado');
+});
+
+test('forma de pagamento: na arena não expira; pagar agora libera o horário sem pagamento no prazo',async t=>{
+ const f=await fixture(t),date=day(4);
+ // Sem Mercado Pago pronto, até "pagar agora" vira pagamento na arena.
+ await f.save({payment:{mode:'online',holdMinutes:15}});
+ let [item]=await pick(f,date,1);
+ let created=(await f.player.request(f.portal+'/bookings',{...item,idempotencyKey:randomUUID()})).data;
+ assert.equal(created.payment.mode,'local');assert.equal(created.payment.payUntil,null);
+ // Com recebimento pronto: o jogador escolhe.
+ f.engine.business.payments.status=()=>({ready:true,reasons:[]});
+ await f.save({payment:{mode:'escolha',holdMinutes:15}});
+ [item]=await pick(f,date,1);
+ const local=(await f.player.request(f.portal+'/bookings',{...item,payment:'local',idempotencyKey:randomUUID()})).data;
+ assert.equal(local.payment.mode,'local');
+ [item]=await pick(f,date,1);
+ const online=(await f.player.request(f.portal+'/bookings',{...item,payment:'online',idempotencyKey:randomUUID()})).data;
+ assert.equal(online.payment.mode,'online');assert.ok(Date.parse(online.payment.payUntil)>Date.now()+14*60000);
+ assert.ok(!(await pick(f,date,8)).some(x=>x.start===item.start&&x.courtId===item.courtId),'horário segurado enquanto o prazo corre');
+ // Prazo vencido: o horário volta a ficar livre e a reserva aparece como liberada.
+ const past=new Date(Date.now()-10*60000).toISOString();
+ f.store.db.prepare('UPDATE booking_holds SET hold_until=? WHERE booking_id IN (?,?)').run(past,online.id,local.id);
+ const late=await f.player.request(f.portal+'/bookings/'+online.id+'/checkout',{});assert.equal(late.status,409);assert.match(late.data.error,/prazo para pagar/);
+ const mine=(await f.player.request(f.portal+'/bookings')).data;
+ assert.equal(mine.find(x=>x.id===online.id).status,'Cancelado');assert.equal(mine.find(x=>x.id===online.id).payment.released,true);
+ assert.equal(mine.find(x=>x.id===local.id).status,'Pendente','pagamento na arena não expira');
+ assert.ok((await pick(f,date,8)).some(x=>x.start===item.start&&x.courtId===item.courtId),'horário liberado');
+ // A arena não pode impor "pagar agora" com valores inválidos.
+ assert.equal((await f.owner.request(f.app+'/portal',{...(await f.owner.request(f.app+'/portal')).data,payment:{mode:'pix',holdMinutes:15}},'PUT')).status,400);
+ assert.equal((await f.owner.request(f.app+'/portal',{...(await f.owner.request(f.app+'/portal')).data,payment:{mode:'online',holdMinutes:3}},'PUT')).status,400);
+});
+
+test('modelos da página e prévia só para quem administra a arena',async t=>{
+ const f=await fixture(t);
+ await f.save({template:'agenda',page:'cor',published:false});
+ assert.equal((await f.owner.request(f.app+'/portal',{...(await f.owner.request(f.app+'/portal')).data,template:'outro'},'PUT')).status,400);
+ assert.equal((await f.player.request('/reservar/arena-sol/api/session')).status,404,'página não publicada');
+ assert.equal((await f.player.request('/reservar/arena-sol/api/session?previa=1')).status,401,'jogador não vê a prévia');
+ const preview=await f.owner.request('/reservar/arena-sol/api/session?previa=1');assert.equal(preview.status,200);assert.equal(preview.data.preview,true);assert.equal(preview.data.portal.template,'agenda');
+ assert.equal((await f.owner.request('/reservar/arena-sol/api/availability?previa=1&date='+day(2))).status,200);
+ assert.equal((await f.owner.request('/reservar/arena-sol/api/login?previa=1',{email:'dona@example.com',password})).status,403,'prévia não permite entrar nem reservar');
+});
+
+test('fotos de quadras e materiais: cadastro na gestão e exibição na página de reservas',async t=>{
+ const f=await fixture(t);
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+ const court=f.engine.business.rows('quadras')[0];
+ const added=await f.owner.request(f.app+'/photos/quadras/'+court.id,{dataUrl:png});assert.equal(added.status,201,JSON.stringify(added.data));assert.equal(added.data.length,1);
+ assert.equal((await f.owner.request(f.app+'/photos/quadras/'+court.id,{dataUrl:'data:text/html;base64,PGgxPg=='})).status,400,'só imagens');
+ assert.equal((await f.owner.request(f.app+'/photos/clientes/'+court.id,{dataUrl:png})).status,404,'outros cadastros não aceitam fotos');
+ const product=f.engine.business.saveRecord('produtos-lanchonete',{name:'Água',cost:1,value:5,stock:10});
+ const prodPhoto=await f.owner.request(f.app+'/photos/produtos-lanchonete/'+product.id,{dataUrl:png});assert.equal(prodPhoto.status,201);
+ assert.equal((await f.player.raw('/reservar/arena-sol/api/photo/'+prodPhoto.data[0])).status,404,'foto de produto não é pública');
+ const courts=(await f.player.request(f.portal+'/availability?date='+day(2))).data.courts,listed=courts.find(c=>c.id===court.id);
+ assert.deepEqual(listed.photos,added.data);
+ const pub=await f.player.raw('/reservar/arena-sol/api/photo/'+added.data[0]);assert.equal(pub.status,200);assert.equal(pub.headers.get('content-type'),'image/png');
+ // Quadra fora da reserva online: a foto deixa de ser pública.
+ await f.owner.request(f.app+'/records/quadras/'+court.id,{...court,online:'Não'},'PUT');
+ assert.equal((await f.player.raw('/reservar/arena-sol/api/photo/'+added.data[0])).status,404);
+ const removed=await f.owner.request(f.app+'/photos/quadras/'+court.id+'/'+added.data[0],undefined,'DELETE');assert.equal(removed.status,200);assert.deepEqual(removed.data,[]);
 });
