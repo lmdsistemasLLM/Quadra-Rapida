@@ -247,7 +247,18 @@ function mountEditor(key,row={},modal=false){
  {const doc=host.querySelector('#record-form [name=document]');if(doc&&!doc.disabled){doc.maxLength=18;doc.autocomplete='off';doc.placeholder='000.000.000-00 ou 00.000.000/0000-00';doc.value=formatarDocumento(doc.value);doc.addEventListener('input',()=>{doc.value=mascararDocumento(doc.value);});}}
  host.querySelector('#record-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;const formData=new FormData(e.target),data=Object.fromEntries(formData);
  for(const f of def.fields){if(f.type==='rentals'){try{data[f.key]=JSON.parse(formData.get(f.key)||'[]');}catch{data[f.key]=[];}}if(f.type==='multi')data[f.key]=formData.getAll(f.key);if(f.type==='checkbox')data[f.key]=formData.has(f.key);}if(def.fields.some(f=>f.type==='items'))data.items=items;try{const saved=await api(`/records/${key}${row.id?'/'+row.id:''}`,{method:row.id?'PUT':'POST',body:data});if(modal)dialog.close();await refresh();const back=pendingReturn();if(back&&back.refKey===key&&!row.id&&saved?.id){resumeReturn(back,{...back.draft,[back.field]:saved.id});toast('Cadastro salvo e selecionado. Continue de onde parou.');return;}if(modal)renderView();else go(state.route+'/listar'+(['escolinha','socios'].includes(state.route)?'?tab='+key:''));toast(state.managed&&key==='usuarios'?'Acesso atualizado. Novos usuários recebem um convite por e-mail.':'Registro salvo com sucesso.');}catch(err){const error=host.querySelector('#form-error');error.textContent=err.message;error.hidden=false;error.scrollIntoView({block:'nearest'});}finally{button.disabled=false;}};
+ if(['quadras','materiais'].includes(key))mountPhotos(host,key,row);
  if(modal)dialog.showModal();
+}
+// Fotos da quadra ou do material: aparecem na página de reservas. Só depois do primeiro salvamento (precisa do id).
+async function mountPhotos(host,key,row){
+ const form=host.querySelector('#record-form'),box=document.createElement('section');box.className='photo-box';form.querySelector('.dialog-footer').before(box);
+ const max=key==='quadras'?4:2,label=key==='quadras'?'da quadra':'do material';
+ const draw=list=>{box.innerHTML=`<div class="photo-head"><b>Fotos ${label}</b><small>${row.id?`Até ${max} fotos. Elas aparecem na página de reservas. Reduzimos o tamanho automaticamente.`:'Grave o cadastro primeiro; depois é só voltar aqui para adicionar as fotos.'}</small></div>${row.id?`<div class="photo-grid">${list.map(id=>`<figure><img src="${apiBase}/photos/file/${esc(id)}" alt="Foto ${label}" loading="lazy"><button type="button" class="photo-remove" data-photo="${esc(id)}" aria-label="Remover foto">×</button></figure>`).join('')}${list.length<max?`<label class="photo-add"><input type="file" accept="image/png,image/jpeg,image/webp" hidden><i class="ph-light ph-camera-plus" aria-hidden="true"></i><span>Adicionar foto</span></label>`:''}</div>`:''}`;
+  box.querySelector('.photo-add input')?.addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const dataUrl=await tenantUI.shrinkImage(file,'photo');draw(await api(`/photos/${key}/${row.id}`,{method:'POST',body:{dataUrl}}));toast('Foto adicionada.');}catch(error){toast(error.message,true);}});
+  box.querySelectorAll('[data-photo]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{draw(await api(`/photos/${key}/${row.id}/${b.dataset.photo}`,{method:'DELETE'}));toast('Foto removida.');}catch(error){toast(error.message,true);b.disabled=false;}});};
+ if(!row.id){draw([]);return;}
+ try{draw(await api(`/photos/${key}/${row.id}`));}catch(error){box.textContent=error.message;}
 }
 function formFields(def,row){
  const field=key=>def.fields.find(x=>x.key===key);

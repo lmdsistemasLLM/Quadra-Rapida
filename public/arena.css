@@ -498,3 +498,13 @@ h1,h2,h3,h4{letter-spacing:-.015em}
 .ps-swatch:hover{box-shadow:inset 0 0 0 1.5px #034996}
 .ps-warn{margin:12px 0 0;padding:12px 14px;border-radius:10px;background:#fff4dc;color:#7a4b00}
 @media (max-width:1180px){.ps-layout{grid-template-columns:1fr}.ps-preview{position:static}}
+/* Fotos de quadras e materiais no cadastro */
+.photo-box{grid-column:1/-1;display:grid;gap:10px;margin:8px 0 4px;padding:14px;border-radius:12px;background:#f7f9fc;box-shadow:inset 0 0 0 1px rgba(4,37,79,.08)}
+.photo-head small{display:block;color:#7a8496;margin-top:2px}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.photo-grid figure{position:relative;margin:0;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#e9eef5}
+.photo-grid img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-remove{position:absolute;top:6px;right:6px;width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(18,24,38,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.photo-add{display:grid;place-items:center;align-content:center;gap:4px;aspect-ratio:4/3;border-radius:10px;border:1.5px dashed #9fb3cc;color:#034996;font-weight:600;font-size:13px;cursor:pointer;background:#fff}
+.photo-add i{font-size:26px}
+.photo-add:hover{background:#f0f6fd}

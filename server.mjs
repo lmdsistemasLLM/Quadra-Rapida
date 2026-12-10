@@ -55,6 +55,21 @@ export async function createApp({databasePath=join(root,'data','quadrafacil.sqli
  const sessions={get:token=>{const row=db.prepare('SELECT user_id AS userId,csrf,expires_at AS expires FROM sessions WHERE token_hash=?').get(sessionHash(token));return row;},set:(token,row)=>db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(sessionHash(token),row.userId,row.csrf,row.expires),delete:token=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sessionHash(token))};
  db.prepare('DELETE FROM sessions WHERE expires_at<?').run(Date.now());
  const attempts=new Map();
+ // Fotos de quadras e materiais (mostradas na página de reservas). Guardadas à parte para não pesar as listas.
+ db.exec('CREATE TABLE IF NOT EXISTS record_photos(id TEXT PRIMARY KEY,module TEXT NOT NULL,record_id TEXT NOT NULL,position INTEGER NOT NULL,mime TEXT NOT NULL,data BLOB NOT NULL,created_at TEXT NOT NULL);CREATE INDEX IF NOT EXISTS record_photos_record ON record_photos(module,record_id,position)');
+ const PHOTO_LIMIT={quadras:4,materiais:2};
+ const photos={
+  list:(module,id)=>db.prepare('SELECT id FROM record_photos WHERE module=? AND record_id=? ORDER BY position,created_at').all(module,id).map(x=>x.id),
+  file:id=>db.prepare('SELECT module,record_id,mime,data FROM record_photos WHERE id=?').get(String(id)),
+  add(module,id,dataUrl){
+   if(!PHOTO_LIMIT[module])throw fail('Este cadastro não aceita fotos.');if(!get(module,id))throw fail('Salve o cadastro antes de adicionar fotos.',409);
+   const match=String(dataUrl||'').match(/^data:image\/(png|jpeg|webp);base64,([a-z0-9+/=]+)$/i);if(!match)throw fail('Envie uma imagem PNG, JPG ou WEBP.');
+   const bytes=Buffer.from(match[2],'base64');if(bytes.length>150000)throw fail('Foto muito grande. Ela é reduzida automaticamente; tente outra.');
+   const count=photos.list(module,id).length;if(count>=PHOTO_LIMIT[module])throw fail(`Use até ${PHOTO_LIMIT[module]} fotos por cadastro.`,409);
+   const photoId=randomUUID();db.prepare('INSERT INTO record_photos VALUES(?,?,?,?,?,?,?)').run(photoId,module,id,count,'image/'+match[1].toLowerCase(),bytes,new Date().toISOString());return photos.list(module,id);
+  },
+  remove(module,id,photoId){db.prepare('DELETE FROM record_photos WHERE id=? AND module=? AND record_id=?').run(String(photoId),module,id);return photos.list(module,id);},
+ };
  const rows=key=>db.prepare('SELECT * FROM records WHERE module=? AND deleted_at IS NULL ORDER BY created_at DESC').all(key).map(r=>({id:r.id,...JSON.parse(r.data),createdAt:r.created_at}));
  const publicUsers=()=>managedUsers?managedUsers():db.prepare('SELECT id,name,email,role,created_at AS createdAt,last_login AS lastLogin FROM users ORDER BY name').all();
  const get=(key,id)=>rows(key).find(r=>r.id===id);
@@ -246,6 +261,12 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      json(res,200,{records,settings:preferences,user,operationalMode,paymentConfig:payments.status(),invoices:payments.list(),paymentEvents:user.role==='Administrador'?payments.history():[],reportFiles:db.prepare('SELECT id,name,module,created_at AS createdAt,record_count AS count FROM reports ORDER BY created_at DESC').all()});return;
     }
     if(user.role==='Consulta'&&req.method!=='GET')throw fail('Sua permissão permite apenas consulta.',403);
+    const photoFile=path.match(/^\/api\/photos\/file\/([a-zA-Z0-9-]+)$/);if(photoFile&&req.method==='GET'){const row=photos.file(photoFile[1]);if(!row)throw fail('Foto não encontrada.',404);res.writeHead(200,{'Content-Type':row.mime,'Cache-Control':'private, max-age=86400'});res.end(Buffer.from(row.data));return;}
+    const photoRoute=path.match(/^\/api\/photos\/(quadras|materiais)\/([a-zA-Z0-9-]+)(?:\/([a-zA-Z0-9-]+))?$/);
+    if(photoRoute){const [,module,id,photoId]=photoRoute;if(req.method==='GET'&&!photoId){json(res,200,photos.list(module,id));return;}
+     if(req.method==='POST'&&!photoId){const input=await readBody(req);const list=photos.add(module,id,input.dataUrl);audit(user.id,'photo_add',module,id);json(res,201,list);return;}
+     if(req.method==='DELETE'&&photoId){const list=photos.remove(module,id,photoId);audit(user.id,'photo_remove',module,id);json(res,200,list);return;}
+     throw fail('Método inválido.',405);}
     if(path==='/api/finance/config'){
      if(req.method==='GET'){json(res,200,payments.status());return;}
      if(req.method!=='PUT')throw fail('Método inválido.',405);
@@ -363,7 +384,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  });
  let closed=false;const closeResources=()=>{if(!closed){closed=true;db.close();}};
  server.on('close',closeResources);
- server.business={db,rows,get,put,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),payments,close:closeResources,
+ server.business={db,rows,get,put,photos,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),payments,close:closeResources,
   provisionUser:({id,name,email,role})=>{db.prepare('INSERT INTO users(id,name,email,password,role,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,role=excluded.role').run(id,name,email,'managed',role,new Date().toISOString());return publicUsers().find(x=>x.id===id);}};return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

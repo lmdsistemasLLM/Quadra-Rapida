@@ -16,7 +16,7 @@ async function fixture(t){
  const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',requireEmailVerification:false,fetchImpl:async()=>{throw new Error('offline');},smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'x'})})});
  server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
  t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
- const client=()=>{let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET'){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const data=await response.json();if(data?.csrf)csrf=data.csrf;return {status:response.status,data};}};};
+ const client=()=>{let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET'){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const data=await response.json();if(data?.csrf)csrf=data.csrf;return {status:response.status,data};},raw:path=>fetch(origin+path,{headers:{cookie}})};};
  const {store}=server.platform;store.initializeAdmin({name:'Admin',email:'admin@example.com',password});
  const admin=client();await admin.request('/api/auth/login',{email:'admin@example.com',password});
  const owner=client();assert.equal((await owner.request('/api/auth/register',{name:'Dona',company:'Arena Sol',slug:'arena-sol',email:'dona@example.com',password,profile})).status,201);
@@ -125,4 +125,20 @@ test('modelos da página e prévia só para quem administra a arena',async t=>{
  const preview=await f.owner.request('/reservar/arena-sol/api/session?previa=1');assert.equal(preview.status,200);assert.equal(preview.data.preview,true);assert.equal(preview.data.portal.template,'agenda');
  assert.equal((await f.owner.request('/reservar/arena-sol/api/availability?previa=1&date='+day(2))).status,200);
  assert.equal((await f.owner.request('/reservar/arena-sol/api/login?previa=1',{email:'dona@example.com',password})).status,403,'prévia não permite entrar nem reservar');
+});
+
+test('fotos de quadras e materiais: cadastro na gestão e exibição na página de reservas',async t=>{
+ const f=await fixture(t);
+ const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+ const court=f.engine.business.rows('quadras')[0];
+ const added=await f.owner.request(f.app+'/photos/quadras/'+court.id,{dataUrl:png});assert.equal(added.status,201,JSON.stringify(added.data));assert.equal(added.data.length,1);
+ assert.equal((await f.owner.request(f.app+'/photos/quadras/'+court.id,{dataUrl:'data:text/html;base64,PGgxPg=='})).status,400,'só imagens');
+ assert.equal((await f.owner.request(f.app+'/photos/clientes/'+court.id,{dataUrl:png})).status,404,'outros cadastros não aceitam fotos');
+ const courts=(await f.player.request(f.portal+'/availability?date='+day(2))).data.courts,listed=courts.find(c=>c.id===court.id);
+ assert.deepEqual(listed.photos,added.data);
+ const pub=await f.player.raw('/reservar/arena-sol/api/photo/'+added.data[0]);assert.equal(pub.status,200);assert.equal(pub.headers.get('content-type'),'image/png');
+ // Quadra fora da reserva online: a foto deixa de ser pública.
+ await f.owner.request(f.app+'/records/quadras/'+court.id,{...court,online:'Não'},'PUT');
+ assert.equal((await f.player.raw('/reservar/arena-sol/api/photo/'+added.data[0])).status,404);
+ const removed=await f.owner.request(f.app+'/photos/quadras/'+court.id+'/'+added.data[0],undefined,'DELETE');assert.equal(removed.status,200);assert.deepEqual(removed.data,[]);
 });

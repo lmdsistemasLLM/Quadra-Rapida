@@ -41,7 +41,7 @@ export function createPublicBooking({store,engine,tenant}){
    const rates=b.rows('tarifas').filter(rate=>rate.status==='Ativo'&&rate.courtId===court.id&&rate.kind==='Avulsa'&&(!rate.modality||rate.modality==='Avulsa')&&(!rate.days?.length||rate.days.includes(weekday))&&(!rate.duration||rate.duration==='Todas'||{'30 minutos':30,'1 hora':60,'1h30':90,'2 horas':120}[rate.duration]===config.duration));
    const length=config.duration||60,step=length%60===0?60:30,first=step===60?Math.ceil(minutes(hours.start)/60)*60:minutes(hours.start);
    const slots=[];for(let start=first;start+length<=minutes(hours.end);start+=step){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start)))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(rate)slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:Math.round(rate.value*(end-start)/60*100)});}
-   return {id:court.id,name:court.name,sport:court.sport,covered:court.covered,notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots};
+   return {id:court.id,photos:b.photos?.list('quadras',court.id)||[],name:court.name,sport:court.sport,covered:court.covered,notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots};
   });
  }
  // Cliente da arena vinculado à conta do jogador; criado com os dados de contato informados no cadastro.
@@ -55,7 +55,7 @@ export function createPublicBooking({store,engine,tenant}){
   return profile(account);
  }
  // Materiais que a arena aluga pela página (ativos, com valor e marcados para a reserva online).
- const rentals=()=>b.rows('materiais').filter(x=>x.status!=='Inativo'&&x.online!=='Não'&&Number(x.value)>0).map(x=>({id:x.id,name:x.name,valueCents:Math.round(Number(x.value)*100),stock:Number(x.quantity)||0})).sort((a,c)=>a.name.localeCompare(c.name));
+ const rentals=()=>b.rows('materiais').filter(x=>x.status!=='Inativo'&&x.online!=='Não'&&Number(x.value)>0).map(x=>({id:x.id,photos:b.photos?.list('materiais',x.id)||[],name:x.name,valueCents:Math.round(Number(x.value)*100),stock:Number(x.quantity)||0})).sort((a,c)=>a.name.localeCompare(c.name));
  const ownBookings=account=>{releaseExpired();const policy=store.portal(tenant).cancel;return store.db.prepare('SELECT booking_id FROM public_bookings WHERE tenant_id=? AND account_id=? ORDER BY created_at DESC').all(tenant.id,account.id).map(row=>{
   const booking=b.get('agenda',row.booking_id);if(!booking)return null;const invoice=invoiceOf(booking.id),hold=holdOf(booking.id),refund=store.refunds.forBooking(booking.id),cancelled=booking.status==='Cancelado';
   return {id:booking.id,materials:(booking.materials||[]).map(x=>({name:x.name,quantity:x.quantity})),court:b.get('quadras',booking.courtId)?.name,date:booking.date,start:booking.start,end:booking.end,value:booking.value,status:booking.status,payment:hold?{mode:hold.mode,released:!!hold.released_at&&booking.status==='Cancelado',payUntil:hold.mode==='online'&&!hold.released_at&&booking.status==='Pendente'?hold.hold_until:null}:null,
@@ -117,5 +117,7 @@ export function createPublicBooking({store,engine,tenant}){
   if(!invoice.payments.some(x=>x.id===String(paymentId)))throw fail('Aguarde a notificação do Mercado Pago. A consulta estará disponível após o primeiro retorno confirmado.',409);
   await b.payments.reconcile(String(paymentId),account.id);return ownBookings(account).find(x=>x.id===booking.id);
  }
- return {releaseExpired,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
+ // Só fotos de quadras e materiais que aparecem na página de reservas.
+ function photo(id){const row=b.photos?.file(id);if(!row)return null;const r=b.get(row.module,row.record_id);if(!r)return null;if(row.module==='quadras'&&(r.status!=='Ativo'||r.online!=='Sim'))return null;if(row.module==='materiais'&&(r.status==='Inativo'||r.online==='Não'))return null;return row;}
+ return {photo,releaseExpired,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
 }

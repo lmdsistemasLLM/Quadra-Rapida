@@ -12,7 +12,7 @@ export function createTenantUI({api,esc,toast,pageHeader,state,financeUI}){
  async function shrinkImage(file,kind){
   if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw new Error('Use uma imagem PNG, JPG ou WEBP.');
   let bitmap;try{bitmap=await createImageBitmap(file);}catch{throw new Error('Não foi possível ler esta imagem. Ela pode estar corrompida; tente outro arquivo.');}
-  const limit=kind==='logo'?88000:118000;
+  const limit=kind==='logo'?88000:kind==='photo'?190000:118000;
   for(let size=kind==='logo'?360:1600,quality=.82;size>=120;size=Math.round(size*.82),quality=Math.max(.5,quality-.06)){
    const scale=Math.min(1,size/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
@@ -74,5 +74,5 @@ export function createTenantUI({api,esc,toast,pageHeader,state,financeUI}){
   if(route==='notificacoes'){const records=await api('/notifications');view.innerHTML=pageHeader(route)+`<section class="finance-card">${records.map(r=>`<article><h2>${esc(r.title)}</h2><p>${esc(r.content)}</p><small>${esc(new Date(r.created_at).toLocaleString('pt-BR'))}</small></article>`).join('')||'<p>Nenhuma notificação.</p>'}</section>`;return;}
   const descriptions={aplicativo:'O portal de reservas está disponível no navegador do celular. A publicação de aplicativos próprios nas lojas ainda não faz parte desta versão.', 'configuracoes-pagarme':'O recebimento online desta versão usa Mercado Pago. Configure sua própria conta em Configurações Financeiras.', 'configuracoes-definicoes':'Configure sua conta Mercado Pago em Configurações Financeiras.', 'configuracao-nota-fiscal':'A emissão de nota fiscal ficou fora desta etapa, conforme a configuração escolhida.', 'enviar-sms':'Nesta etapa, os canais configuráveis são e-mail e WhatsApp.'};view.innerHTML=pageHeader(route)+`<section class="finance-card"><p>${esc(descriptions[route]||'Configuração indisponível.')}</p></section>`;
  }
- return {routes,render};
+ return {routes,render,shrinkImage};
 }
