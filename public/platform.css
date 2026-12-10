@@ -799,3 +799,9 @@ h1,h2,.hero h1,.auth-side h2{font-weight:700}
 .shell-side .brand img,.auth-side .brand img,.hero .brand img{border-radius:10px;box-shadow:0 0 0 1.5px rgba(255,255,255,.45)}
 .shell-side .side-label{color:#b9cde6}
 .bars div:last-child span{background:linear-gradient(180deg,#4fb3ff 0%,#0b5cb8 55%,#034996 100%)}
+
+/* Cartão da demonstração em Minhas arenas */
+.demo-card{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;margin:0 0 22px;padding:26px 30px;border-radius:var(--r-xl);color:#fff;background:radial-gradient(120% 140% at 100% 0%,rgba(79,179,255,.35),transparent 55%),linear-gradient(135deg,#0b5cb8 0%,#034996 60%,#063a78 100%);box-shadow:0 24px 50px -30px rgba(3,73,150,.7)}
+.demo-card h2{color:#fff;margin:6px 0 6px;font-size:22px}.demo-card p{margin:0;color:#d4e4f7;max-width:620px}.demo-card b{color:#fff}
+.demo-card .eyebrow{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9fd6ff}
+.demo-card.ended{background:var(--surface);color:var(--text);box-shadow:var(--bezel)}.demo-card.ended h2{color:var(--ink)}.demo-card.ended p{color:var(--text-2)}
