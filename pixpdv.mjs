@@ -46,7 +46,7 @@ export function createPixService({db,get,put,syncLedger,transaction,audit,config
   let response;try{response=await fetchImpl(PIXPDV_URL[c.environment||'sandbox']+path,{method,headers,body:text,redirect:'error',signal:AbortSignal.timeout(20000)});}
   catch{throw failure('Não foi possível falar com a PixPDV agora. Tente novamente em instantes.',502);}
   let data=null;try{data=await response.json();}catch{}
-  if(!response.ok)throw failure(`A PixPDV recusou a solicitação (HTTP ${response.status}). Confira CNPJ, token e SecretKey.`,502);
+  if(!response.ok)throw Object.assign(failure(response.status===401||response.status===403?`A PixPDV recusou as credenciais (HTTP ${response.status}). Confira CNPJ, token e SecretKey.`:`A PixPDV recusou a solicitação (HTTP ${response.status}).`,502),{providerStatus:response.status});
   return data?.data??data??{};
  }
  const invoiceRow=(module,id)=>db.prepare('SELECT * FROM invoices WHERE source_module=? AND source_id=?').get(module,id);
@@ -71,7 +71,7 @@ export function createPixService({db,get,put,syncLedger,transaction,audit,config
    const c=cfg(),invoiceId=randomUUID(),createdAt=timestamp(),description=('Reserva de quadra · '+(booking.date||'')).slice(0,180);
    transaction(()=>{db.prepare('INSERT INTO invoices(id,source_module,source_id,billing_module,billing_id,description,amount_cents,currency,account_id,environment,merchant_id,status,preference_id,checkout_url,idempotency_key,created_at,updated_at,expires_at,created_by,provider) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(invoiceId,'agenda',bookingId,'agenda',bookingId,description,amount,'BRL',settings().accountId,c.environment==='production'?'production':'test',c.cnpj,'creating',null,null,randomUUID(),createdAt,createdAt,due,actor,'pixpdv');});
    try{
-    const data=await api('/qrdinamico',{method:'POST',body:{valor:Number((amount/100).toFixed(2)),minutos:minutes,mensagem:description.slice(0,200)}});
+    const data=await api('/qrdinamico',{method:'POST',body:{valor:Number((amount/100).toFixed(2)),minutos:minutes,mensagem:description.slice(0,200),imagem:true}});
     const qrId=String(data.qrcodeId??data.qrcodeid??'');if(!qrIdPattern.test(qrId)||typeof data.qrcode!=='string'||!data.qrcode.startsWith('000201'))throw failure('Resposta inválida da PixPDV.',502);
     const image=typeof data.qrcodeBase64==='string'&&/^[A-Za-z0-9+/=\s]+$/.test(data.qrcodeBase64.replace(/^data:image\/png;base64,/,''))?'data:image/png;base64,'+data.qrcodeBase64.replace(/^data:image\/png;base64,/,'').replace(/\s/g,''):'';
     let url=null;try{const u=new URL(data.url);if(u.protocol==='https:'&&/(^|\.)pixnopdv\.com\.br$/.test(u.hostname))url=u.href;}catch{}
@@ -85,7 +85,8 @@ export function createPixService({db,get,put,syncLedger,transaction,audit,config
   let invoice=db.prepare("SELECT * FROM invoices WHERE id=? AND provider='pixpdv'").get(invoiceId);if(!invoice)throw failure('Cobrança Pix não encontrada.',404);
   if(!invoice.preference_id)return view(invoice);
   const data=await api('/qrstatus?qrcodeid='+encodeURIComponent(invoice.preference_id));
-  const state=String(data.status||'').toUpperCase(),paidCents=cents(data.valor),e2e=String(data.endToEndId||data.endtoendid||'').slice(0,64);
+    // Valor conferido pelo que o pagador pagou (sender.valor); sem ele, pelo valor da cobrança.
+  const state=String(data.status||'').toUpperCase(),paidCents=cents(data.sender?.valor??data.valor),e2e=String(data.endToEndId||data.e2eId||data.endtoendid||'').slice(0,64);
   return transaction(()=>{
    invoice=db.prepare('SELECT * FROM invoices WHERE id=?').get(invoice.id);
    if(state==='APPROVED'){
@@ -101,21 +102,52 @@ export function createPixService({db,get,put,syncLedger,transaction,audit,config
     const ledger=get('lancamentos','recebimento-'+booking.id);if(ledger)put('lancamentos',ledger.id,{...ledger,accountId:invoice.account_id,paymentId:e2e||paymentId,paymentProvider:'pixpdv',date:businessDay(approvedAt)});
     db.prepare("UPDATE invoices SET status='paid',updated_at=? WHERE id=?").run(timestamp(),invoice.id);
     event(invoice.id,paymentId,'payment_approved','Pix confirmado pela consulta à PixPDV.',createHash('sha256').update('pix-approved:'+invoice.id).digest('hex'),{amountCents:invoice.amount_cents,endToEndId:e2e});audit(actor,'reconcile','invoices',invoice.id);
-   }else if(['EXPIRED','CANCELED','CANCELLED'].includes(state)&&invoice.status==='pending'){db.prepare("UPDATE invoices SET status='expired',updated_at=? WHERE id=?").run(timestamp(),invoice.id);event(invoice.id,null,'pix_expired','Pix expirou sem pagamento.');}
-   else if(state==='REFUNDED'&&invoice.status==='paid'){db.prepare("UPDATE invoices SET status='refunded',updated_at=? WHERE id=?").run(timestamp(),invoice.id);event(invoice.id,null,'pix_refunded','Pix devolvido na PixPDV.');}
+   }else if(['EXPIRED','TIMEOUT','CANCELED','CANCELLED'].includes(state)&&invoice.status==='pending'){db.prepare("UPDATE invoices SET status='expired',updated_at=? WHERE id=?").run(timestamp(),invoice.id);event(invoice.id,null,'pix_expired','Pix expirou sem pagamento.');}
+   else if(state==='REFUNDED'&&['paid','review'].includes(invoice.status)){db.prepare("UPDATE invoices SET status='refunded',updated_at=? WHERE id=?").run(timestamp(),invoice.id);event(invoice.id,null,'pix_refunded','Pix devolvido na PixPDV.');}
    return view(db.prepare('SELECT * FROM invoices WHERE id=?').get(invoice.id));
   });
  }
  // Aviso da PixPDV: só identifica a cobrança; o estado vem do reconcile.
+ // O formato do aviso não é documentado (a spec diz "mesmo formato do /qrstatus", que não traz o qrcodeId):
+ // se o identificador bater com uma cobrança, consulta só ela; senão consulta as cobranças abertas da arena.
  async function webhook(input){
-  const qrId=String(input?.qrcodeId??input?.qrcodeid??input?.data?.qrcodeId??input?.data?.qrcodeid??'');if(!qrIdPattern.test(qrId))throw failure('Aviso sem identificador de cobrança.');
-  const invoice=db.prepare("SELECT id FROM invoices WHERE provider='pixpdv' AND preference_id=?").get(qrId);if(!invoice)return {ok:true};
-  await reconcile(invoice.id,'pixpdv-webhook');return {ok:true};
+  const body=input?.data&&typeof input.data==='object'?input.data:input||{};
+  const ids=[body.qrcodeId,body.qrcodeid,body.identificadorId,body.txId].map(v=>String(v??'')).filter(v=>qrIdPattern.test(v));
+  const found=ids.map(id=>db.prepare("SELECT id FROM invoices WHERE provider='pixpdv' AND preference_id=?").get(id)).find(Boolean);
+  const targets=found?[found.id]:pending().slice(0,20);
+  const work=Promise.allSettled(targets.map(id=>reconcile(id,'pixpdv-webhook')));
+  // Responde rápido: o que não terminar em 5 s continua em segundo plano (e a consulta de cada minuto cobre o resto).
+  await Promise.race([work,new Promise(resolve=>setTimeout(resolve,5000).unref?.())]);return {ok:true};
  }
  const forBooking=bookingId=>{const row=invoiceRow('agenda',bookingId);return row&&row.provider==='pixpdv'?view(row):null;};
  // Cobranças abertas para consultar periodicamente (caso o aviso não chegue).
  const pending=()=>db.prepare("SELECT id FROM invoices WHERE provider='pixpdv' AND status='pending' AND created_at>?").all(new Date(now()-26*3600000).toISOString()).map(r=>r.id);
- async function registerWebhook(url){await api('/webhook/recebimento',{method:'POST',body:{url}});return {ok:true};}
- async function verify(){await api('/qrresumo');return {ok:true};}
- return {status,createCharge,reconcile,webhook,forBooking,pending,registerWebhook,verify};
+ // 409 = endereço já cadastrado na PixPDV: nada a fazer.
+ async function registerWebhook(url){try{await api('/webhook/recebimento',{method:'POST',body:{url}});}catch(error){if(error.providerStatus===409)return {ok:true,already:true};throw error;}return {ok:true};}
+ // Valida as credenciais com uma consulta simples e sem parâmetros (/saldo). Não devolve o saldo para a tela.
+ async function verify(){await api('/saldo');return {ok:true};}
+ // Devolução (/qrrefund): só valor integral. Nunca é reenviada sozinha; em dúvida, consulta o /qrstatus.
+ const refundReady=()=>{const c=cfg();return !!c.enabled&&!!c.cnpj&&!!c.token&&!!c.secretKey&&!!PIXPDV_URL[c.environment||'sandbox']&&!demo();};
+ const refundTarget=bookingId=>{
+  const invoice=invoiceRow('agenda',String(bookingId));if(!invoice||invoice.provider!=='pixpdv'||!invoice.preference_id)return null;
+  const paid=db.prepare("SELECT * FROM provider_payments WHERE invoice_id=? AND status='approved'").get(invoice.id);
+  return paid?{invoiceId:invoice.id,paymentId:invoice.preference_id,amountCents:invoice.amount_cents}:null;
+ };
+ async function refundCheck(qrId){
+  if(!qrIdPattern.test(String(qrId)))throw failure('Identificador do Pix inválido.');
+  if(!refundReady())throw failure('A integração PixPDV da arena não está ativa.',409);
+  const data=await api('/qrstatus?qrcodeid='+encodeURIComponent(qrId));
+  const state=String(data.status||'').toUpperCase();
+  return {state,refunded:state==='REFUNDED',approved:state==='APPROVED'};
+ }
+ async function requestRefund(qrId){
+  if(!qrIdPattern.test(String(qrId)))throw failure('Identificador do Pix inválido.');
+  if(!refundReady())throw failure('A integração PixPDV da arena não está ativa.',409);
+  try{const data=await api('/qrrefund',{method:'POST',body:{qrcodeId:String(qrId)}});return {outcome:'sent',refundId:String(data.refundId??data.refundid??'').slice(0,120)};}
+  catch(error){
+   if(error.providerStatus&&error.providerStatus<500&&error.providerStatus!==429)return {outcome:'rejected',message:`A PixPDV não aceitou a devolução (HTTP ${error.providerStatus}). Confira o saldo da conta PixPDV ou devolva por Pix e marque como feito.`};
+   return {outcome:'unknown',message:'Sem resposta da PixPDV.'};
+  }
+ }
+ return {status,createCharge,reconcile,webhook,forBooking,pending,registerWebhook,verify,refundReady,refundTarget,refundCheck,requestRefund};
 }

@@ -64,25 +64,25 @@ async function fixture(t){
 
 test('Devolução pelo Mercado Pago: um clique devolve, confere na API, registra e lança no financeiro',async t=>{
  const f=await fixture(t);const {id}=await f.paidRefund(10000);
- const list=(await f.owner.request(f.app+'/refunds')).data;assert.equal(list[0].mercadoPago,true);assert.ok(!('refund_key' in list[0])&&!('payment_id' in list[0]),'chave e pagamento ficam no servidor');
- const r=await f.owner.request(f.app+'/refunds/'+id+'/mercadopago',{});assert.equal(r.status,200,JSON.stringify(r.data));
+ const list=(await f.owner.request(f.app+'/refunds')).data;assert.equal(list[0].online.channel,'mercadopago');assert.ok(!('refund_key' in list[0])&&!('payment_id' in list[0]),'chave e pagamento ficam no servidor');
+ const r=await f.owner.request(f.app+'/refunds/'+id+'/devolver',{});assert.equal(r.status,200,JSON.stringify(r.data));
  assert.equal(r.data.status,'reembolsado');assert.equal(r.data.provider_refund_id,'7000');assert.equal(r.data.method,'Cartão Master final 1234');assert.match(r.data.note,/devolução nº 7000/);
  assert.ok(f.engine.business.get('lancamentos','refund-'+id),'despesa no financeiro');
  assert.equal((await f.owner.request(f.app+'/refunds')).data[0].requestedByName,'Dona');
- assert.equal((await f.owner.request(f.app+'/refunds/'+id+'/mercadopago',{})).status,409,'não devolve duas vezes');
+ assert.equal((await f.owner.request(f.app+'/refunds/'+id+'/devolver',{})).status,409,'não devolve duas vezes');
  assert.equal(f.mp.payment.refunds.length,1);
- assert.equal((await f.player.request(f.app+'/refunds/'+id+'/mercadopago',{})).status,401,'jogador não devolve');
+ assert.equal((await f.player.request(f.app+'/refunds/'+id+'/devolver',{})).status,401,'jogador não devolve');
 });
 
 test('Devolução pelo Mercado Pago: se a resposta se perde, a consulta termina sem duplicar',async t=>{
  const f=await fixture(t);
  // A devolução chega ao Mercado Pago, mas a resposta não volta.
  f.mp.mode='drop';let {id}=await f.paidRefund(5000);
- let r=await f.owner.request(f.app+'/refunds/'+id+'/mercadopago',{});assert.equal(r.status,200);
+ let r=await f.owner.request(f.app+'/refunds/'+id+'/devolver',{});assert.equal(r.status,200);
  assert.equal(r.data.status,'reembolsado','a consulta logo depois do envio já encontra a devolução');assert.equal(f.mp.payment.refunds.length,1);
  // Agora cai antes de chegar e também a consulta: fica em andamento e a verificação de cada minuto termina com a mesma chave.
  f.mp.mode='fail';({id}=await f.paidRefund(5000));
- r=await f.owner.request(f.app+'/refunds/'+id+'/mercadopago',{});assert.equal(r.data.status,'processando');
+ r=await f.owner.request(f.app+'/refunds/'+id+'/devolver',{});assert.equal(r.data.status,'processando');
  assert.equal((await f.owner.request(f.app+'/refunds/'+id,{status:'reembolsado',note:'x'})).status,409,'não marca à mão no meio da devolução');
  f.mp.mode='ok';await f.mpRefunds.poll();
  const row=f.store.refunds.get(f.tenant.id,id);assert.equal(row.status,'reembolsado');assert.equal(f.mp.payment.refunds.length,1,'uma devolução só');
@@ -92,14 +92,14 @@ test('Devolução pelo Mercado Pago: se a resposta se perde, a consulta termina 
 test('Devolução pelo Mercado Pago: recusa volta para pendente; sem resposta por muito tempo pede conferência',async t=>{
  const f=await fixture(t);
  f.mp.mode='reject';let {id}=await f.paidRefund(10000);
- let r=await f.owner.request(f.app+'/refunds/'+id+'/mercadopago',{});assert.equal(r.data.status,'pendente');assert.match(r.data.last_error,/saldo insuficiente/);
+ let r=await f.owner.request(f.app+'/refunds/'+id+'/devolver',{});assert.equal(r.data.status,'pendente');assert.match(r.data.last_error,/saldo insuficiente/);
  assert.equal((await f.owner.request(f.app+'/refunds/'+id,{status:'reembolsado',note:'Pix'})).status,200,'arena pode devolver por Pix e marcar');
  f.mp.mode='fail';({id}=await f.paidRefund(10000));
- r=await f.owner.request(f.app+'/refunds/'+id+'/mercadopago',{});assert.equal(r.data.status,'processando');
+ r=await f.owner.request(f.app+'/refunds/'+id+'/devolver',{});assert.equal(r.data.status,'processando');
  f.mp.down=true;for(let i=0;i<5;i++)await f.mpRefunds.poll();
  assert.equal(f.store.refunds.get(f.tenant.id,id).status,'verificar');
  assert.ok(f.store.db.prepare("SELECT 1 FROM notifications WHERE title='Confira uma devolução no Mercado Pago'").get(),'arena avisada');
  // Retomar usa a mesma chave: se a devolução já tivesse saído, o Mercado Pago não criaria outra.
  const key=f.store.refunds.get(f.tenant.id,id).refund_key;f.mp.down=false;f.mp.mode='ok';
- r=await f.owner.request(f.app+'/refunds/'+id+'/mercadopago',{});assert.equal(r.data.status,'reembolsado');assert.equal(f.mp.keys.at(-1),key);
+ r=await f.owner.request(f.app+'/refunds/'+id+'/devolver',{});assert.equal(r.data.status,'reembolsado');assert.equal(f.mp.keys.at(-1),key);
 });
