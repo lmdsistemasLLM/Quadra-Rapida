@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {modules,moduleMap,settings,openingHours,summarizeReport} from './modules.mjs';
 import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
+import {createPixService} from './pixpdv.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
  const relative=paths.relative(paths.resolve(directory),paths.resolve(filename));
@@ -217,6 +218,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo','true');
  };
  const payments=createPaymentService({db,get,rows,put,syncLedger,transaction,audit,...paymentOptions});
+ const pix=createPixService({db,get,put,syncLedger,transaction,audit,config:paymentOptions.pixConfig||(()=>({})),fetchImpl:paymentOptions.fetchImpl,onLatePayment:paymentOptions.onLatePayment});
  const readBody=async req=>{let body='';for await(const chunk of req){body+=chunk;if(body.length>256000)throw fail('Requisição muito grande.',413);}try{const value=JSON.parse(body||'{}');if(!value||typeof value!=='object'||Array.isArray(value))throw fail('JSON inválido.');return value;}catch{throw fail('JSON inválido.');}};
  const json=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(body));};
  const server=createServer(async(req,res)=>{
@@ -384,7 +386,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  });
  let closed=false;const closeResources=()=>{if(!closed){closed=true;db.close();}};
  server.on('close',closeResources);
- server.business={db,rows,get,put,photos,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),payments,close:closeResources,
+ server.business={db,rows,get,put,photos,pix,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),payments,close:closeResources,
   provisionUser:({id,name,email,role})=>{db.prepare('INSERT INTO users(id,name,email,password,role,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,role=excluded.role').run(id,name,email,'managed',role,new Date().toISOString());return publicUsers().find(x=>x.id===id);}};return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

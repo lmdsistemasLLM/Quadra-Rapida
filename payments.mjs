@@ -56,7 +56,7 @@ export function paymentConfiguration(env=process.env){
   environment:env.MERCADOPAGO_ENVIRONMENT||'test',enabled:env.MERCADOPAGO_ENABLED==='true',publicUrl:env.APP_PUBLIC_URL||''};
 }
 
-export function createPaymentService({db,get,rows,put,syncLedger,transaction,audit,config=paymentConfiguration(),fetchImpl=fetch,now=()=>Date.now()}){
+export function createPaymentService({db,get,rows,put,syncLedger,transaction,audit,config=paymentConfiguration(),fetchImpl=fetch,now=()=>Date.now(),onLatePayment=()=>{}}){
  if(typeof config==='function'){const configuration=config;config=new Proxy({},{get:(_,key)=>configuration()[key]});}
  const active=new Map();
  const businessDay=value=>new Date(value).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
@@ -67,10 +67,10 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
  const publicUrl=()=>{try{const url=new URL(config.publicUrl);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/')return null;return url.origin;}catch{return null;}};
  const status=()=>{
   const financial=settings(),reasons=[];
-  if(!config.enabled)reasons.push('Integração desativada no servidor.');
-  if(!config.accessToken)reasons.push('Access Token ausente no servidor.');
+  if(!config.enabled)reasons.push('Marque "Ativar integração" nas credenciais Mercado Pago da arena.');
+  if(!config.accessToken)reasons.push('Informe o Access Token da arena.');
   if(!financial.merchantId||financial.verifiedEnvironment!==config.environment)reasons.push('Valide a conexão com a conta Mercado Pago.');
-  if(!config.webhookSecret)reasons.push('Chave de assinatura do webhook ausente no servidor.');
+  if(!config.webhookSecret)reasons.push('Informe a assinatura do webhook da arena.');
   if(!publicUrl())reasons.push('Configure o domínio público HTTPS da aplicação.');
   if(!['test','production'].includes(config.environment))reasons.push('Ambiente Mercado Pago inválido.');
   if(db.prepare("SELECT data FROM settings WHERE key='deployment'").get()?.data==='"operational"'&&config.environment!=='production')reasons.push('O banco operacional exige Mercado Pago em produção. Use um banco separado para homologação.');
@@ -112,7 +112,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
   try{return await response.json();}catch{throw failure('Resposta inválida do Mercado Pago.',502);}
  };
  const checkoutUrl=value=>{try{const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password&&['www.mercadopago.com.br','sandbox.mercadopago.com.br','www.mercadopago.com','sandbox.mercadopago.com'].includes(url.hostname)&&!url.port)return url.href;}catch{}throw failure('Endereço de checkout inválido na resposta do Mercado Pago.',502);};
- const publicInvoice=row=>({id:row.id,sourceModule:row.source_module,sourceId:row.source_id,module:row.billing_module,recordId:row.billing_id,description:row.description,amount:row.amount_cents/100,
+ const publicInvoice=row=>({id:row.id,provider:row.provider||'mercadopago',sourceModule:row.source_module,sourceId:row.source_id,module:row.billing_module,recordId:row.billing_id,description:row.description,amount:row.amount_cents/100,
   currency:row.currency,environment:row.environment,status:row.status,checkoutUrl:row.checkout_url,preferenceId:row.preference_id,
   createdAt:row.created_at,updatedAt:row.updated_at,expiresAt:row.expires_at,
   payments:db.prepare('SELECT id,status,amount_cents AS amountCents,refunded_cents AS refundedCents,fee_cents AS feeCents,method,approved_at AS approvedAt FROM provider_payments WHERE invoice_id=?').all(row.id)});
@@ -125,6 +125,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
   const task=(async()=>{
    let invoice=findInvoice(module,id);
    if(invoice){
+    if(invoice.provider&&invoice.provider!=='mercadopago')throw failure('Esta reserva já tem cobrança Pix.',409);
     if(invoice.environment!==config.environment)throw failure('Esta cobrança pertence a outro ambiente Mercado Pago.',409);
     if(invoice.status==='pending'&&invoice.checkout_url&&Date.parse(invoice.expires_at)>now())return publicInvoice(invoice);
     throw failure('Já existe uma cobrança vinculada a este registro. Consulte o histórico antes de qualquer nova cobrança.',409);
@@ -137,7 +138,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
    if(cents(canonicalRecord.value)!==amount)throw failure('A cobrança deve corresponder ao valor integral da reserva.');
    const invoiceId=randomUUID(),key=randomUUID(),createdAt=timestamp(),wanted=Date.parse(options.expiresAt||''),expiresAt=new Date(Number.isFinite(wanted)?Math.min(Math.max(wanted,now()+5*60*1000),now()+24*60*60*1000):now()+24*60*60*1000).toISOString();
    const description=(record.name||(record.date?'Reserva de quadra · '+record.date:'Cobrança')).slice(0,180);
-   transaction(()=>{db.prepare('INSERT INTO invoices VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(invoiceId,source.module,source.id,module,id,description,amount,'BRL',readiness.accountId,config.environment,readiness.merchantId,'creating',null,null,key,createdAt,createdAt,expiresAt,actor);});
+   transaction(()=>{db.prepare('INSERT INTO invoices(id,source_module,source_id,billing_module,billing_id,description,amount_cents,currency,account_id,environment,merchant_id,status,preference_id,checkout_url,idempotency_key,created_at,updated_at,expires_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(invoiceId,source.module,source.id,module,id,description,amount,'BRL',readiness.accountId,config.environment,readiness.merchantId,'creating',null,null,key,createdAt,createdAt,expiresAt,actor);});
    // Persist the attempt before the network call. An uncertain response is never retried as a new charge.
    invoice=db.prepare('SELECT * FROM invoices WHERE id=?').get(invoiceId);
    try{
@@ -185,7 +186,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
    let state=invoice.status;
    if(['approved','refunded','charged_back'].includes(payment.status)){
     if(alreadyPaid.length){state='review';event(invoice.id,String(paymentId),'overpayment','Outro pagamento desta cobrança já foi conciliado. Revisão manual necessária.');}
-    else if(get(invoice.billing_module,invoice.billing_id)?.status==='Cancelado'||get(invoice.source_module,invoice.source_id)?.status==='Cancelado'){state='review';event(invoice.id,String(paymentId),'cancelled_origin_payment','Pagamento vinculado a registro cancelado. Revisão manual necessária; a reserva não foi reativada.');}
+    else if(get(invoice.billing_module,invoice.billing_id)?.status==='Cancelado'||get(invoice.source_module,invoice.source_id)?.status==='Cancelado'){state='review';event(invoice.id,String(paymentId),'cancelled_origin_payment','Pagamento vinculado a registro cancelado. Revisão manual necessária; a reserva não foi reativada.');if(invoice.source_module==='agenda')onLatePayment({bookingId:invoice.source_id,amountCents:invoice.amount_cents,provider:'mercadopago'});}
     else{
      const record=get(invoice.billing_module,invoice.billing_id);if(!record)throw failure('Registro de origem não encontrado.',409);
      // All changes and event deduplication share the same SQLite transaction.

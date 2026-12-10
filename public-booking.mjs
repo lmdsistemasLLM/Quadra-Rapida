@@ -10,6 +10,9 @@ const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Pau
 const dayValid=value=>{try{return /^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;}catch{return false;}};
 export function createPublicBooking({store,engine,tenant}){
  const b=engine.business;
+ // Recebedor escolhido pela arena: Mercado Pago (Pix e cartão) ou PixPDV (Pix).
+ const provider=()=>store.portal(tenant).payment.provider==='pixpdv'?'pixpdv':'mercadopago';
+ const paymentReady=()=>provider()==='pixpdv'?!!b.pix?.status().ready:b.payments.status().ready;
  const GRACE=2*60*1000,holdOf=id=>store.db.prepare('SELECT * FROM booking_holds WHERE tenant_id=? AND booking_id=?').get(tenant.id,id);
  const invoiceOf=id=>b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===id);
  // "Pagar agora": reserva sem pagamento dentro do prazo volta a ficar livre. Pagamento em andamento segura o horário.
@@ -60,7 +63,7 @@ export function createPublicBooking({store,engine,tenant}){
   const booking=b.get('agenda',row.booking_id);if(!booking)return null;const invoice=invoiceOf(booking.id),hold=holdOf(booking.id),refund=store.refunds.forBooking(booking.id),cancelled=booking.status==='Cancelado';
   return {id:booking.id,materials:(booking.materials||[]).map(x=>({name:x.name,quantity:x.quantity})),court:b.get('quadras',booking.courtId)?.name,date:booking.date,start:booking.start,end:booking.end,value:booking.value,status:booking.status,payment:hold?{mode:hold.mode,released:!!hold.released_at&&booking.status==='Cancelado',payUntil:hold.mode==='online'&&!hold.released_at&&booking.status==='Pendente'?hold.hold_until:null}:null,
    cancellation:cancellationFor(policy,booking),refund:refund?{status:refund.status,amountCents:refund.amount_cents,percent:refund.percent}:null,
-   invoice:invoice?{id:invoice.id,status:invoice.status,checkoutUrl:!cancelled&&invoice.status==='pending'&&Date.parse(invoice.expiresAt)>Date.now()?invoice.checkoutUrl:null,payments:invoice.payments.map(p=>({id:p.id,status:p.status,method:p.method}))}:null};
+   invoice:invoice?{id:invoice.id,provider:invoice.provider,status:invoice.status,checkoutUrl:invoice.provider==='mercadopago'&&!cancelled&&invoice.status==='pending'&&Date.parse(invoice.expiresAt)>Date.now()?invoice.checkoutUrl:null,payments:invoice.payments.map(p=>({id:p.id,status:p.status,method:p.method}))}:null};
  }).filter(Boolean);};
  // Aceita um horário (date/courtId/start/tariffId) ou vários em "items". Todos são gravados juntos ou nenhum é.
  function reserve(account,input){
@@ -84,7 +87,7 @@ export function createPublicBooking({store,engine,tenant}){
   if(materials.length>20||materials.some(x=>!offered.has(x?.materialId)))throw fail('Material indisponível para aluguel online.');
   // Link and reservation are durable in the business database; a recovery lookup prevents an orphan on an interrupted master write.
   // Forma de pagamento: definida pela arena ou escolhida pelo jogador. Sem Mercado Pago pronto, vira pagamento na arena.
-  const ready=b.payments.status().ready,pay=config.payment;let mode=pay.mode==='escolha'?(input.payment==='local'?'local':'online'):pay.mode;if(mode==='online'&&!ready)mode='local';
+  const ready=paymentReady(),pay=config.payment;let mode=pay.mode==='escolha'?(input.payment==='local'?'local':'online'):pay.mode;if(mode==='online'&&!ready)mode='local';
   const holdUntil=mode==='online'?new Date(Date.now()+pay.holdMinutes*60000).toISOString():null;
   const payNote=mode==='online'?' · Pagamento online pendente':' · Pagamento na arena';
   let link=store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id);
@@ -111,7 +114,10 @@ export function createPublicBooking({store,engine,tenant}){
  async function checkout(account,id){const booking=owned(account,id);if(booking.status==='Cancelado')throw fail(booking.payment?.released?'O prazo para pagar esta reserva terminou e o horário foi liberado. Escolha o horário novamente.':'A reserva está cancelada.',409);
   const hold=holdOf(id),online=hold?.mode==='online'&&!hold.released_at;
   if(online&&Date.parse(hold.hold_until)<=Date.now())throw fail('O prazo para pagar esta reserva terminou. Escolha o horário novamente.',409);
+  if(provider()==='pixpdv')return b.pix.createCharge(id,account.id,online?{expiresAt:hold.hold_until}:{});
   return b.payments.createCheckout('agenda',id,account.id,online?{expiresAt:hold.hold_until}:{});}
+ // Consulta o Pix desta reserva na PixPDV (botão "Já paguei" e atualização automática da tela).
+ async function pixStatus(account,id){owned(account,id);const charge=b.pix.forBooking(id);if(!charge)throw fail('Esta reserva não tem Pix gerado.',409);if(charge.status==='pending')await b.pix.reconcile(charge.id,account.id);return {booking:ownBookings(account).find(x=>x.id===id),pix:b.pix.forBooking(id)};}
  async function reconcile(account,id,paymentId){const booking=owned(account,id);if(!/^\d{1,30}$/.test(String(paymentId||'')))throw fail('Pagamento inválido.');const invoice=b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===id);if(!invoice)throw fail('A reserva não possui cobrança online.',409);
   // Do not let a public customer query arbitrary payments. Stored IDs or a payment whose external reference matches this invoice are required.
   if(!invoice.payments.some(x=>x.id===String(paymentId)))throw fail('Aguarde a notificação do Mercado Pago. A consulta estará disponível após o primeiro retorno confirmado.',409);
@@ -119,5 +125,5 @@ export function createPublicBooking({store,engine,tenant}){
  }
  // Só fotos de quadras e materiais que aparecem na página de reservas.
  function photo(id){const row=b.photos?.file(id);if(!row||!['quadras','materiais'].includes(row.module))return null;const r=b.get(row.module,row.record_id);if(!r)return null;if(row.module==='quadras'&&(r.status!=='Ativo'||r.online!=='Sim'))return null;if(row.module==='materiais'&&(r.status==='Inativo'||r.online==='Não'))return null;return row;}
- return {photo,releaseExpired,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
+ return {provider,paymentReady,pixStatus,photo,releaseExpired,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
 }
