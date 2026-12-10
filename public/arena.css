@@ -432,3 +432,7 @@ input,textarea,select,[contenteditable=""],[contenteditable=true]{caret-color:au
 .sticky-calendar tbody td:first-child{z-index:1}
 .sticky-calendar thead th{z-index:5}
 .sticky-calendar thead th:first-child{z-index:6;background:var(--surface-2)}
+
+/* Profundidade nas superfícies escuras do painel da arena. */
+.topnav,.titlebar,.dashboard-workspace .dashboard-header,.dashboard-workspace .smart-summary{background:radial-gradient(120% 120% at 100% 0%,rgba(79,179,255,.26),transparent 58%),linear-gradient(155deg,#06336b 0%,#04254f 55%,#021a38 100%)!important}
+.metric-icon,.metric .metric-icon,.dashboard-workspace .kpi-icon,.page-header-icon{background:linear-gradient(150deg,#0a4f9e,#04254f)}

@@ -64,7 +64,7 @@ body.is-shell main#platform-app,body.is-auth main#platform-app{max-width:none;ma
 /* ===== Botões ===== */
 /* Botões: pílulas com física de toque; ícone final vira "bolha" (button-in-button) */
 button,.button{--bg:var(--brand);--fg:#fff;--bubble:var(--volt);--bubble-fg:var(--volt-ink);position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9px;background:var(--bg);color:var(--fg);border:0;border-radius:999px;padding:11px 20px;font:700 14px/1.2 var(--body);letter-spacing:-.005em;cursor:pointer;text-decoration:none;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(4,37,79,.25),0 8px 18px -10px rgba(4,37,79,.55);transition:background .25s var(--ease),box-shadow .3s var(--ease),transform .35s var(--ease-spring),color .2s var(--ease);-webkit-tap-highlight-color:transparent}
-button:hover,.button:hover{--bg:#1b2742;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 4px rgba(4,37,79,.2),0 14px 26px -12px rgba(4,37,79,.6);text-decoration:none}
+button:hover,.button:hover{--bg:#023a78;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 4px rgba(4,37,79,.2),0 14px 26px -12px rgba(4,37,79,.6);text-decoration:none}
 button:active,.button:active{transform:scale(.975);transition-duration:.08s}
 button:disabled,.button[aria-disabled=true]{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
 button i,.button i{font-size:1.2em;line-height:1}
@@ -713,3 +713,18 @@ details.more-fields summary small{display:inline;margin-left:auto;font-weight:60
 .booking-bar .stepper button{--fg:#fff;width:32px;height:32px;padding:0;border-radius:10px;border:1px solid rgba(255,255,255,.16)}
 .booking-bar .stepper button:disabled{opacity:.35}
 @media (max-width:700px){.booking-bar .stepper button{width:36px;height:36px}}
+
+/* Profundidade: superfícies escuras com degradê do azul-marinho para o azul da logo, em vez de cor chapada. */
+:root{
+ --depth:radial-gradient(120% 90% at 100% 0%,rgba(79,179,255,.30),transparent 55%),radial-gradient(90% 80% at 0% 100%,rgba(3,73,150,.65),transparent 62%),linear-gradient(160deg,#06336b 0%,#04254f 48%,#021a38 100%);
+ --depth-soft:radial-gradient(120% 120% at 100% 0%,rgba(79,179,255,.22),transparent 60%),linear-gradient(150deg,#06336b 0%,#04254f 100%);
+}
+body{background:radial-gradient(1200px 600px at 90% -10%,rgba(79,179,255,.10),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(3,73,150,.07),transparent 60%),var(--bg);background-attachment:fixed}
+.hero,.auth-side,.shell-side,.access-card .pitch{background:var(--depth)}
+.score.hero-score{background:var(--depth-soft)}
+.portal:not([data-theme=claro]) .arena-banner:not(.has-cover){background:radial-gradient(110% 90% at 100% 0%,rgba(255,255,255,.16),transparent 55%),linear-gradient(160deg,rgba(255,255,255,.06),rgba(0,0,0,.28)),var(--arena-color,var(--ink))}
+button:not(.secondary):not(.ghost):not(.volt):not(.danger):not(.ink):not([aria-pressed]):not(.selected):not([aria-selected]):not([role=tab]),.button:not(.secondary):not(.ghost):not(.volt):not(.danger):not(.ink):not([aria-pressed]):not(.selected):not([aria-selected]):not([role=tab]){background:linear-gradient(180deg,#0b5cb8 0%,#034996 100%)}
+button:not(.secondary):not(.ghost):not(.volt):not(.danger):not(.ink):not([aria-pressed]):not(.selected):not([aria-selected]):not([role=tab]):hover,.button:not(.secondary):not(.ghost):not(.volt):not(.danger):not(.ink):not([aria-pressed]):not(.selected):not([aria-selected]):not([role=tab]):hover{background:linear-gradient(180deg,#0a52a6 0%,#023a78 100%)}
+.card,.wizard-card,.score:not(.hero-score){box-shadow:0 0 0 1px rgba(4,37,79,.06),0 1px 2px rgba(4,37,79,.04),0 14px 34px -22px rgba(4,37,79,.30)}
+.court-badge,.court-item .num,.timeline li span,.ticket .date{background:linear-gradient(150deg,#0a4f9e,#04254f)}
+.bars div:last-child span{background:linear-gradient(180deg,#4fb3ff 0%,#034996 45%,#04254f 100%)}
