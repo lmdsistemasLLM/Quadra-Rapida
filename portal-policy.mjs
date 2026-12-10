@@ -6,7 +6,7 @@ import {fail,textField} from './platform-security.mjs';
 
 export const themes=['escuro','claro','cor'];
 export const refundModes=['integral','parcial','sem'];
-export const portalDefaults={theme:'escuro',accent:'#cbf23d',welcome:'',rules:'',instagram:'',whatsapp:'',showAddress:true,showPhone:true,daysAhead:90,maxSlots:4,logo:'',cover:'',
+export const portalDefaults={theme:'escuro',accent:'#4fb3ff',welcome:'',rules:'',instagram:'',whatsapp:'',showAddress:true,showPhone:true,daysAhead:90,maxSlots:4,logo:'',cover:'',
  cancel:{allowed:true,untilHours:24,refund:'integral',refundPercent:50,refundUntilHours:24,text:''}};
 const hex=v=>/^#[a-f0-9]{6}$/i.test(String(v||''));
 const int=(v,min,max,fallback)=>{const n=Number(v);return Number.isInteger(n)&&n>=min&&n<=max?n:fallback;};

@@ -2,8 +2,8 @@
 // em texto puro para leitores que não mostram HTML. Estilos inline e tabelas, que é o que os
 // programas de e-mail (Gmail, Outlook, celular) entendem.
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const INK='#0c1222',BRAND='#4b3bff',VOLT='#cbf23d',BG='#f3f4ef',MUTED='#5b6475';
-const FONT="'Manrope','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const INK='#04254f',BRAND='#034996',VOLT='#4fb3ff',BG='#f2f5f9',MUTED='#5b6475';
+const FONT="'Inter','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 export function renderMail({preheader='',title,greeting='',paragraphs=[],button,note='',footer=''}){
  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
@@ -11,8 +11,8 @@ export function renderMail({preheader='',title,greeting='',paragraphs=[],button,
 <span style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BG};">${esc(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BG};"><tr><td align="center" style="padding:32px 16px;">
  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-  <tr><td style="background:${INK};border-radius:16px 16px 0 0;padding:22px 32px;font-family:${FONT};font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-0.2px;">
-   <span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:8px;background:${VOLT};color:${INK};font-size:16px;margin-right:10px;vertical-align:middle;">&#9889;</span><span style="vertical-align:middle;">Quadra <i style="color:${VOLT};">Rápida</i></span>
+  <tr><td style="background:${BRAND};border-radius:16px 16px 0 0;padding:22px 32px;font-family:${FONT};font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-0.2px;">
+   <span style="vertical-align:middle;">Quadra <i style="color:#9fd6ff;">Rápida</i></span>
   </td></tr>
   <tr><td style="background:#ffffff;border-radius:0 0 16px 16px;padding:32px;font-family:${FONT};color:${INK};">
    <h1 style="margin:0 0 18px;font-size:24px;line-height:1.25;font-weight:800;color:${INK};">${esc(title)}</h1>
