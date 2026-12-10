@@ -24,6 +24,9 @@ if(!store.db.prepare('SELECT id FROM accounts WHERE superadmin=1').get()){
  const arenas=[
   ['Mariana Souza','mariana@demo.local','Arena Beira-Mar','arena-beira-mar','12345678000195','11988887777','São Paulo','SP',[['Quadra 1','Beach Tennis','Areia',true],['Quadra 2','Beach Tennis','Areia',false],['Quadra 3','Futevôlei','Areia',false]],'','license'],
   ['Carlos Lima','carlos@demo.local','Clube Pádel Sul','padel-sul','11222333000181','51999990000','Porto Alegre','RS',[['Pádel 1','Pádel','Sintético',true],['Pádel 2','Pádel','Sintético',true]],'',null],
+  // Arena de pessoa física (CPF) e arena com CNPJ alfanumérico, ambas com licença ativa do License Control fictício.
+  ['Ana Costa','ana@demo.local','Quadra da Ana','quadra-da-ana','52998224725','21988776655','Rio de Janeiro','RJ',[['Quadra 1','Beach Tennis','Areia',false]],'','license'],
+  ['Rafael Nunes','rafael@demo.local','Arena Nova Geração','arena-nova-geracao','12ABC34501DE35','41988112233','Curitiba','PR',[['Quadra 1','Futevôlei','Areia',true]],'','license'],
   ['Joana Prado','joana@demo.local','Society do Bairro','society-bairro','98765432000198','31977776666','Belo Horizonte','MG',[['Campo A','Futebol Society','Sintético',false]],'',  'disabled'],
  ];
  for(const [name,email,company,slug,document,phone,city,state,courts,,mode] of arenas){
@@ -31,7 +34,7 @@ if(!store.db.prepare('SELECT id FROM accounts WHERE superadmin=1').get()){
   if(!response.ok)throw new Error(company+': '+(await response.json()).error);
   if(mode){const t=store.bySlug(slug);store.db.prepare('UPDATE accounts SET verified=1 WHERE id=?').run(t.owner_id);store.db.prepare('UPDATE tenants SET access_mode=? WHERE id=?').run(mode,t.id);store.audit('preview','set_access_'+mode,t.id);}
   // Licença fictícia, como se tivesse chegado do License Control.
-  if(mode==='license')store.licenses.sync({tenant_id:'demo-'+slug,cnpj:document,empresa:company+' LTDA',nome_fantasia:company,produto:'Quadra Rápida',status:'active',validade:new Date(Date.now()+365*86400000).toISOString(),ativo:true,updated_at:new Date().toISOString()});
+  if(mode==='license')store.licenses.sync({tenant_id:'demo-'+slug,cnpj:document,...(document.length===11?{tipo_documento:'cpf'}:{}),empresa:document.length===11?name:company+' LTDA',nome_fantasia:company,produto:'Quadra Rápida',status:'active',validade:new Date(Date.now()+365*86400000).toISOString(),ativo:true,updated_at:new Date().toISOString()});
  }
 }
 console.log(`\nQuadra Rápida (pré-visualização, dados fictícios) em ${origin}\nBanco temporário: ${directory}\nAdministração: ${origin}/admin  ·  ${admin.email} / ${admin.password}\nCadastro: ${origin}/cadastro  (CEP de exemplo: 01310-100)\nLicenças (License Control fictício): POST ${origin}/api/internal/license-control/tenants/sync com Authorization: Bearer demo-license-token\n`);
