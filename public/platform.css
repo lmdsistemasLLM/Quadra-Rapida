@@ -806,3 +806,5 @@ h1,h2,.hero h1,.auth-side h2{font-weight:700}
 .demo-card .eyebrow{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9fd6ff}
 .demo-card.ended{background:var(--surface);color:var(--text);box-shadow:var(--bezel)}.demo-card.ended h2{color:var(--ink)}.demo-card.ended p{color:var(--text-2)}
 .dash.single{grid-template-columns:1fr}
+.side-stack{display:grid;gap:20px;min-width:0}
+.side-stack>.card{margin:0}
