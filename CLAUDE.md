@@ -46,6 +46,8 @@ npm run platform:admin # cria o superadministrador (terminal interativo; só na 
 npm start              # plataforma real (usa data/)
 ```
 
+Na VPS Windows o sistema roda pelo **Painel do Servidor** (`Painel do Servidor.cmd` + `scripts/*.ps1`), no mesmo padrão do License Control, do PIGO e do LMD Cobrança: clone do GitHub em `C:\Projetos\Quadra-Rapida`, Caddy compartilhado em `C:\Projetos\caddy`, tarefa `QuadraRapida-Backend`, backup com `scripts/backup-banco.mjs`. Guia em `docs/painel-servidor.md`. Ao mudar esses scripts, mantenha-os parecidos com os do License Control.
+
 Os scripts Playwright precisam de `QF_PLAYWRIGHT_MODULE` apontando para o `playwright-core` instalado. Nesta máquina: `C:/Users/MEAT HOUSE/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright-core/index.mjs`. Usam o Edge instalado (`QF_BROWSER_CHANNEL=chrome` para o Chrome).
 
 A demonstração guarda os dados em `%TEMP%\quadra-rapida-preview` e mantém o que o dono cadastrou entre reinícios. Depois de mudar código do servidor, reinicie com `node scripts/demo-control.mjs stop` e `start`. Login da administração da demo: impresso no console (`admin@demo.local`, senha de demonstração do script). A arena que o dono usa para testar na demo se chama `arenalmd`.
