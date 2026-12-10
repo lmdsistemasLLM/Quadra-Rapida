@@ -115,7 +115,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--brand)}
 .mobile-nav:hover{background:var(--ink-3)}
 
 /* ===== Menu lateral escuro (padrão de quadra) ===== */
-.topnav{background:var(--ink);color:#aeb5c7;box-shadow:none;isolation:isolate}
+.topnav{background:var(--ink);color:#d6e4f5;box-shadow:none;isolation:isolate}
 .topnav::before{content:'';position:absolute;inset:0;background:var(--court);opacity:.5;z-index:-1;pointer-events:none;-webkit-mask:linear-gradient(180deg,transparent 40%,#000);mask:linear-gradient(180deg,transparent 40%,#000)}
 .topnav .navitem>a,.topnav .navitem>button{color:#aeb5c7;font:700 14px/1.2 var(--body);box-shadow:none}
 .topnav .navitem>a i,.topnav .navitem>button i{color:#6f7a95}
@@ -451,9 +451,10 @@ input,textarea,select,[contenteditable=""],[contenteditable=true]{caret-color:au
 .sticky-calendar thead th:first-child{z-index:6;background:var(--surface-2)}
 
 /* Profundidade nas superfícies escuras do painel da arena. */
-.topnav,.titlebar,.dashboard-workspace .dashboard-header,.dashboard-workspace .smart-summary{background:radial-gradient(120% 120% at 100% 0%,rgba(79,179,255,.26),transparent 58%),linear-gradient(155deg,#06336b 0%,#04254f 55%,#021a38 100%)!important}
+.topnav,.titlebar,.dashboard-workspace .dashboard-header,.dashboard-workspace .smart-summary{background:radial-gradient(120% 120% at 100% 0%,rgba(79,179,255,.26),transparent 58%),linear-gradient(155deg,#0b5cb8 0%,#034996 55%,#063a78 100%)!important}
 .metric-icon,.metric .metric-icon,.dashboard-workspace .kpi-icon,.page-header-icon{background:linear-gradient(150deg,#0a4f9e,#04254f)}
 
 /* Tipografia nova: Poppins (títulos) e Inter (textos). */
 :root{--display:Poppins,Inter,system-ui,sans-serif;--body:Inter,system-ui,-apple-system,'Segoe UI',Arial,sans-serif}
 h1,h2,h3,h4{letter-spacing:-.015em}
+.topnav a,.topnav button,.topnav i{color:#dce8f6}
