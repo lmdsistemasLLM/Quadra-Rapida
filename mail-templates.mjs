@@ -3,7 +3,7 @@
 // programas de e-mail (Gmail, Outlook, celular) entendem.
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const INK='#04254f',BRAND='#034996',VOLT='#4fb3ff',BG='#f2f5f9',MUTED='#5b6475';
-const FONT="'Manrope','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const FONT="'Inter','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 export function renderMail({preheader='',title,greeting='',paragraphs=[],button,note='',footer=''}){
  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
