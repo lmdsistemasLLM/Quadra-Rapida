@@ -118,7 +118,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
   payments:db.prepare('SELECT id,status,amount_cents AS amountCents,refunded_cents AS refundedCents,fee_cents AS feeCents,method,approved_at AS approvedAt FROM provider_payments WHERE invoice_id=?').all(row.id)});
  const list=()=>db.prepare('SELECT * FROM invoices ORDER BY created_at DESC').all().map(publicInvoice);
 
- async function createCheckout(module,id,actor){
+ async function createCheckout(module,id,actor,options={}){
   const readiness=status();if(!readiness.ready)throw failure(readiness.reasons.join(' '),409);
   const source=canonical(module,id),lock=source.module+':'+source.id;
   if(active.has(lock))return active.get(lock);
@@ -135,7 +135,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
    const amount=cents(record.value);
    if(!Number.isSafeInteger(amount)||amount<=0||amount>100000000)throw failure('Valor de cobrança inválido.');
    if(cents(canonicalRecord.value)!==amount)throw failure('A cobrança deve corresponder ao valor integral da reserva.');
-   const invoiceId=randomUUID(),key=randomUUID(),createdAt=timestamp(),expiresAt=new Date(now()+24*60*60*1000).toISOString();
+   const invoiceId=randomUUID(),key=randomUUID(),createdAt=timestamp(),wanted=Date.parse(options.expiresAt||''),expiresAt=new Date(Number.isFinite(wanted)?Math.min(Math.max(wanted,now()+5*60*1000),now()+24*60*60*1000):now()+24*60*60*1000).toISOString();
    const description=(record.name||(record.date?'Reserva de quadra · '+record.date:'Cobrança')).slice(0,180);
    transaction(()=>{db.prepare('INSERT INTO invoices VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(invoiceId,source.module,source.id,module,id,description,amount,'BRL',readiness.accountId,config.environment,readiness.merchantId,'creating',null,null,key,createdAt,createdAt,expiresAt,actor);});
    // Persist the attempt before the network call. An uncertain response is never retried as a new charge.

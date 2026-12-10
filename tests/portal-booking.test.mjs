@@ -85,3 +85,44 @@ test('personalização da página é validada e cidade precisa existir na UF',as
  assert.equal((await f.owner.request(f.app+'/portal/image',{kind:'logo',dataUrl:''},'PUT')).data.logo,'');
  assert.equal(f.store.db.prepare('SELECT city FROM tenant_profiles WHERE tenant_id=?').get(f.tenant.id).city,'São Paulo','nome oficial gravado');
 });
+
+test('forma de pagamento: na arena não expira; pagar agora libera o horário sem pagamento no prazo',async t=>{
+ const f=await fixture(t),date=day(4);
+ // Sem Mercado Pago pronto, até "pagar agora" vira pagamento na arena.
+ await f.save({payment:{mode:'online',holdMinutes:15}});
+ let [item]=await pick(f,date,1);
+ let created=(await f.player.request(f.portal+'/bookings',{...item,idempotencyKey:randomUUID()})).data;
+ assert.equal(created.payment.mode,'local');assert.equal(created.payment.payUntil,null);
+ // Com recebimento pronto: o jogador escolhe.
+ f.engine.business.payments.status=()=>({ready:true,reasons:[]});
+ await f.save({payment:{mode:'escolha',holdMinutes:15}});
+ [item]=await pick(f,date,1);
+ const local=(await f.player.request(f.portal+'/bookings',{...item,payment:'local',idempotencyKey:randomUUID()})).data;
+ assert.equal(local.payment.mode,'local');
+ [item]=await pick(f,date,1);
+ const online=(await f.player.request(f.portal+'/bookings',{...item,payment:'online',idempotencyKey:randomUUID()})).data;
+ assert.equal(online.payment.mode,'online');assert.ok(Date.parse(online.payment.payUntil)>Date.now()+14*60000);
+ assert.ok(!(await pick(f,date,8)).some(x=>x.start===item.start&&x.courtId===item.courtId),'horário segurado enquanto o prazo corre');
+ // Prazo vencido: o horário volta a ficar livre e a reserva aparece como liberada.
+ const past=new Date(Date.now()-10*60000).toISOString();
+ f.store.db.prepare('UPDATE booking_holds SET hold_until=? WHERE booking_id IN (?,?)').run(past,online.id,local.id);
+ const late=await f.player.request(f.portal+'/bookings/'+online.id+'/checkout',{});assert.equal(late.status,409);assert.match(late.data.error,/prazo para pagar/);
+ const mine=(await f.player.request(f.portal+'/bookings')).data;
+ assert.equal(mine.find(x=>x.id===online.id).status,'Cancelado');assert.equal(mine.find(x=>x.id===online.id).payment.released,true);
+ assert.equal(mine.find(x=>x.id===local.id).status,'Pendente','pagamento na arena não expira');
+ assert.ok((await pick(f,date,8)).some(x=>x.start===item.start&&x.courtId===item.courtId),'horário liberado');
+ // A arena não pode impor "pagar agora" com valores inválidos.
+ assert.equal((await f.owner.request(f.app+'/portal',{...(await f.owner.request(f.app+'/portal')).data,payment:{mode:'pix',holdMinutes:15}},'PUT')).status,400);
+ assert.equal((await f.owner.request(f.app+'/portal',{...(await f.owner.request(f.app+'/portal')).data,payment:{mode:'online',holdMinutes:3}},'PUT')).status,400);
+});
+
+test('modelos da página e prévia só para quem administra a arena',async t=>{
+ const f=await fixture(t);
+ await f.save({template:'agenda',page:'cor',published:false});
+ assert.equal((await f.owner.request(f.app+'/portal',{...(await f.owner.request(f.app+'/portal')).data,template:'outro'},'PUT')).status,400);
+ assert.equal((await f.player.request('/reservar/arena-sol/api/session')).status,404,'página não publicada');
+ assert.equal((await f.player.request('/reservar/arena-sol/api/session?previa=1')).status,401,'jogador não vê a prévia');
+ const preview=await f.owner.request('/reservar/arena-sol/api/session?previa=1');assert.equal(preview.status,200);assert.equal(preview.data.preview,true);assert.equal(preview.data.portal.template,'agenda');
+ assert.equal((await f.owner.request('/reservar/arena-sol/api/availability?previa=1&date='+day(2))).status,200);
+ assert.equal((await f.owner.request('/reservar/arena-sol/api/login?previa=1',{email:'dona@example.com',password})).status,403,'prévia não permite entrar nem reservar');
+});

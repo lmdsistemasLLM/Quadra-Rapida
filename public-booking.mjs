@@ -10,8 +10,27 @@ const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Pau
 const dayValid=value=>{try{return /^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;}catch{return false;}};
 export function createPublicBooking({store,engine,tenant}){
  const b=engine.business;
+ const GRACE=2*60*1000,holdOf=id=>store.db.prepare('SELECT * FROM booking_holds WHERE tenant_id=? AND booking_id=?').get(tenant.id,id);
+ const invoiceOf=id=>b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===id);
+ // "Pagar agora": reserva sem pagamento dentro do prazo volta a ficar livre. Pagamento em andamento segura o horário.
+ function releaseExpired(now=Date.now()){
+  const due=store.db.prepare("SELECT * FROM booking_holds WHERE tenant_id=? AND mode='online' AND released_at IS NULL AND hold_until<?").all(tenant.id,new Date(now-GRACE).toISOString());
+  const done=id=>store.db.prepare('UPDATE booking_holds SET released_at=? WHERE tenant_id=? AND booking_id=?').run(new Date(now).toISOString(),tenant.id,id);
+  let released=0;
+  for(const hold of due){
+   const booking=b.get('agenda',hold.booking_id);if(!booking||booking.status!=='Pendente'){done(hold.booking_id);continue;}
+   const invoice=invoiceOf(booking.id);if(invoice?.payments.length)continue;
+   if(invoice&&Date.parse(invoice.expiresAt)+GRACE>now&&invoice.status!=='review')continue;
+   const updated={...booking,status:'Cancelado',notes:`${booking.notes||''} · Liberada automaticamente: pagamento não feito no prazo`.slice(0,1000)};delete updated.id;delete updated.createdAt;
+   b.transaction(()=>{if(b.payments.protectedRecord('agenda',booking.id))b.put('agenda',booking.id,updated);else b.saveRecord('agenda',updated,booking.id);b.audit?.('sistema','hold_expired','agenda',booking.id);});
+   done(booking.id);released++;
+   const court=b.get('quadras',booking.courtId)?.name||'Quadra';
+   store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('expired-'+booking.id,tenant.id,'','Reserva liberada sem pagamento',`${court} · ${booking.date} · ${booking.start}–${booking.end}`,store.now());
+  }
+  return released;
+ }
  function availability(date){
-  const config=store.portal(tenant),limit=config.daysAhead||90;
+  releaseExpired();const config=store.portal(tenant),limit=config.daysAhead||90;
   if(!dayValid(date)||date<today()||Date.parse(date+'T12:00:00Z')>Date.parse(today()+'T12:00:00Z')+limit*86400000)throw fail(`Escolha uma data entre hoje e os próximos ${limit} dias.`);
   const hours=openingHours(b.rows('horarios'),date),weekday=dayNames[new Date(date+'T12:00:00Z').getUTCDay()];
   if(hours.closed)return [];
@@ -37,9 +56,9 @@ export function createPublicBooking({store,engine,tenant}){
  }
  // Materiais que a arena aluga pela página (ativos, com valor e marcados para a reserva online).
  const rentals=()=>b.rows('materiais').filter(x=>x.status!=='Inativo'&&x.online!=='Não'&&Number(x.value)>0).map(x=>({id:x.id,name:x.name,valueCents:Math.round(Number(x.value)*100),stock:Number(x.quantity)||0})).sort((a,c)=>a.name.localeCompare(c.name));
- const ownBookings=account=>{const policy=store.portal(tenant).cancel;return store.db.prepare('SELECT booking_id FROM public_bookings WHERE tenant_id=? AND account_id=? ORDER BY created_at DESC').all(tenant.id,account.id).map(row=>{
-  const booking=b.get('agenda',row.booking_id);if(!booking)return null;const invoice=b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===booking.id),refund=store.refunds.forBooking(booking.id),cancelled=booking.status==='Cancelado';
-  return {id:booking.id,materials:(booking.materials||[]).map(x=>({name:x.name,quantity:x.quantity})),court:b.get('quadras',booking.courtId)?.name,date:booking.date,start:booking.start,end:booking.end,value:booking.value,status:booking.status,
+ const ownBookings=account=>{releaseExpired();const policy=store.portal(tenant).cancel;return store.db.prepare('SELECT booking_id FROM public_bookings WHERE tenant_id=? AND account_id=? ORDER BY created_at DESC').all(tenant.id,account.id).map(row=>{
+  const booking=b.get('agenda',row.booking_id);if(!booking)return null;const invoice=invoiceOf(booking.id),hold=holdOf(booking.id),refund=store.refunds.forBooking(booking.id),cancelled=booking.status==='Cancelado';
+  return {id:booking.id,materials:(booking.materials||[]).map(x=>({name:x.name,quantity:x.quantity})),court:b.get('quadras',booking.courtId)?.name,date:booking.date,start:booking.start,end:booking.end,value:booking.value,status:booking.status,payment:hold?{mode:hold.mode,released:!!hold.released_at&&booking.status==='Cancelado',payUntil:hold.mode==='online'&&!hold.released_at&&booking.status==='Pendente'?hold.hold_until:null}:null,
    cancellation:cancellationFor(policy,booking),refund:refund?{status:refund.status,amountCents:refund.amount_cents,percent:refund.percent}:null,
    invoice:invoice?{id:invoice.id,status:invoice.status,checkoutUrl:!cancelled&&invoice.status==='pending'&&Date.parse(invoice.expiresAt)>Date.now()?invoice.checkoutUrl:null,payments:invoice.payments.map(p=>({id:p.id,status:p.status,method:p.method}))}:null};
  }).filter(Boolean);};
@@ -64,9 +83,14 @@ export function createPublicBooking({store,engine,tenant}){
   const offered=new Set(rentals().map(x=>x.id)),materials=Array.isArray(input.materials)?input.materials.filter(x=>Number(x?.quantity)>0):[];
   if(materials.length>20||materials.some(x=>!offered.has(x?.materialId)))throw fail('Material indisponível para aluguel online.');
   // Link and reservation are durable in the business database; a recovery lookup prevents an orphan on an interrupted master write.
+  // Forma de pagamento: definida pela arena ou escolhida pelo jogador. Sem Mercado Pago pronto, vira pagamento na arena.
+  const ready=b.payments.status().ready,pay=config.payment;let mode=pay.mode==='escolha'?(input.payment==='local'?'local':'online'):pay.mode;if(mode==='online'&&!ready)mode='local';
+  const holdUntil=mode==='online'?new Date(Date.now()+pay.holdMinutes*60000).toISOString():null;
+  const payNote=mode==='online'?' · Pagamento online pendente':' · Pagamento na arena';
   let link=store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id);
   if(!link)link=linkCustomer(account);
-  b.transaction(()=>{for(const x of chosen)if(!b.get('agenda',idOf(x.i)))b.saveRecord('agenda',{courtId:x.court.id,customerId:link.local_id,date:x.date,start:x.slot.start,end:x.slot.end,tariffId:x.slot.tariffId,kind:'Avulsa',status:'Pendente',materials:x.i===0?materials:[],notes:(notes?'Reserva online · '+notes:'Reserva online')+(many?` · ${x.i+1}/${chosen.length}`:'')},idOf(x.i));});
+  b.transaction(()=>{for(const x of chosen)if(!b.get('agenda',idOf(x.i)))b.saveRecord('agenda',{courtId:x.court.id,customerId:link.local_id,date:x.date,start:x.slot.start,end:x.slot.end,tariffId:x.slot.tariffId,kind:'Avulsa',status:'Pendente',materials:x.i===0?materials:[],notes:(notes?'Reserva online · '+notes:'Reserva online')+payNote+(many?` · ${x.i+1}/${chosen.length}`:'')},idOf(x.i));});
+  for(const x of chosen)store.db.prepare('INSERT OR IGNORE INTO booking_holds(tenant_id,booking_id,mode,hold_until) VALUES(?,?,?,?)').run(tenant.id,idOf(x.i),mode,holdUntil);
   for(const x of chosen){store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,idOf(x.i),keyOf(x.i),store.now());store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('booking-'+idOf(x.i),tenant.id,'','Nova reserva online',x.court.name+' · '+x.date+' · '+x.slot.start+'–'+x.slot.end,store.now());}
   return answer();
  }
@@ -84,11 +108,14 @@ export function createPublicBooking({store,engine,tenant}){
   store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('cancel-'+id,tenant.id,'','Reserva cancelada pelo cliente',`${court} · ${booking.date} · ${booking.start}–${booking.end}${refundText}`,store.now());
   return owned(account,id);
  }
- async function checkout(account,id){const booking=owned(account,id);if(booking.status==='Cancelado')throw fail('A reserva está cancelada.',409);return b.payments.createCheckout('agenda',id,account.id);}
+ async function checkout(account,id){const booking=owned(account,id);if(booking.status==='Cancelado')throw fail(booking.payment?.released?'O prazo para pagar esta reserva terminou e o horário foi liberado. Escolha o horário novamente.':'A reserva está cancelada.',409);
+  const hold=holdOf(id),online=hold?.mode==='online'&&!hold.released_at;
+  if(online&&Date.parse(hold.hold_until)<=Date.now())throw fail('O prazo para pagar esta reserva terminou. Escolha o horário novamente.',409);
+  return b.payments.createCheckout('agenda',id,account.id,online?{expiresAt:hold.hold_until}:{});}
  async function reconcile(account,id,paymentId){const booking=owned(account,id);if(!/^\d{1,30}$/.test(String(paymentId||'')))throw fail('Pagamento inválido.');const invoice=b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===id);if(!invoice)throw fail('A reserva não possui cobrança online.',409);
   // Do not let a public customer query arbitrary payments. Stored IDs or a payment whose external reference matches this invoice are required.
   if(!invoice.payments.some(x=>x.id===String(paymentId)))throw fail('Aguarde a notificação do Mercado Pago. A consulta estará disponível após o primeiro retorno confirmado.',409);
   await b.payments.reconcile(String(paymentId),account.id);return ownBookings(account).find(x=>x.id===booking.id);
  }
- return {availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
+ return {releaseExpired,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
 }
