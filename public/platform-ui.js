@@ -13,7 +13,7 @@ const brand=(href='/')=>`<a class="brand" href="${href}"><img src="/brand-mark.s
 let session={},csrf='',base='/api',timer;
 const portalMatch=location.pathname.match(/^\/reservar\/([a-z0-9-]+)$/),portalSlug=portalMatch?.[1];if(portalSlug)base=location.pathname+'/api';
 
-function notify(text,error=false){message.textContent=text;message.className='show'+(error?' error':'');clearTimeout(timer);timer=setTimeout(()=>message.className='',6500);}
+function notify(text,error=false){message.textContent=text;message.className='show'+(error?' error':'');clearTimeout(timer);timer=setTimeout(()=>message.className='',Math.max(6500,String(text).length*70));}
 const OFFLINE='Sem conexão com o servidor da plataforma. Verifique se ele está em execução e tente de novo.';
 async function api(path,body,method=body?'POST':'GET'){
  let res;try{res=await fetch(base+path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});}catch{throw new Error(OFFLINE);}
