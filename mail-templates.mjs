@@ -45,3 +45,9 @@ export function accessMail({purpose,name,link,entry,arena='',company=''}){
 export function memberAddedMail({name,company,link}){
  return {subject:`Acesso liberado à ${company} · Quadra Rápida`,...renderMail({preheader:`Agora você faz parte da equipe da ${company}.`,title:`Você agora faz parte da ${company}`,greeting:greet(name),paragraphs:[`Seu acesso à gestão da ${company} foi liberado no Quadra Rápida. Entre com o e-mail e a senha que você já usa.`],button:{label:'Abrir minhas arenas',url:link}})};
 }
+
+// Aviso interno para a LMD: alguém cadastrou uma arena e quer usar o Quadra Rápida.
+export function newLeadMail({arena,owner,email,phone='',city='',document='',link}){
+ const details=[`Arena: ${arena}`,`Responsável: ${owner}`,`E-mail: ${email}`,phone&&`Celular/WhatsApp: ${phone}`,city&&`Cidade: ${city}`,document&&`CPF/CNPJ: ${document}`].filter(Boolean);
+ return {subject:`Novo cadastro: ${arena} · Quadra Rápida`,...renderMail({preheader:`${owner} cadastrou a ${arena} e aguarda contato.`,title:'Nova arena quer usar o Quadra Rápida',greeting:'Olá, equipe LMD!',paragraphs:[`${owner} cadastrou a ${arena} e já confirmou o e-mail. A arena fica aguardando a licença no License Control.`,...details],button:{label:'Abrir no painel',url:link},note:'Enquanto a licença não sai, o cliente pode ver a demonstração por 7 dias.',footer:'Aviso automático do Quadra Rápida para a equipe comercial.'})};
+}

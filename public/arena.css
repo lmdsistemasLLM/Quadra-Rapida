@@ -458,3 +458,6 @@ input,textarea,select,[contenteditable=""],[contenteditable=true]{caret-color:au
 :root{--display:Poppins,Inter,system-ui,sans-serif;--body:Inter,system-ui,-apple-system,'Segoe UI',Arial,sans-serif}
 h1,h2,h3,h4{letter-spacing:-.015em}
 .topnav a,.topnav button,.topnav i{color:#dce8f6}
+/* Faixa da demonstração (arena fictícia, só leitura) */
+.demo-banner{margin:14px 24px 0;padding:12px 18px;border-radius:14px;background:linear-gradient(135deg,#e9f1fb,#dceafa);border:1px solid #bcd6f2;color:#04254f;font-size:14px;line-height:1.5}
+.demo-banner b{color:#034996}.demo-banner a{color:#034996;font-weight:700;margin-left:6px}
