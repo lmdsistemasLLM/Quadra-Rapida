@@ -13,6 +13,9 @@ import {createOnboarding,normalizeOnboarding,seedArena,formatAddress,sportOption
 import {LICENSE_SYNC_PATH} from './license-control.mjs';
 import {fail,readJSON,json,secureHeaders,assertOrigin} from './platform-security.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
+// O Bloco de Notas do Windows salva o .env com BOM (\uFEFF) no início, e o Node lê a primeira
+// variável com esse caractere grudado no nome (ex.: APP_PUBLIC_URL some). Corrige aqui.
+for(const key of Object.keys(process.env))if(key.startsWith('\uFEFF')){const clean=key.slice(1);if(process.env[clean]===undefined)process.env[clean]=process.env[key];delete process.env[key];}
 export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DIR||join(root,'data','platform'),publicUrl=process.env.APP_PUBLIC_URL||'',encryptionKey=process.env.PLATFORM_ENCRYPTION_KEY,secureCookies=process.env.NODE_ENV==='production',mode=process.env.PLATFORM_MODE||'production',fetchImpl=fetch,smtpFactory,cepLookup=lookupCep,requireEmailVerification=true,licenseSyncToken=process.env.LICENSE_SYNC_TOKEN||''}={}){
  if(requireEmailVerification!==true&&mode==='production')throw fail('A confirmação de e-mail só pode ser desligada na demonstração (PLATFORM_MODE=test).');
  if(!['production','test'].includes(mode))throw fail('PLATFORM_MODE deve ser production ou test.');
