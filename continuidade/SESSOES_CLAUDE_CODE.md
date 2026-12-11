@@ -70,6 +70,7 @@ Pedido: "hoje só paga online e nada off", controle de caixa e módulos que o ad
 
 - Página do jogador: dias e horários menores, setinha "Ver horários" em cada quadra, setas para passar os dias (até o limite da arena), horários com cantos retos.
 - PDV: quantidade digitada no item; comanda por número ou nome da pessoa; vários pedidos na mesma mesa (um por pessoa, campo `person`); "Pagar parte" (`POST /api/pedidos-lanchonete/:id/pagar-parte`, cria um pedido Recebido com os itens escolhidos e divide taxa, desconto e acréscimo na proporção, tudo numa transação); acréscimo em R$ ou % com motivo (`surcharge`, `surchargeReason`).
+- Várias pessoas na mesma comanda/mesa: botão "Pessoa" no PDV escolhe de quem são os próximos itens (cada linha guarda `person`); em "Pagar parte", "Tudo de: João" seleciona os itens da pessoa. Taxa, desconto e acréscimo proporcionais arredondados ao centavo.
 - Lista de pedidos: busca (cliente, comanda, mesa, nome, produto), De/Até, tipo e situação; "alterar" num pedido aberto abre direto no PDV; comandas sem grade de números automáticos; colunas Comanda/Mesa e Itens.
 
 ## Como o trabalho foi verificado (repita nas próximas mudanças)

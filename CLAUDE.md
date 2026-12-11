@@ -37,7 +37,7 @@ O projeto nasceu reconstruindo as funções do Quadra Fácil (sistema.quadrafaci
 ```
 npm ci
 npm run check          # sintaxe de todos os arquivos
-npm test               # 107 testes (node --test tests/*.test.mjs)
+npm test               # 108 testes (node --test tests/*.test.mjs)
 npm run demo:start     # demonstração em http://127.0.0.1:3100 (fica no ar sem terminal aberto)
 npm run demo:status | demo:stop
 npm run review:arena   # revisão Playwright da gestão e da página de reservas (22 verificações)

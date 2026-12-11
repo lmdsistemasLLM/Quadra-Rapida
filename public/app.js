@@ -159,7 +159,7 @@ function pageDefinition(){
  return moduleMap[state.route];
 }
 // Pedidos da lanchonete: onde foi (comanda, mesa…) e texto usado na busca.
-function orderTarget(row){const where=row.orderType==='Comanda'?'Comanda '+row.comanda:row.orderType==='Mesa'?(get('mesas-lanchonete',row.tableId)?.name||'Mesa'):row.orderType||(row.tableId?get('mesas-lanchonete',row.tableId)?.name||'Mesa':'Balcão');return where+(row.person?' · '+row.person:'');}
+function orderTarget(row){const where=row.orderType==='Comanda'?'Comanda '+row.comanda:row.orderType==='Mesa'?(get('mesas-lanchonete',row.tableId)?.name||'Mesa'):row.orderType||(row.tableId?get('mesas-lanchonete',row.tableId)?.name||'Mesa':'Balcão');const people=[...new Set([row.person,...(row.items||[]).map(x=>x.person)].filter(Boolean))];return where+(people.length?' · '+people.join(', '):'');}
 function orderSearchText(row){return [orderTarget(row),get('clientes',row.customerId)?.name,row.payment,row.status,row.notes,displayDate(row.date),money(row.value),...(row.items||[]).map(x=>x.name||get('produtos-lanchonete',x.productId)?.name)].filter(Boolean).join(' ');}
 function listFilters(def){
  if(def.key==='pedidos-lanchonete'){const f=state.filters;

@@ -1159,3 +1159,12 @@ dialog.cx-dialog .cx-stats{grid-template-columns:repeat(auto-fit,minmax(130px,1f
 .order-filters .order-search{flex:1 1 260px}
 .order-filters{justify-content:flex-start!important}
 .order-filters .order-search input{width:100%!important;max-width:none!important}
+/* PDV: várias pessoas na mesma comanda/mesa. */
+.px-who-tag{color:var(--px-accent)!important;font-weight:700}
+.px-who-tag i{font-size:10px}
+.px-people-list button.is-current{border-color:var(--brand);background:var(--brand-50)}
+.px-people-list i{background:var(--brand-50)!important;color:var(--brand)!important}
+.px-split-people{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
+.px-split-people span{font-size:12px;font-weight:800;color:var(--text-3)}
+.px-split-people button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:700 13px/1 var(--body);color:var(--text-2);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.px-split-people button[aria-pressed=true]{border-color:var(--brand);background:var(--brand-50);color:var(--brand)}

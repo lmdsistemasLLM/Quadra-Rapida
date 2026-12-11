@@ -110,3 +110,18 @@ test('comanda por nome, vários pedidos na mesa, acréscimo e pagar parte com ta
  assert.equal((await f.admin(`/pedidos-lanchonete/${maria.id}/pagar-parte`,{items:[{id:maria.items[0].id,quantity:1}],payment:'Dinheiro'})).status,409);
  const still=(await f.admin('/records/pedidos-lanchonete')).data.find(x=>x.id===maria.id);assert.equal(still.items[0].quantity,2);assert.equal(still.value,32);
 });
+
+test('várias pessoas na mesma comanda: cada item guarda de quem é e a pessoa paga só o dela',async t=>{
+ const f=await fixture(t);
+ const cerveja=(await f.save('produtos-lanchonete',{name:'Cerveja',value:12,stockControl:'Não',status:'Ativo'})).data;
+ const batata=(await f.save('produtos-lanchonete',{name:'Batata',value:35,stockControl:'Não',status:'Ativo'})).data;
+ const o=(await f.save('pedidos-lanchonete',{orderType:'Comanda',comanda:'Turma do João',date:'2026-12-11',status:'Aberto',serviceFee:8.1,items:[{productId:cerveja.id,quantity:2,person:'João'},{productId:batata.id,quantity:1,person:' Maria '},{productId:cerveja.id,quantity:1,person:'Pedro'}]})).data;
+ assert.deepEqual(o.items.map(x=>x.person),['João','Maria','Pedro']);
+ // Ao lançar mais itens, as linhas já gravadas mantêm o nome.
+ const more=(await f.save('pedidos-lanchonete',{...o,items:[...o.items.map(x=>({id:x.id,productId:x.productId,quantity:x.quantity})),{productId:cerveja.id,quantity:1,person:'Lucas'}]},o.id)).data;
+ assert.deepEqual(more.items.map(x=>x.person),['João','Maria','Pedro','Lucas']);
+ const maria=more.items.find(x=>x.person==='Maria');
+ const part=(await f.admin(`/pedidos-lanchonete/${o.id}/pagar-parte`,{items:[{id:maria.id,quantity:1}],payment:'Pix',person:'Maria'})).data;
+ assert.equal(part.paid.items[0].person,'Maria');assert.equal(part.paid.serviceFee,3.42,'taxa proporcional: 8,10 × 35/83');
+ assert.equal(part.paid.value,38.42);assert.equal(part.remaining.items.length,3);assert.equal(part.remaining.serviceFee,4.68);
+});
