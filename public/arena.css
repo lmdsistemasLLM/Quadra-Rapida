@@ -969,10 +969,12 @@ dialog.cv-dialog .dialog-header{margin:0 -16px;background:#fff}
 .px-idle-feat{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(980px,calc(100% - 40px));text-align:center}
 .px-idle-feat>span{display:inline-block;margin-bottom:10px;color:#fff;font:800 12px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;background:rgba(4,20,45,.6);padding:6px 12px;border-radius:999px}
 .px-idle-feat>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.px-idle-feat figure{margin:0;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.94);border-radius:16px;padding:8px;box-shadow:0 10px 30px -10px rgba(0,0,0,.45);text-align:left;animation:px-rise .6s ease both}
-.px-idle-feat figure:nth-child(2){animation-delay:.1s}.px-idle-feat figure:nth-child(3){animation-delay:.2s}.px-idle-feat figure:nth-child(4){animation-delay:.3s}
+.px-feat{margin:0;border:0;cursor:pointer;font:inherit;justify-content:flex-start;transition:transform .15s,box-shadow .15s;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.94);border-radius:16px;padding:8px;box-shadow:0 10px 30px -10px rgba(0,0,0,.45);text-align:left;animation:px-rise .6s ease both}
+.px-feat:nth-child(2){animation-delay:.1s}.px-feat:nth-child(3){animation-delay:.2s}.px-feat:nth-child(4){animation-delay:.3s}
+.px-feat:hover{transform:translateY(-3px);box-shadow:0 16px 36px -12px rgba(0,0,0,.55)}
+.px-feat>i{margin-left:auto;width:30px;height:30px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font-size:13px;flex:none}
 .px-idle-feat img{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none}
-.px-idle-feat figcaption{display:flex;flex-direction:column;min-width:0}
+.px-feat>span{display:flex;flex-direction:column;min-width:0}
 .px-idle-feat b{color:var(--text);font-size:14px;line-height:1.2}
 .px-idle-feat small{color:var(--brand);font-weight:800;font-size:13px}
 @keyframes px-rise{from{opacity:0;transform:translateY(12px)}}
@@ -988,9 +990,12 @@ dialog.cv-dialog .dialog-header{margin:0 -16px;background:#fff}
 .px-done-card .px-buttons{margin-top:18px}
 .px-done-card .px-finish small{opacity:.75;font-weight:600}
 @keyframes px-pop{from{opacity:0;transform:scale(.94)}}
-@media (prefers-reduced-motion:reduce){.px-idle-feat figure,.px-done-card{animation:none}}
+.px-idle-feat>div{position:relative}
+@media (prefers-reduced-motion:reduce){.px-feat,.px-done-card{animation:none}}
 @media (max-width:960px){.px-who{display:none}.px-idle-feat{display:none}.px-idle-arena{top:14px;left:14px;font-size:15px}.px-done-card .px-buttons{flex-direction:column}}
 @media (max-height:700px){.px-idle-feat{display:none}}
 .px-line-info.is-edit{cursor:pointer;border-radius:8px}
 .px-line-info.is-edit:hover b{color:var(--px-accent);text-decoration:underline}
 .demo-banner.is-edit{background:linear-gradient(135deg,#fff6df,#ffedc2);border-color:#f1cf86;color:#5c3d00}
+.px-feat>span{flex:1;min-width:0}
+.px-feat b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
