@@ -979,3 +979,24 @@ input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 .portal .court-card .slot:hover{transform:none}
 @media (min-width:900px){.portal:not([data-template=vitrine]) .court-card.has-photo{padding:0 18px 16px 0;column-gap:18px}.portal:not([data-template=vitrine]) .court-card.has-photo>header{margin-top:16px}.portal:not([data-template=vitrine]) .court-photos{margin:0;min-height:180px}}
 .portal[data-template=vitrine] .court-card .slot{border-radius:999px}
+/* Setinha para abrir os horários de cada quadra e setas para passar os dias (11/12). */
+.portal .court-card>header{margin-bottom:0}
+.portal .court-card.open>header{margin-bottom:10px}
+.court-toggle,.court-toggle:hover{--bg:transparent;--fg:inherit;display:flex;align-items:center;gap:10px;width:100%;padding:0;border-radius:12px;text-align:left;white-space:normal;box-shadow:none;transform:none;font:inherit}
+.court-toggle>div{flex:1;min-width:0}
+.court-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.court-caret{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 12px;border-radius:999px;background:var(--surface-2);box-shadow:inset 0 0 0 1px rgba(4,37,79,.1);font-size:12px;font-weight:700;color:var(--ink)}
+.court-caret em{font-style:normal}
+.court-caret i,.court-toggle>.court-caret>i:last-child{width:auto;height:auto;margin:0;background:none;color:inherit;font-size:16px;transition:transform .25s var(--ease)}
+.court-card.open .court-caret i{transform:rotate(180deg)}
+.court-toggle:hover .court-caret{background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.portal .court-toggle:hover .court-caret{box-shadow:inset 0 0 0 1.5px var(--arena-color)}
+.court-slots[hidden]{display:none}
+.day-nav{display:flex;align-items:center;gap:6px}
+.day-nav .day-strip{flex:1;min-width:0}
+.day-arrow,.day-arrow:hover{--bg:var(--surface);--fg:var(--ink);flex:none;width:34px;height:34px;padding:0;margin-bottom:6px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(4,37,79,.14)}
+.day-arrow i{font-size:18px}
+.day-arrow:disabled{opacity:.3}
+.day-nav.fits .day-arrow{display:none}
+@media (max-width:420px){.court-caret em{display:none}.court-caret{padding:7px}}
+.portal .courts{align-items:start}
