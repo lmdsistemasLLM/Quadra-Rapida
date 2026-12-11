@@ -95,7 +95,7 @@ export const lineLabel=x=>[x.name,x.variantName].filter(Boolean).join(' · ');
 export const optionsLabel=x=>(x.options||[]).map(o=>`${o.fraction||''}${o.quantity>1?o.quantity+'× ':''}${o.name}`).join(', ');
 export const orderSubtotal=items=>money((items||[]).reduce((s,x)=>s+cents(x.unitPrice)*x.quantity,0)/100);
 
-export const PDV_DEFAULTS={mode:'Balcão',requireTarget:false,askCustomer:'Opcional',serviceFee:10,allowNegativeStock:false,discountMax:10,cardSize:'M',showPhotos:true,theme:'claro',shortcuts:true,comandas:50,idleSeconds:60,idleTitle:'Caixa livre',autoFullscreen:false};
+export const PDV_DEFAULTS={mode:'Balcão',requireTarget:false,askCustomer:'Opcional',serviceFee:10,allowNegativeStock:false,discountMax:10,cardSize:'M',showPhotos:true,theme:'claro',shortcuts:true,comandas:50,idleSeconds:60,idleTitle:'Caixa livre',autoFullscreen:false,idleOnOpen:false,showFeatured:true};
 export function normalizePdvConfig(input={}){
  const c={...PDV_DEFAULTS};
  if(ORDER_TYPES.includes(input.mode))c.mode=input.mode;
@@ -112,5 +112,7 @@ export function normalizePdvConfig(input={}){
  const idle=Number(input.idleSeconds??c.idleSeconds);if(!Number.isInteger(idle)||idle<0||idle>3600)throw err('Tempo para "Caixa livre" inválido.');c.idleSeconds=idle;
  c.idleTitle=text(input.idleTitle,40)||'Caixa livre';
  c.autoFullscreen=yes(input.autoFullscreen);
+ c.idleOnOpen=yes(input.idleOnOpen);
+ c.showFeatured=input.showFeatured===undefined?true:yes(input.showFeatured);
  return c;
 }
