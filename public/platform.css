@@ -978,7 +978,7 @@ input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 .portal .court-card .slot small{font-size:11px}
 .portal .court-card .slot:hover{transform:none}
 @media (min-width:900px){.portal:not([data-template=vitrine]) .court-card.has-photo{padding:0 18px 16px 0;column-gap:18px}.portal:not([data-template=vitrine]) .court-card.has-photo>header{margin-top:16px}.portal:not([data-template=vitrine]) .court-photos{margin:0;min-height:180px}}
-.portal[data-template=vitrine] .court-card .slot{border-radius:999px}
+.portal[data-template=vitrine] .court-card .slot{border-radius:10px}
 /* Setinha para abrir os horários de cada quadra e setas para passar os dias (11/12). */
 .portal .court-card>header{margin-bottom:0}
 .portal .court-card.open>header{margin-bottom:10px}
