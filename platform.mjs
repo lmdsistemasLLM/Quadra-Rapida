@@ -12,7 +12,7 @@ import {citiesOf} from './geo.mjs';
 import {describePolicy} from './portal-policy.mjs';
 import {createOnboarding,normalizeOnboarding,seedArena,formatAddress,sportOptions,floorOptions,states,weekDays,MAX_COURTS} from './onboarding.mjs';
 import {LICENSE_SYNC_PATH} from './license-control.mjs';
-import {DEMO_INPUT,topUpDemo} from './demo-arena.mjs';
+import {DEMO_INPUT,topUpDemo,seedDemoContent,demoPortal,demoImage} from './demo-arena.mjs';
 import {newLeadMail} from './mail-templates.mjs';
 import {fail,readJSON,json,secureHeaders,assertOrigin} from './platform-security.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -55,7 +55,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
  // Demonstração: cria a arena fictícia uma vez e mantém a agenda dela sempre com reservas nos próximos dias.
  // Criada só quando alguém pede a demonstração; a agenda é completada uma vez por dia.
  let demoDay='';
- async function demo(){const {tenant:t,created}=store.demoTenant();const e=await engine(t);const today=new Date().toISOString().slice(0,10);if(created||!e.business.rows('quadras').length)seedArena(e.business,normalizeOnboarding(DEMO_INPUT));if(demoDay!==today){topUpDemo(e.business);demoDay=today;}return {t,e};}
+ async function demo(){const {tenant:t,created}=store.demoTenant();const e=await engine(t);const today=new Date().toISOString().slice(0,10);if(created||!e.business.rows('quadras').length)seedArena(e.business,normalizeOnboarding(DEMO_INPUT));const fresh=seedDemoContent(e.business);if(fresh||!store.portal(t).published){store.savePortal({id:'system'},t,demoPortal(t.name));store.savePortalImage({id:'system'},t,'cover',demoImage('capa.jpg'));}if(fresh||demoDay!==today){topUpDemo(e.business);demoDay=today;}return {t,e};}
  // Aviso para a LMD quando um cadastro novo confirma o e-mail (ou na hora, quando a confirmação está desligada).
  function notifyLead(t){if(!t||t.is_demo||t.lead_notified_at)return;const emails=store.leadRecipients().emails||[];db.prepare('UPDATE tenants SET lead_notified_at=? WHERE id=?').run(new Date().toISOString(),t.id);if(!emails.length)return;let origin='';try{origin=publicUrl||localUrl();}catch{}const owner=store.accountById(t.owner_id),p=onboarding.profile(t.id);const phone=p?.phone?'('+p.phone.slice(0,2)+') '+p.phone.slice(2,-4)+'-'+p.phone.slice(-4):'';const mail=newLeadMail({arena:t.name,owner:owner?.name||'',email:owner?.email||'',phone,city:p?[p.city,p.state].filter(Boolean).join('/'):'',document:t.cnpj?formatarDocumento(t.cnpj):'',link:origin+'/admin'});for(const to of emails)integrations.enqueue(to,mail.subject,mail.text,mail.html);store.audit('system','lead_notified',t.id);void integrations.flush().catch(()=>{});}
  function csrf(req,session){if(!session)throw fail('Entre para continuar.',401);if(req.method!=='GET'&&req.headers['x-csrf-token']!==session.csrf)throw fail('Sessão inválida. Atualize a página.',403);return session.account;}
@@ -108,14 +108,15 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
    if(!secret||secret.length!==pixHook[2].length||!timingSafeEqual(Buffer.from(secret),Buffer.from(pixHook[2])))throw fail('Aviso não reconhecido.',404);
    const e=await engine(t);json(res,200,await e.business.pix.webhook(await readJSON(req)));return;}
   const publicMatch=path.match(/^\/reservar\/([a-z0-9-]+)(\/api(?:\/.*)?)?$/);
-  if(publicMatch){const t=store.bySlug(publicMatch[1]);const suffix=publicMatch[2];
+  if(publicMatch){let t=store.bySlug(publicMatch[1]);if(!t&&publicMatch[1]==='demonstracao')t=(await demo()).t;const suffix=publicMatch[2];
    // Prévia para o dono/administrador da arena: funciona mesmo sem publicar, só leitura, e pode abrir dentro da gestão.
-   const preview=url.searchParams.get('previa')==='1'&&t&&store.accessible(t);
-   if(preview){const owner=store.authenticate(req);if(!owner)throw fail('Entre na gestão da arena para ver a prévia.',401);store.requireMember(owner.account,t,{admin:true});
-    res.setHeader('X-Frame-Options','SAMEORIGIN');res.setHeader('Content-Security-Policy',String(res.getHeader('Content-Security-Policy')).replace("frame-ancestors 'none'","frame-ancestors 'self'"));
+   // A página da demonstração é pública e funciona como prévia: dá para ver tudo, mas não entrar nem reservar.
+   const preview=t&&(t.is_demo||url.searchParams.get('previa')==='1'&&store.accessible(t));
+   if(preview){if(t.is_demo){if(!store.portal(t).published)await demo();}else{const owner=store.authenticate(req);if(!owner)throw fail('Entre na gestão da arena para ver a prévia.',401);store.requireMember(owner.account,t,{admin:true});}
+    if(url.searchParams.get('previa')==='1'){res.setHeader('X-Frame-Options','SAMEORIGIN');res.setHeader('Content-Security-Policy',String(res.getHeader('Content-Security-Policy')).replace("frame-ancestors 'none'","frame-ancestors 'self'"));}
     if(!suffix){if(!['GET','HEAD'].includes(req.method))throw fail('Método inválido.',405);await serveFile(req,res,'/platform.html');return;}
-    const action=suffix.slice(4);if(req.method!=='GET'||!(['/session','/availability'].includes(action)||/^\/photo\//.test(action)))throw fail('Na prévia não é possível entrar nem reservar.',403);
-    if(action==='/session'){const portal=store.portal(t);json(res,200,{user:null,csrf:null,preview:true,portal:{...portal,policyText:describePolicy(portal.cancel)},name:t.name,emailVerificationRequired:requireEmailVerification});return;}
+    const action=suffix.slice(4);if(req.method!=='GET'||!(['/session','/availability'].includes(action)||/^\/photo\//.test(action)))throw fail(t.is_demo?'Na demonstração não é possível entrar nem reservar.':'Na prévia não é possível entrar nem reservar.',403);
+    if(action==='/session'){const portal=store.portal(t);json(res,200,{user:null,csrf:null,preview:true,demo:!!t.is_demo,portal:{...portal,policyText:describePolicy(portal.cancel)},name:t.name,emailVerificationRequired:requireEmailVerification});return;}
     const e=t.is_demo?(await demo()).e:await engine(t),booking=createPublicBooking({store,engine:e,tenant:t});const pic=action.match(/^\/photo\/([a-zA-Z0-9-]+)$/);if(pic&&req.method==='GET'){const row=booking.photo(pic[1]);if(!row)throw fail('Foto não encontrada.',404);res.writeHead(200,{'Content-Type':row.mime,'Cache-Control':'public, max-age=86400'});res.end(Buffer.from(row.data));return;}json(res,200,{courts:booking.availability(url.searchParams.get('date')),materials:booking.rentals(),paymentReady:booking.paymentReady(),paymentProvider:booking.provider()});return;}
    if(!t||!store.portal(t).published||!store.accessible(t)){if(!suffix&&['GET','HEAD'].includes(req.method)){await serveFile(req,res,'/reserva-indisponivel.html',404);return;}throw fail('Página de reservas indisponível.',404);}if(!suffix){if(!['GET','HEAD'].includes(req.method))throw fail('Método inválido.',405);await serveFile(req,res,'/platform.html');return;}
    assertOrigin(req);const session=store.authenticate(req,t.id),action=suffix.slice(4);if(action==='/session'&&req.method==='GET'){const portal=store.portal(t);json(res,200,{user:store.safeAccount(session?.account),csrf:session?.csrf||null,portal:{...portal,policyText:describePolicy(portal.cancel)},name:t.name,emailVerificationRequired:requireEmailVerification});return;}
