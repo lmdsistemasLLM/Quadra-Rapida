@@ -9,6 +9,7 @@ import {modules,moduleMap,settings,openingHours,summarizeReport} from './modules
 import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 import {createPixService} from './pixpdv.mjs';
+import {importCustomers} from './customer-import.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
  const relative=paths.relative(paths.resolve(directory),paths.resolve(filename));
@@ -60,6 +61,7 @@ export async function createApp({databasePath=join(root,'data','quadrafacil.sqli
  db.exec('CREATE TABLE IF NOT EXISTS record_photos(id TEXT PRIMARY KEY,module TEXT NOT NULL,record_id TEXT NOT NULL,position INTEGER NOT NULL,mime TEXT NOT NULL,data BLOB NOT NULL,created_at TEXT NOT NULL);CREATE INDEX IF NOT EXISTS record_photos_record ON record_photos(module,record_id,position)');
  const PHOTO_LIMIT={quadras:4,materiais:2,'produtos-lanchonete':2};
  const photos={
+  covers:module=>{const out={};for(const x of db.prepare('SELECT id,record_id FROM record_photos WHERE module=? ORDER BY position,created_at').all(module))out[x.record_id]??=x.id;return out;},
   list:(module,id)=>db.prepare('SELECT id FROM record_photos WHERE module=? AND record_id=? ORDER BY position,created_at').all(module,id).map(x=>x.id),
   file:id=>db.prepare('SELECT module,record_id,mime,data FROM record_photos WHERE id=?').get(String(id)),
   add(module,id,dataUrl){
@@ -264,6 +266,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     }
     if(user.role==='Consulta'&&req.method!=='GET')throw fail('Sua permissão permite apenas consulta.',403);
     const photoFile=path.match(/^\/api\/photos\/file\/([a-zA-Z0-9-]+)$/);if(photoFile&&req.method==='GET'){const row=photos.file(photoFile[1]);if(!row)throw fail('Foto não encontrada.',404);res.writeHead(200,{'Content-Type':row.mime,'Cache-Control':'private, max-age=86400'});res.end(Buffer.from(row.data));return;}
+    const photoCovers=path.match(/^\/api\/photos\/(quadras|materiais|produtos-lanchonete)$/);if(photoCovers&&req.method==='GET'){json(res,200,photos.covers(photoCovers[1]));return;}
     const photoRoute=path.match(/^\/api\/photos\/(quadras|materiais|produtos-lanchonete)\/([a-zA-Z0-9-]+)(?:\/([a-zA-Z0-9-]+))?$/);
     if(photoRoute){const [,module,id,photoId]=photoRoute;if(req.method==='GET'&&!photoId){json(res,200,photos.list(module,id));return;}
      if(req.method==='POST'&&!photoId){const input=await readBody(req);const list=photos.add(module,id,input.dataUrl);audit(user.id,'photo_add',module,id);json(res,201,list);return;}
@@ -320,6 +323,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
        audit(user.id,'create','cobrancas-socios',id);created++;
       }return{created,skipped};
      });json(res,200,result);return;
+    }
+    if(path==='/api/customers/import'&&req.method==='POST'){
+     const input=await readBody(req);
+     if(!Array.isArray(input.records)||!input.records.length||input.records.length>1000)throw fail('Envie entre 1 e 1000 clientes por vez.');
+     if(input.records.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw fail('Linhas inválidas.');
+     const dryRun=input.dryRun===true,run=()=>importCustomers({rows:input.records,existing:rows('clientes'),update:input.update===true,dryRun,save:(data,id)=>{const saved=saveRecord('clientes',data,id);audit(user.id,id?'import_update':'import','clientes',saved.id);return saved;}});
+     json(res,dryRun?200:201,dryRun?run():transaction(run));return;
     }
     if(path==='/api/products/import'&&req.method==='POST'){
      const input=await readBody(req);

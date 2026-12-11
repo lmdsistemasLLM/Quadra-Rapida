@@ -63,7 +63,7 @@ export function seedDemoContent(business){
  const existing=business.rows('clientes');
  for(const [i,[name,birth]] of PEOPLE.entries()){
   const old=existing.find(c=>c.name===name);
-  const data={name,kind:'Pessoa física',document:fakeCpf(i+3),email:slug(name)+'@exemplo.invalid',phone:'(11) 9'+String(8100+i*37).padStart(4,'0')+'-'+String(1000+i*731).slice(-4),birth,zip:'0131'+String(i).padStart(1,'0')+'-100',address:['Rua das Palmeiras','Avenida Atlântica','Rua do Sol','Alameda Santos'][i%4],number:String(100+i*13),district:['Centro','Vila Mariana','Pinheiros','Moema'][i%4],city:'São Paulo',state:'SP',notes:i%3===0?'Prefere horários à noite.':'',status:'Ativo'};
+  const data={name,kind:'Pessoa física',document:fakeCpf(i+3),email:slug(name)+'@exemplo.invalid',phone:'(11) 9'+String(8100+i*37).padStart(4,'0')+'-'+String(1000+i*731).slice(-4),birth,zip:'013'+String(10+i%90)+'-100',address:['Rua das Palmeiras','Avenida Atlântica','Rua do Sol','Alameda Santos'][i%4],number:String(100+i*13),district:['Centro','Vila Mariana','Pinheiros','Moema'][i%4],city:'São Paulo',state:'SP',notes:i%3===0?'Prefere horários à noite.':'',status:'Ativo'};
   save('clientes',old?{...old,...data}:data,old?.id);
  }
  const customers=business.rows('clientes');const c=n=>customers[n%customers.length];

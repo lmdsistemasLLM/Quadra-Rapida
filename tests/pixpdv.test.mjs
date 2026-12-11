@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID,createHmac} from 'node:crypto';
 import {createPlatform} from '../platform.mjs';
+import {cpfFor} from './cpf-teste.mjs';
 
 const password='Senha-Teste-2026';
 const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});};
@@ -43,7 +44,7 @@ async function fixture(t){
  const saved=await owner.request(app+'/integrations/pixpdv',{environment:'sandbox',cnpj:'11.222.333/0001-81',token:TOKEN,secretKey:SECRET,enabled:true},'PUT');assert.equal(saved.status,200,JSON.stringify(saved.data));
  const current=(await owner.request(app+'/portal')).data;assert.equal(current.pixReady,true,JSON.stringify(current.pixReasons));
  assert.equal((await owner.request(app+'/portal',{...current,published:true,payment:{mode:'online',holdMinutes:15,provider:'pixpdv'}},'PUT')).status,200);
- const player=client();await player.request(portal+'/session');await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password});await player.request(portal+'/login',{email:'jogador@example.com',password});
+ const player=client();await player.request(portal+'/session');await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password,profile:{document:cpfFor('jogador@example.com'),phone:'11987654321'}});await player.request(portal+'/login',{email:'jogador@example.com',password});
  const engine=await server.platform.engine(tenant);
  const reserve=async()=>{const courts=(await player.request(portal+'/availability?date='+day(3))).data.courts,s=courts[0].slots[0];const r=await player.request(portal+'/bookings',{date:day(3),courtId:courts[0].id,start:s.start,tariffId:s.tariffId,idempotencyKey:randomUUID()});assert.equal(r.status,201,JSON.stringify(r.data));return r.data;};
  return {store,owner,player,app,portal,engine,tenant,calls,setStatus:v=>{pixStatus=v;},reserve,origin,refund,mpRefunds:server.platform.mpRefunds};
