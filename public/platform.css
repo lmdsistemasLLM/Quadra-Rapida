@@ -956,3 +956,26 @@ input.switch:disabled{opacity:.55;cursor:not-allowed}
 input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 .module-defaults{margin-top:14px}
 .module-defaults summary{cursor:pointer;color:var(--text-2);font-size:13.5px;margin-bottom:10px}
+/* Página de reservas compacta (11/12): dias e horários menores, mais horários por linha. */
+.portal .section-head{margin-bottom:12px}
+.portal .day-strip{gap:6px;padding:2px 2px 8px}
+.portal .day{width:54px;padding:6px 0 7px;border-radius:14px;gap:0}
+.portal .day small{font-size:10px;letter-spacing:.04em}
+.portal .day b{font-size:18px;line-height:1.15}
+.portal .day em{font-size:10px}
+.portal .day[aria-pressed=true]{box-shadow:0 8px 16px -10px rgba(4,37,79,.8)}
+.portal .court-card{padding:16px 18px}
+.portal .court-card.has-photo{padding-top:0}
+.portal .court-photos{margin:0 -18px 14px}
+.portal .court-card>header{gap:10px;margin-bottom:10px}
+.portal .court-card .court-badge{width:36px;height:36px;border-radius:11px;font-size:18px}
+.portal .court-card h3{font-size:16px}
+.portal .slot-group+.slot-group{margin-top:8px}
+.portal .slot-group>span{font-size:11px;margin-bottom:5px}
+.portal .slot-grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.portal .court-card .slot{padding:6px 8px;border-radius:10px;gap:0;justify-items:center;text-align:center}
+.portal .court-card .slot b{font-size:14px;letter-spacing:-.01em}
+.portal .court-card .slot small{font-size:11px}
+.portal .court-card .slot:hover{transform:none}
+@media (min-width:900px){.portal:not([data-template=vitrine]) .court-card.has-photo{padding:0 18px 16px 0;column-gap:18px}.portal:not([data-template=vitrine]) .court-card.has-photo>header{margin-top:16px}.portal:not([data-template=vitrine]) .court-photos{margin:0;min-height:180px}}
+.portal[data-template=vitrine] .court-card .slot{border-radius:999px}
