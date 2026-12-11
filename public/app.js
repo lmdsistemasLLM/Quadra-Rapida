@@ -133,10 +133,12 @@ function renderView(){
  if(routeLabel(state.route)){view.innerHTML=pendingPage();return;}
  view.innerHTML=pageHeader(state.route,'Página não encontrada')+'<div class="notice"><a href="#dashboard">Voltar ao início</a></div>';
 }
-const listColumns={quadras:['name','floor','sport','sports','covered','position','online'],clientes:['name','email','phone','telephone','cityState'],materiais:['name','online','value'],tarifas:['rateType','kind','name','courtId','courtSport','timeRange','duration','days','value'],usuarios:['name','createdAt','lastLogin']};
-const columnNames={name:'Nome',floor:'Piso',sport:'Esporte Principal',sports:'Esportes',covered:'Coberta',position:'Posição',online:'Exibida na Reserva Online',cityState:'Cidade/Estado',rateType:'Tipo',courtSport:'Esporte',timeRange:'Horário',duration:'Duração',days:'Dia',createdAt:'Data do Cadastro',lastLogin:'Último Acesso'};
+const listColumns={'pedidos-lanchonete':['date','target','customerId','itemsSummary','value','status'],quadras:['name','floor','sport','sports','covered','position','online'],clientes:['name','email','phone','telephone','cityState'],materiais:['name','online','value'],tarifas:['rateType','kind','name','courtId','courtSport','timeRange','duration','days','value'],usuarios:['name','createdAt','lastLogin']};
+const columnNames={target:'Comanda / Mesa',itemsSummary:'Itens',name:'Nome',floor:'Piso',sport:'Esporte Principal',sports:'Esportes',covered:'Coberta',position:'Posição',online:'Exibida na Reserva Online',cityState:'Cidade/Estado',rateType:'Tipo',courtSport:'Esporte',timeRange:'Horário',duration:'Duração',days:'Dia',createdAt:'Data do Cadastro',lastLogin:'Último Acesso'};
 function columns(def){return listColumns[def.key]||def.columns;}
 function cellValue(def,key,row){
+ if(def.key==='pedidos-lanchonete'&&key==='target')return orderTarget(row);
+ if(key==='itemsSummary'){const items=row.items||[];return items.slice(0,3).map(x=>`${x.quantity}× ${x.name||get('produtos-lanchonete',x.productId)?.name||'Produto'}`).join(', ')+(items.length>3?` +${items.length-3}`:'')||'-';}
  if(key==='cityState')return [row.city,row.state].filter(Boolean).join(' - ')||'-';
  if(key==='rateType')return 'Hora';if(key==='courtSport')return get('quadras',row.courtId)?.sport||'-';if(key==='timeRange')return `Das ${row.start} às ${row.end}`;
  if(['phone','telephone'].includes(key)&&row[key]){const d=String(row[key]).replace(/\D/g,'');if(d.length===10||d.length===11)return '('+d.slice(0,2)+') '+d.slice(2,-4)+'-'+d.slice(-4);}if(key==='duration')return row.duration||'-';if(key==='days')return row.days?.length?row.days.join(', '):'Todos';if(key==='sports')return row.sports?.length?row.sports.join(', '):row.sport||'-';
@@ -153,7 +155,13 @@ function pageDefinition(){
  if(state.route==='socios')return moduleMap[state.tab||'socios']||moduleMap.socios;
  return moduleMap[state.route];
 }
+// Pedidos da lanchonete: onde foi (comanda, mesa…) e texto usado na busca.
+function orderTarget(row){const where=row.orderType==='Comanda'?'Comanda '+row.comanda:row.orderType==='Mesa'?(get('mesas-lanchonete',row.tableId)?.name||'Mesa'):row.orderType||(row.tableId?get('mesas-lanchonete',row.tableId)?.name||'Mesa':'Balcão');return where+(row.person?' · '+row.person:'');}
+function orderSearchText(row){return [orderTarget(row),get('clientes',row.customerId)?.name,row.payment,row.status,row.notes,displayDate(row.date),money(row.value),...(row.items||[]).map(x=>x.name||get('produtos-lanchonete',x.productId)?.name)].filter(Boolean).join(' ');}
+function periodRange(kind){const d=today(),shift=n=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('en-CA');};if(kind==='hoje')return[d,d];if(kind==='ontem')return[shift(-1),shift(-1)];if(kind==='7')return[shift(-6),d];if(kind==='mes')return[d.slice(0,8)+'01',d];return['',''];}
 function listFilters(def){
+ if(def.key==='pedidos-lanchonete'){const f=state.filters,active=['hoje','ontem','7','mes','todos'].find(k=>{const[a,b]=periodRange(k);return (f.from||'')===a&&(f.to||'')===b;});
+  return `<form class="reference-filters charge-filters order-filters" id="charge-search"><div class="reference-filter order-search"><label for="filter-query">Buscar:</label><input id="filter-query" data-filter="query" type="text" placeholder="Cliente, comanda, mesa, nome ou produto" value="${esc(f.query||'')}"></div>${filterField('from','De:','date')}${filterField('to','Até:','date')}${filterField('orderType','Tipo:','select',['Todos','Balcão','Comanda','Mesa','Viagem'])}${filterField('status','Situação:','select',['Todas','Aberto','Recebido','Cancelado'])}<div class="order-periods" role="group" aria-label="Período">${[['hoje','Hoje'],['ontem','Ontem'],['7','7 dias'],['mes','Este mês'],['todos','Tudo']].map(([k,l])=>`<button type="button" class="legacy-button${active===k?' is-on':''}" data-period="${k}" aria-pressed="${active===k}">${l}</button>`).join('')}</div></form>`;}
  if(def.key==='clientes')return `<div class="reference-filters customer-filters">${filterField('name','Nome do Cliente:')}${filterField('status','Listar Clientes:','select',['Todos os Clientes','Ativo','Inativo'])}${filterField('email','E-mail:')}${filterField('phone','Celular:')}${filterField('telephone','Telefone:')}${filterField('city','Cidade:')}${filterField('state','UF:','select',['Todos',...Array.from(new Set(all('clientes').map(x=>x.state).filter(Boolean))).sort()])}</div>`;
  if(def.key==='tarifas')return `<div class="exclusion-link"><a href="#tarifas/deletar" class="legacy-button">Filtros de exclusões</a></div><div class="reference-filters tariff-filters">${filterField('kind','Tipo de tarifa:','select',['Todos','Avulsa','Mensalista','Aula'])}${filterField('courtName','Nome da Quadra:')}${filterField('courtSport','Nome do Esporte:')}${filterField('days','Dia da semana:','select',['Todos','Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'])}${filterField('duration','Duração:','select',['Todos','30 minutos','1 hora','1h30','2 horas'])}${filterField('modality','Modalidade de tarifa:','select',['Todos','Avulsa','Mensalista','Aula'])}${filterField('validity','Validade:','select',['Todas','Ativo','Inativo'])}</div>`;
  if(def.key.startsWith('cobrancas-'))return `<form class="reference-filters charge-filters" id="charge-search">${filterField('query','Pesquisar:')}${filterField('status','Status Pgto.:','select',['Todos','Pendente','Recebido','Cancelado'])}${filterField('from','Data inicial:','date')}${filterField('to','Data final:','date')}<button class="legacy-button" type="submit">Buscar</button></form>`;
@@ -170,6 +178,7 @@ function filtered(def){return all(def.key).filter(row=>{
  return Object.entries(state.filters).every(([key,value])=>{
   if(!value)return true;
   if(key==='from'||key==='to'){const date=row.date||row.dueDate||row.createdAt?.slice(0,10);return !date||(key==='from'?date>=value:date<=value);}
+  if(key==='query'&&def.key==='pedidos-lanchonete')return orderSearchText(row).toLocaleLowerCase('pt-BR').includes(value.toLocaleLowerCase('pt-BR'));
   if(key==='query')return Object.values(row).join(' ').toLocaleLowerCase('pt-BR').includes(value.toLocaleLowerCase('pt-BR'));
   if(key==='days')return !row.days?.length||row.days.includes(value);
   if(key==='duration')return !row.duration||row.duration==='Todas'||row.duration===value;
@@ -203,6 +212,7 @@ function bindList(def){
  const search=document.querySelector('#search');if(search)search.oninput=e=>{state.query=e.target.value;state.page=1;const pos=e.target.selectionStart;renderView();const field=document.querySelector('#search');field.focus();field.setSelectionRange(pos,pos);};
  document.querySelectorAll('[data-filter]').forEach(field=>{field.addEventListener(field.tagName==='SELECT'||field.type==='date'?'change':'input',()=>{state.filters[field.dataset.filter]=field.value;state.page=1;const id=field.id,pos=field.selectionStart;renderView();const next=document.getElementById(id);next?.focus();if(pos!=null&&next?.type==='text')next.setSelectionRange(pos,pos);});});
  document.querySelector('#charge-search')?.addEventListener('submit',e=>{e.preventDefault();renderView();});
+ document.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{const[from,to]=periodRange(b.dataset.period);state.filters.from=from;state.filters.to=to;state.page=1;renderView();});
  document.querySelector('#new-booking-list')?.addEventListener('click',()=>edit('agenda',{},'dialog'));
  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{state.page=Number(b.dataset.page);renderView();});
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(def.key,get(def.key,b.dataset.edit)));

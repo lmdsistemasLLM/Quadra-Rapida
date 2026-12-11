@@ -66,6 +66,12 @@ Pedido: "hoje só paga online e nada off", controle de caixa e módulos que o ad
 - **Módulos** no `/admin` (gaveta da arena): Reserva online, Pagamentos online, Caixa, Lanchonete, Aulas, Sócios, Financeiro, Relatórios, Importar clientes; padrão para arenas novas. Módulo desligado some do menu e a API responde 403.
 - Verificação: 106 testes, `review:arena` 22/22. `verify:ui` 51/54, as mesmas 3 falhas da `main` neste ambiente.
 
+## 7. Página de reservas compacta e PDV com comandas por pessoa (11/12)
+
+- Página do jogador: dias e horários menores, setinha "Ver horários" em cada quadra, setas para passar os dias (até o limite da arena), horários com cantos retos.
+- PDV: quantidade digitada no item; comanda por número ou nome da pessoa; vários pedidos na mesma mesa (um por pessoa, campo `person`); "Pagar parte" (`POST /api/pedidos-lanchonete/:id/pagar-parte`, cria um pedido Recebido com os itens escolhidos e divide taxa, desconto e acréscimo na proporção, tudo numa transação); acréscimo em R$ ou % com motivo (`surcharge`, `surchargeReason`).
+- Lista de pedidos: busca (cliente, comanda, mesa, nome, produto), De/Até, tipo, situação e atalhos Hoje/Ontem/7 dias/Este mês/Tudo; colunas Comanda/Mesa e Itens.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

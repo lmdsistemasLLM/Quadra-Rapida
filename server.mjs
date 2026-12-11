@@ -10,7 +10,7 @@ import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
-import {createCash} from './cash.mjs';
+import {createCash,CASH_METHODS} from './cash.mjs';
 import {createBookingPayments} from './booking-payments.mjs';
 import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -131,6 +131,9 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      if(!item||typeof item!=='object')throw fail('Item inválido.');
      const prev=item.id&&old?.items?.find(x=>x.id===item.id&&x.productId===item.productId);
      if(prev){const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>10000)throw fail('Quantidade de produto inválida.');used.add(prev.id);return{...prev,quantity};}
+     // Parte paga separada de outro pedido: mantém preço e escolhas da linha original.
+     const split=item.id&&ctx.splitFrom?.items?.find(x=>x.id===item.id&&x.productId===item.productId);
+     if(split){const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>split.quantity)throw fail('Quantidade de produto inválida.');const id=randomUUID();used.add(id);return{...split,id,quantity};}
      const product=get('produtos-lanchonete',item.productId);if(!product)throw fail('Produto inválido.');
      let line;try{line=priceLine(product,item,gid=>{const g=get('grupos-complementos',gid);return g&&g.status!=='Inativo'?g:null;});}catch(e){throw fail(e.message,e.status||400);}
      const legacy=!item.id&&old?.items?.find(x=>!x.id&&x.productId===product.id&&!x.options?.length);if(legacy)line.unitPrice=legacy.unitPrice;
@@ -202,15 +205,21 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    const subtotal=orderSubtotal(d.items);
    if(!ORDER_TYPES.includes(d.orderType))d.orderType='Balcão';
    if(d.orderType==='Comanda'){
-    const n=Number(d.comanda);if(!Number.isInteger(n)||n<1||n>999)throw fail('Informe o número da comanda.');d.comanda=String(n);
-    if(d.status==='Aberto'&&rows('pedidos-lanchonete').some(x=>x.id!==old?.id&&x.status==='Aberto'&&x.orderType==='Comanda'&&x.comanda===d.comanda))throw fail(`A comanda ${n} já está aberta em outro pedido.`,409);
+    // Comanda por número (1 a 999) ou pelo nome da pessoa ("João", "Mesa do fundo").
+    const raw=String(d.comanda||'').replace(/\s+/g,' ').trim();
+    if(/^\d+$/.test(raw)){const n=Number(raw);if(n<1||n>999)throw fail('Comanda por número vai de 1 a 999.');d.comanda=String(n);}
+    else{if(raw.length<2||raw.length>30)throw fail('Informe o número da comanda ou um nome de 2 a 30 letras.');d.comanda=raw;}
+    const same=x=>String(x.comanda||'').toLocaleLowerCase('pt-BR')===d.comanda.toLocaleLowerCase('pt-BR');
+    if(d.status==='Aberto'&&rows('pedidos-lanchonete').some(x=>x.id!==old?.id&&x.status==='Aberto'&&x.orderType==='Comanda'&&same(x)))throw fail(`A comanda ${d.comanda} já está aberta em outro pedido.`,409);
    }else d.comanda='';
    if(d.orderType==='Mesa'&&!d.tableId)throw fail('Escolha a mesa.');
+   d.person=String(d.person||'').replace(/\s+/g,' ').trim();if(d.person.length>40)throw fail('Nome da pessoa: até 40 letras.');
    if(d.serviceFee>subtotal)throw fail('Taxa de serviço maior que o pedido.');
-   if(d.discount>subtotal+d.serviceFee)throw fail('Desconto maior que o total do pedido.');
+   d.surchargeReason=d.surcharge?String(d.surchargeReason||'').slice(0,80):'';if(d.surcharge>subtotal*10+1000)throw fail('Acréscimo muito alto. Confira o valor.');
+   if(d.discount>subtotal+d.serviceFee+d.surcharge)throw fail('Desconto maior que o total do pedido.');
    // Desconto do atendente tem limite nas configurações do PDV; o administrador pode mais.
    if(ctx.role&&ctx.role!=='Administrador'&&d.discount>(old?.discount||0)){const max=money(subtotal*pdvConfig().discountMax/100);if(d.discount>max)throw fail(`Seu desconto máximo é ${pdvConfig().discountMax}% (R$ ${max.toFixed(2).replace('.',',')}). Peça ao administrador.`,403);}
-   d.value=money(subtotal+d.serviceFee-d.discount);
+   d.value=money(subtotal+d.serviceFee+d.surcharge-d.discount);
   }
   return d;
  };
@@ -245,13 +254,34 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   }
   // PDV e pedidos recebidos pela tela entram no caixa (a receita continua no lançamento recebimento-...).
   if(key==='pedidos-lanchonete'&&ctx.user&&!onlineLocked){
-   const label=d.orderType==='Comanda'?'Comanda nº '+d.comanda:d.orderType==='Mesa'?(get('mesas-lanchonete',d.tableId)?.name||'Mesa'):d.orderType||'Balcão',who=get('clientes',d.customerId)?.name;
+   const label=(d.orderType==='Comanda'?'Comanda '+(/^\d+$/.test(d.comanda)?'nº '+d.comanda:d.comanda):d.orderType==='Mesa'?(get('mesas-lanchonete',d.tableId)?.name||'Mesa'):d.orderType||'Balcão')+(d.person?' · '+d.person:''),who=get('clientes',d.customerId)?.name;
    if(d.status==='Recebido'&&old?.status!=='Recebido'){d.payment||='Dinheiro';cash.record(ctx.user,{kind:'recebimento',method:d.payment,amountCents:Math.round(d.value*100),sourceModule:key,sourceId:id,description:'PDV · '+label+(who?' · '+who:''),ledger:false});}
    if(old?.status==='Recebido'&&d.status!=='Recebido'&&cash.forSource(key,id).length)cash.record(ctx.user,{kind:'devolucao',method:old.payment||'Dinheiro',amountCents:Math.round(old.value*100),sourceModule:key,sourceId:id,description:'Pedido desfeito · '+label,ledger:false});
   }
   put(key,id,{...d,createdAt:old?.createdAt});if(!onlineLocked)syncLedger(key,id,d);
   if(key==='pedidos-lanchonete')for(const tableId of new Set([d.tableId,old?.tableId].filter(Boolean)))syncTable(tableId);
   return{id,...d};
+ };
+ // Pagar parte: tira as quantidades escolhidas do pedido aberto e grava um pedido "Recebido" com elas.
+ // Taxa de serviço e desconto são divididos na proporção do valor. Tudo numa transação (caixa fechado desfaz).
+ const payPart=(orderId,input,user)=>{
+  const o=get('pedidos-lanchonete',orderId);if(!o)throw fail('Pedido não encontrado.',404);
+  if(o.status!=='Aberto')throw fail('Só dá para pagar parte de um pedido aberto.',409);
+  if(payments.protectedRecord('pedidos-lanchonete',orderId))throw fail('Pedido vinculado a cobrança online.',409);
+  const wanted=new Map();for(const x of Array.isArray(input.items)?input.items:[]){const q=Number(x?.quantity);if(!Number.isInteger(q)||q<0)throw fail('Quantidade inválida.');if(q)wanted.set(String(x.id),(wanted.get(String(x.id))||0)+q);}
+  if(!wanted.size)throw fail('Escolha o que vai ser pago agora.');
+  const part=[],rest=[];
+  for(const line of o.items){const q=wanted.get(line.id)||0;if(q>line.quantity)throw fail(`Quantidade maior que a lançada em ${line.name||'um item'}.`);wanted.delete(line.id);if(q)part.push({id:line.id,productId:line.productId,quantity:q});if(line.quantity-q>0)rest.push({id:line.id,productId:line.productId,quantity:line.quantity-q});}
+  if(wanted.size)throw fail('Item não encontrado no pedido.');
+  if(!rest.length)throw fail('Isso é o pedido inteiro. Use "Fechar e receber".');
+  const subtotal=orderSubtotal(o.items),partSub=orderSubtotal(part.map(x=>({...o.items.find(y=>y.id===x.id),quantity:x.quantity}))),share=subtotal?partSub/subtotal:0;
+  const fee=Math.floor((o.serviceFee||0)*share*100)/100,discount=Math.floor((o.discount||0)*share*100)/100,surcharge=Math.floor((o.surcharge||0)*share*100)/100;
+  const payment=CASH_METHODS.includes(input.payment)?input.payment:'Dinheiro',ctx={role:user.role,user};
+  const remaining=saveRecord('pedidos-lanchonete',{...o,items:rest,serviceFee:money((o.serviceFee||0)-fee),discount:money((o.discount||0)-discount),surcharge:money((o.surcharge||0)-surcharge)},o.id,ctx);
+  const person=String(input.person||'').replace(/\s+/g,' ').trim().slice(0,40);
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+  const paid=saveRecord('pedidos-lanchonete',{orderType:o.orderType,comanda:o.orderType==='Comanda'?o.comanda:'',tableId:o.tableId||'',customerId:o.customerId||'',person:person||o.person||'',date:today,items:part,serviceFee:fee,discount,surcharge,surchargeReason:surcharge?o.surchargeReason||'':'',payment,status:'Recebido',notes:'Parte paga separada do pedido '+orderId.slice(0,8)},randomUUID(),{...ctx,role:'Administrador',splitFrom:o});
+  return{paid,remaining};
  };
  const seed=()=>{
   const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
@@ -392,6 +422,9 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      if(req.method!=='POST')throw fail('Método inválido.',405);
      const input=await readBody(req);json(res,200,action==='receive'?bookings.receive(bookingId,input,user):bookings.cancel(bookingId,input,user));return;
     }
+    // PDV: pagar só uma parte do pedido aberto (alguém paga o que consumiu). A parte vira um pedido recebido.
+    const splitAction=path.match(/^\/api\/pedidos-lanchonete\/([a-zA-Z0-9-]+)\/pagar-parte$/);
+    if(splitAction&&req.method==='POST'){const input=await readBody(req);const result=transaction(()=>payPart(splitAction[1],input,user));audit(user.id,'pay_part','pedidos-lanchonete',result.paid.id);json(res,200,result);return;}
     // PDV: configurações (engrenagem) e imagem da tela "Caixa livre".
     if(path==='/api/pdv/config'){
      if(req.method==='GET'){json(res,200,pdvConfig());return;}

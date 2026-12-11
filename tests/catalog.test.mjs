@@ -79,3 +79,34 @@ test('pedido montável: servidor calcula o preço, comanda não duplica, mesa oc
  assert.equal((await f.admin('/bootstrap')).data.settings['pdv-idle-image'],img.data.image);
  assert.equal((await caixa('/pdv/idle-image',{dataUrl:png},'PUT')).status,403);
 });
+
+test('comanda por nome, vários pedidos na mesa, acréscimo e pagar parte com taxa proporcional',async t=>{
+ const f=await fixture(t);
+ const agua=(await f.save('produtos-lanchonete',{name:'Água',value:5,cost:2,stock:30,status:'Ativo'})).data;
+ const cerveja=(await f.save('produtos-lanchonete',{name:'Cerveja',value:12,stockControl:'Não',status:'Ativo'})).data;
+ const mesa=(await f.save('mesas-lanchonete',{name:'Mesa 07',status:'Livre'})).data;
+ const pedro=await f.save('pedidos-lanchonete',{orderType:'Comanda',comanda:'  Pedro ',date:'2026-12-11',status:'Aberto',items:[{productId:agua.id,quantity:1}]});
+ assert.equal(pedro.status,201,JSON.stringify(pedro.data));assert.equal(pedro.data.comanda,'Pedro');
+ assert.equal((await f.save('pedidos-lanchonete',{orderType:'Comanda',comanda:'pedro',date:'2026-12-11',status:'Aberto',items:[{productId:agua.id,quantity:1}]})).status,409,'mesmo nome aberto');
+ assert.equal((await f.save('pedidos-lanchonete',{orderType:'Comanda',comanda:'P',date:'2026-12-11',status:'Aberto',items:[{productId:agua.id,quantity:1}]})).status,400,'nome curto');
+ // Dois pedidos na mesma mesa, um por pessoa; o da Maria tem acréscimo.
+ const joao=(await f.save('pedidos-lanchonete',{orderType:'Mesa',tableId:mesa.id,person:'João',date:'2026-12-11',status:'Aberto',serviceFee:10,items:[{productId:agua.id,quantity:20}]})).data;
+ const maria=(await f.save('pedidos-lanchonete',{orderType:'Mesa',tableId:mesa.id,person:'Maria',date:'2026-12-11',status:'Aberto',surcharge:8,surchargeReason:'Couvert',items:[{productId:cerveja.id,quantity:2}]})).data;
+ assert.equal(joao.value,110);assert.equal(maria.value,32,'24 + 8 de acréscimo');assert.equal(maria.surchargeReason,'Couvert');
+ assert.equal((await f.admin('/records/produtos-lanchonete')).data.find(x=>x.id===agua.id).stock,9,'30 - 1 - 20');
+ // Carlos paga 5 águas do pedido do João: 25 + 2,50 de taxa proporcional.
+ const part=await f.admin(`/pedidos-lanchonete/${joao.id}/pagar-parte`,{items:[{id:joao.items[0].id,quantity:5}],payment:'Pix',person:'Carlos'});
+ assert.equal(part.status,200,JSON.stringify(part.data));
+ assert.equal(part.data.paid.value,27.5);assert.equal(part.data.paid.status,'Recebido');assert.equal(part.data.paid.person,'Carlos');assert.equal(part.data.paid.tableId,mesa.id);
+ assert.equal(part.data.paid.items[0].unitPrice,5);
+ assert.equal(part.data.remaining.value,82.5);assert.equal(part.data.remaining.items[0].quantity,15);assert.equal(part.data.remaining.status,'Aberto');
+ assert.equal((await f.admin('/records/produtos-lanchonete')).data.find(x=>x.id===agua.id).stock,9,'estoque não muda ao dividir');
+ const cash=(await f.admin('/cash')).data;assert.equal(cash.session.totals.expected.Pix,2750,'parte entra no caixa');
+ // Não paga mais do que foi lançado nem o pedido inteiro por aqui.
+ assert.equal((await f.admin(`/pedidos-lanchonete/${joao.id}/pagar-parte`,{items:[{id:joao.items[0].id,quantity:16}]})).status,400);
+ assert.equal((await f.admin(`/pedidos-lanchonete/${joao.id}/pagar-parte`,{items:[{id:joao.items[0].id,quantity:15}]})).status,400,'pedido inteiro usa Fechar e receber');
+ // Caixa fechado desfaz tudo (o pedido aberto continua igual).
+ const c=(await f.admin('/cash')).data.session;assert.equal((await f.admin('/cash/close',{counted:{Dinheiro:c.totals.expected.Dinheiro/100},keep:0})).status,200);
+ assert.equal((await f.admin(`/pedidos-lanchonete/${maria.id}/pagar-parte`,{items:[{id:maria.items[0].id,quantity:1}],payment:'Dinheiro'})).status,409);
+ const still=(await f.admin('/records/pedidos-lanchonete')).data.find(x=>x.id===maria.id);assert.equal(still.items[0].quantity,2);assert.equal(still.value,32);
+});
