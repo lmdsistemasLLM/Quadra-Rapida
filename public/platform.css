@@ -956,3 +956,47 @@ input.switch:disabled{opacity:.55;cursor:not-allowed}
 input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 .module-defaults{margin-top:14px}
 .module-defaults summary{cursor:pointer;color:var(--text-2);font-size:13.5px;margin-bottom:10px}
+/* Página de reservas compacta (11/12): dias e horários menores, mais horários por linha. */
+.portal .section-head{margin-bottom:12px}
+.portal .day-strip{gap:6px;padding:2px 2px 8px}
+.portal .day{width:54px;padding:6px 0 7px;border-radius:14px;gap:0}
+.portal .day small{font-size:10px;letter-spacing:.04em}
+.portal .day b{font-size:18px;line-height:1.15}
+.portal .day em{font-size:10px}
+.portal .day[aria-pressed=true]{box-shadow:0 8px 16px -10px rgba(4,37,79,.8)}
+.portal .court-card{padding:16px 18px}
+.portal .court-card.has-photo{padding-top:0}
+.portal .court-photos{margin:0 -18px 14px}
+.portal .court-card>header{gap:10px;margin-bottom:10px}
+.portal .court-card .court-badge{width:36px;height:36px;border-radius:11px;font-size:18px}
+.portal .court-card h3{font-size:16px}
+.portal .slot-group+.slot-group{margin-top:8px}
+.portal .slot-group>span{font-size:11px;margin-bottom:5px}
+.portal .slot-grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.portal .court-card .slot{padding:6px 8px;border-radius:10px;gap:0;justify-items:center;text-align:center}
+.portal .court-card .slot b{font-size:14px;letter-spacing:-.01em}
+.portal .court-card .slot small{font-size:11px}
+.portal .court-card .slot:hover{transform:none}
+@media (min-width:900px){.portal:not([data-template=vitrine]) .court-card.has-photo{padding:0 18px 16px 0;column-gap:18px}.portal:not([data-template=vitrine]) .court-card.has-photo>header{margin-top:16px}.portal:not([data-template=vitrine]) .court-photos{margin:0;min-height:180px}}
+.portal[data-template=vitrine] .court-card .slot{border-radius:10px}
+/* Setinha para abrir os horários de cada quadra e setas para passar os dias (11/12). */
+.portal .court-card>header{margin-bottom:0}
+.portal .court-card.open>header{margin-bottom:10px}
+.court-toggle,.court-toggle:hover{--bg:transparent;--fg:inherit;display:flex;align-items:center;gap:10px;width:100%;padding:0;border-radius:12px;text-align:left;white-space:normal;box-shadow:none;transform:none;font:inherit}
+.court-toggle>div{flex:1;min-width:0}
+.court-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.court-caret{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 12px;border-radius:999px;background:var(--surface-2);box-shadow:inset 0 0 0 1px rgba(4,37,79,.1);font-size:12px;font-weight:700;color:var(--ink)}
+.court-caret em{font-style:normal}
+.court-caret i,.court-toggle>.court-caret>i:last-child{width:auto;height:auto;margin:0;background:none;color:inherit;font-size:16px;transition:transform .25s var(--ease)}
+.court-card.open .court-caret i{transform:rotate(180deg)}
+.court-toggle:hover .court-caret{background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.portal .court-toggle:hover .court-caret{box-shadow:inset 0 0 0 1.5px var(--arena-color)}
+.court-slots[hidden]{display:none}
+.day-nav{display:flex;align-items:center;gap:6px}
+.day-nav .day-strip{flex:1;min-width:0}
+.day-arrow,.day-arrow:hover{--bg:var(--surface);--fg:var(--ink);flex:none;width:34px;height:34px;padding:0;margin-bottom:6px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(4,37,79,.14)}
+.day-arrow i{font-size:18px}
+.day-arrow:disabled{opacity:.3}
+.day-nav.fits .day-arrow{display:none}
+@media (max-width:420px){.court-caret em{display:none}.court-caret{padding:7px}}
+.portal .courts{align-items:start}
