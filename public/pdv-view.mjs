@@ -19,14 +19,15 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
  const tracksStock=p=>p.stockControl!=='Não'&&!cfg().allowNegativeStock;
  let covers={},coversLoaded=false,idleTimer=0,clockTimer=0,s=fresh();
 
- function fresh(){const c=cfg();return{mode:c.mode,comanda:'',tableId:'',customerId:'',cart:[],openId:'',category:'',search:'',pay:'Dinheiro',disc:null,feeOn:['Comanda','Mesa'].includes(c.mode),given:''};}
+ function fresh(){const c=cfg();return{mode:c.mode,comanda:'',tableId:'',person:'',customerId:'',cart:[],openId:'',category:'',search:'',pay:'Dinheiro',disc:null,feeOn:['Comanda','Mesa'].includes(c.mode),given:'',add:null};}
  const open=()=>s.openId?get('pedidos-lanchonete',s.openId):null;
  const locked=()=>open()?.items||[];
  function totals(){
   const subtotal=orderSubtotal([...locked(),...s.cart.map(x=>({unitPrice:x.view.unitPrice,quantity:x.quantity}))]);
   const fee=s.feeOn&&['Comanda','Mesa'].includes(s.mode)?round(subtotal*cfg().serviceFee/100):0;
-  let discount=s.disc?(s.disc.kind==='%'?round(subtotal*s.disc.value/100):round(s.disc.value)):0;discount=Math.min(discount,subtotal+fee);
-  return{subtotal,fee,discount,total:round(subtotal+fee-discount)};
+  const surcharge=s.add?(s.add.kind==='%'?round(subtotal*s.add.value/100):round(s.add.value)):0;
+  let discount=s.disc?(s.disc.kind==='%'?round(subtotal*s.disc.value/100):round(s.disc.value)):0;discount=Math.min(discount,subtotal+fee+surcharge);
+  return{subtotal,fee,surcharge,discount,total:round(subtotal+fee+surcharge-discount)};
  }
  const count=()=>s.cart.reduce((n,x)=>n+x.quantity,0)+locked().reduce((n,x)=>n+x.quantity,0);
  const inCart=id=>s.cart.filter(x=>x.productId===id).reduce((n,x)=>n+x.quantity,0);
@@ -36,6 +37,8 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
   return Object.entries(score).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([id])=>id);
  }
  const targetLabel=()=>s.mode==='Comanda'?(s.comanda?`Comanda ${s.comanda}`:'Escolher comanda'):s.mode==='Mesa'?(get('mesas-lanchonete',s.tableId)?.name||'Escolher mesa'):s.mode;
+ const orderLabel=o=>(o.orderType==='Comanda'?`Comanda ${o.comanda}`:o.tableId?get('mesas-lanchonete',o.tableId)?.name||'Mesa':o.orderType||'Balcão')+(o.person?' · '+o.person:'');
+ const sameName=(a,b)=>String(a||'').toLocaleLowerCase('pt-BR')===String(b||'').toLocaleLowerCase('pt-BR');
 
  // ---------- carrinho ----------
  function addLine(p,line){
@@ -51,6 +54,12 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
   if(needsBuilder(p))return builder(p);
   const v=(p.variants||[]).find(x=>x.active!==false);
   if(addLine(p,{variantId:v?.id||'',options:[],quantity:1}))draw();
+ }
+ function setQty(k,value){
+  const x=s.cart.find(l=>l.key===k);if(!x)return;const q=Math.floor(num(value));const p=get('produtos-lanchonete',x.productId);
+  if(!(q>=0&&q<=999)){toast('Quantidade de 0 a 999.',true);return draw();}
+  if(q>x.quantity&&p&&tracksStock(p)&&inCart(p.id)-x.quantity+q>Number(p.stock||0)){toast(`Estoque insuficiente de ${p.name} (${Number(p.stock||0)} disponível).`,true);return draw();}
+  x.quantity=q;if(!q)s.cart=s.cart.filter(l=>l!==x);else x.view={...x.view,quantity:q};draw();
  }
  function step(k,delta){
   const x=s.cart.find(l=>l.key===k);if(!x)return;const p=get('produtos-lanchonete',x.productId);
@@ -80,28 +89,29 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
  function lineHtml(x,lockedLine){
   const v=lockedLine?x:x.view,opts=optionsLabel(v);
   const editable=!lockedLine&&needsBuilder(get('produtos-lanchonete',x.productId)||{});
-  return `<li class="${lockedLine?'is-locked':''}"><div class="px-line-info${editable?' is-edit':''}" ${editable?`data-edit="${esc(x.key)}" role="button" tabindex="0" title="Alterar escolhas"`:''}><b>${esc(lineLabel(v))}</b>${opts?`<small>${esc(opts)}</small>`:''}${v.note?`<small class="px-note">${icon('far fa-comment')} ${esc(v.note)}</small>`:''}<small>${money(v.unitPrice)} cada</small></div>${lockedLine?`<span class="px-sent" title="Já lançado">${icon('fas fa-check')} ${x.quantity}×</span>`:`<div class="px-qty"><button type="button" data-step="-1" data-key="${esc(x.key)}" aria-label="Diminuir ${esc(v.name)}">−</button><span>${x.quantity}</span><button type="button" data-step="1" data-key="${esc(x.key)}" aria-label="Aumentar ${esc(v.name)}">+</button></div>`}<strong>${money(v.unitPrice*x.quantity)}</strong></li>`;
+  return `<li class="${lockedLine?'is-locked':''}"><div class="px-line-info${editable?' is-edit':''}" ${editable?`data-edit="${esc(x.key)}" role="button" tabindex="0" title="Alterar escolhas"`:''}><b>${esc(lineLabel(v))}</b>${opts?`<small>${esc(opts)}</small>`:''}${v.note?`<small class="px-note">${icon('far fa-comment')} ${esc(v.note)}</small>`:''}<small>${money(v.unitPrice)} cada</small></div>${lockedLine?`<span class="px-sent" title="Já lançado">${icon('fas fa-check')} ${x.quantity}×</span>`:`<div class="px-qty"><button type="button" data-step="-1" data-key="${esc(x.key)}" aria-label="Diminuir ${esc(v.name)}">−</button><input class="px-qty-in" data-qty="${esc(x.key)}" inputmode="numeric" value="${x.quantity}" aria-label="Quantidade de ${esc(v.name)}" title="Digite a quantidade"><button type="button" data-step="1" data-key="${esc(x.key)}" aria-label="Aumentar ${esc(v.name)}">+</button></div>`}<strong>${money(v.unitPrice*x.quantity)}</strong></li>`;
  }
  function cartHtml(){
   const c=cfg(),t=totals(),o=open(),client=get('clientes',s.customerId),isTab=['Comanda','Mesa'].includes(s.mode);
   const hasNew=s.cart.length>0,any=hasNew||locked().length>0,editable=canEdit();
   const lines=any?`<ul class="px-lines">${locked().map(x=>lineHtml(x,true)).join('')}${o&&hasNew?'<li class="px-divider">Novos itens</li>':''}${s.cart.map(x=>lineHtml(x,false)).join('')}</ul>`:`<div class="px-cart-empty">${icon('fas fa-basket-shopping')}<p>Toque nos produtos ou passe o código de barras para começar.</p></div>`;
+  const split=o&&!hasNew&&editable&&locked().reduce((n,x)=>n+x.quantity,0)>1?`<button type="button" class="px-launch px-split" data-act="split">${icon('fas fa-people-arrows')} Pagar parte</button>`:'';
   const launch=isTab&&hasNew&&editable?`<button type="button" class="px-launch" data-act="launch">${icon('fas fa-paper-plane')} Lançar na ${s.mode==='Mesa'?'mesa':'comanda'}</button>`:'';
   const finish=`<button type="button" class="px-finish" data-act="finish" ${any&&editable?'':'disabled'}>${icon('fas fa-check')} ${isTab?'Fechar e receber':'Receber'} <b>${money(t.total)}</b></button>`;
-  return `<div class="px-cart-head"><div><h2>${o?esc(targetLabel()):'Venda atual'}</h2><span>${esc(s.mode)}${client?' · '+esc(client.name):''}${o?' · aberto':''}</span></div><span class="px-count">${count()} ${count()===1?'item':'itens'}</span></div>
+  return `<div class="px-cart-head"><div><h2>${o?esc(targetLabel()):'Venda atual'}</h2><span>${esc(s.mode)}${s.person?' · '+esc(s.person):''}${client?' · '+esc(client.name):''}${o?' · aberto':''}</span></div><span class="px-count">${count()} ${count()===1?'item':'itens'}</span></div>
 <div class="px-cart-body">${lines}</div>
 <div class="px-cart-foot">
-<dl class="px-sum"><div><dt>Subtotal</dt><dd>${money(t.subtotal)}</dd></div>${isTab?`<div><dt><label class="px-check"><input type="checkbox" data-act="fee" ${s.feeOn?'checked':''}> Taxa de serviço ${String(c.serviceFee).replace('.',',')}%</label></dt><dd>${money(t.fee)}</dd></div>`:''}<div><dt><button type="button" class="px-link" data-act="discount" ${editable?'':'disabled'}>${icon('fas fa-tag')} ${t.discount?'Desconto':'Dar desconto'}</button></dt><dd>${t.discount?'− '+money(t.discount):''}</dd></div><div class="px-total"><dt>Total</dt><dd>${money(t.total)}</dd></div></dl>
+<dl class="px-sum"><div><dt>Subtotal</dt><dd>${money(t.subtotal)}</dd></div>${isTab?`<div><dt><label class="px-check"><input type="checkbox" data-act="fee" ${s.feeOn?'checked':''}> Taxa de serviço ${String(c.serviceFee).replace('.',',')}%</label></dt><dd>${money(t.fee)}</dd></div>`:''}<div><dt><button type="button" class="px-link" data-act="discount" ${editable?'':'disabled'}>${icon('fas fa-tag')} ${t.discount?'Desconto':'Dar desconto'}</button></dt><dd>${t.discount?'− '+money(t.discount):''}</dd></div><div><dt><button type="button" class="px-link" data-act="surcharge" ${editable?'':'disabled'}>${icon('fas fa-circle-plus')} ${t.surcharge?'Acréscimo'+(s.add?.reason?' · '+esc(s.add.reason):''):'Dar acréscimo'}</button></dt><dd>${t.surcharge?'+ '+money(t.surcharge):''}</dd></div><div class="px-total"><dt>Total</dt><dd>${money(t.total)}</dd></div></dl>
 <div class="px-pay" role="radiogroup" aria-label="Forma de pagamento">${PAYMENTS.map(p=>`<button type="button" data-pay="${esc(p)}" aria-pressed="${p===s.pay}">${icon(PAY_ICON[p])}<span>${esc(p.replace('Cartão de ','').replace(/^./,m=>m.toUpperCase()))}</span></button>`).join('')}</div>
 <div class="px-cash" ${s.pay==='Dinheiro'?'':'hidden'}><label>Valor recebido<input id="px-given" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(s.given)}"></label><span id="px-change"></span></div>
-<div class="px-buttons">${launch}${finish}</div>
+<div class="px-buttons">${launch}${split}${finish}</div>
 ${any?`<button type="button" class="px-clear" data-act="clear">${o?'Sair desta '+(s.mode==='Mesa'?'mesa':'comanda'):'Limpar venda'}</button>`:''}</div>`;
  }
  function topHtml(){
   const c=cfg(),client=get('clientes',s.customerId),busy=openOrders().length;
   const chip=(act,ic,label,on)=>`<button type="button" class="px-chip${on?' is-set':''}" data-act="${act}">${icon(ic)}<span>${esc(label)}</span>${icon('fas fa-chevron-down')}</button>`;
   return `<div class="px-modes" role="tablist" aria-label="Tipo de venda">${ORDER_TYPES.map(m=>`<button type="button" role="tab" data-mode="${esc(m)}" aria-selected="${m===s.mode}">${icon(MODE_ICON[m])}<span>${esc(m)}</span></button>`).join('')}</div>
-<div class="px-chips">${s.mode==='Comanda'?chip('comanda','fas fa-receipt',s.comanda?`Comanda ${s.comanda}`:'Comanda',!!s.comanda):''}${s.mode==='Mesa'?chip('mesa','fas fa-chair',get('mesas-lanchonete',s.tableId)?.name||'Mesa',!!s.tableId):''}${c.askCustomer!=='Não'?chip('cliente','fas fa-user',client?client.name:'Cliente',!!client):''}</div>
+<div class="px-chips">${s.mode==='Comanda'?chip('comanda','fas fa-receipt',s.comanda?`Comanda ${s.comanda}`:'Comanda',!!s.comanda):''}${s.mode==='Mesa'?chip('mesa','fas fa-chair',get('mesas-lanchonete',s.tableId)?.name||'Mesa',!!s.tableId):''}${['Comanda','Mesa'].includes(s.mode)?chip('pessoa','fas fa-user-tag',s.person||'Nome',!!s.person):''}${c.askCustomer!=='Não'?chip('cliente','fas fa-user',client?client.name:'Cliente',!!client):''}</div>
 <div class="px-actions"><span class="px-who" title="Operador"><b id="px-topclock"></b><small>${esc(state.user?.name||'')}</small></span><button type="button" class="px-icon" data-act="orders" title="Comandas e mesas abertas" aria-label="Comandas e mesas abertas">${icon('fas fa-layer-group')}${busy?`<span class="px-dot">${busy}</span>`:''}</button><button type="button" class="px-icon" data-act="full" title="Tela cheia (F11)" aria-label="Tela cheia">${icon(document.fullscreenElement?'fas fa-compress':'fas fa-expand')}</button>${isAdmin()?`<button type="button" class="px-icon" data-act="config" title="Configurar PDV" aria-label="Configurar PDV">${icon('fas fa-gear')}</button>`:''}<button type="button" class="px-icon" data-act="exit" title="Sair do PDV" aria-label="Sair do PDV">${icon('fas fa-right-from-bracket')}</button></div>`;
  }
  function draw(){
@@ -155,8 +165,8 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
 
  // ---------- escolhas: comanda, mesa, cliente, pedidos abertos ----------
  function loadOrder(o){
-  s.openId=o.id;s.mode=o.orderType||(o.tableId?'Mesa':'Balcão');s.comanda=o.comanda||'';s.tableId=o.tableId||'';
-  s.customerId=o.customerId||s.customerId;s.disc=o.discount?{kind:'R$',value:o.discount}:null;s.feeOn=Number(o.serviceFee)>0||!o.items?.length;
+  s.openId=o.id;s.mode=o.orderType||(o.tableId?'Mesa':'Balcão');s.comanda=o.comanda||'';s.tableId=o.tableId||'';s.person=o.person||'';
+  s.customerId=o.customerId||s.customerId;s.disc=o.discount?{kind:'R$',value:o.discount}:null;s.add=o.surcharge?{kind:'R$',value:o.surcharge,reason:o.surchargeReason||''}:null;s.feeOn=Number(o.serviceFee)>0||!o.items?.length;
  }
  function sheet(title,body,cls=''){
   dialog.className='px-dialog '+cls;
@@ -164,18 +174,55 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   dialog.querySelector('[data-close]').onclick=()=>dialog.close();if(!dialog.open)dialog.showModal();return dialog.querySelector('.px-sheet');
  }
  function comandaPicker(){
-  const n=cfg().comandas,busy=new Map(openOrders().filter(o=>o.orderType==='Comanda').map(o=>[String(o.comanda),o]));
-  const cells=Array.from({length:n},(_,i)=>String(i+1)).concat([...busy.keys()].filter(k=>Number(k)>n));
-  const box=sheet('Escolher comanda',`<form class="px-typed"><label>Número da comanda<input name="n" inputmode="numeric" maxlength="3" placeholder="Ex.: 12" autocomplete="off"></label><button type="submit" class="px-finish">Abrir</button></form><div class="px-legend"><span class="free">Livre</span><span class="busy">Em uso</span></div><div class="px-cells">${cells.map(k=>{const o=busy.get(k);return `<button type="button" data-n="${esc(k)}" class="${o?'is-busy':''}${s.comanda===k?' is-current':''}"><b>${esc(k)}</b>${o?`<small>${money(o.value)}</small>`:''}</button>`;}).join('')}</div>`,'px-wide');
-  const choose=k=>{k=String(Number(k));if(!/^\d{1,3}$/.test(k)||k==='0')return toast('Informe um número de 1 a 999.',true);const o=busy.get(k);if(o)loadOrder(o);else{if(s.openId)s.openId='';s.comanda=k;s.mode='Comanda';}dialog.close();draw();};
+  // Sem grade de números automáticos: digita o número ou o nome; abaixo, só as comandas abertas.
+  const open=openOrders().filter(o=>o.orderType==='Comanda'),find=k=>open.find(o=>sameName(o.comanda,k));
+  const list=[...open].sort((a,b)=>{const na=/^\d+$/.test(a.comanda),nb=/^\d+$/.test(b.comanda);return na&&nb?Number(a.comanda)-Number(b.comanda):na?-1:nb?1:String(a.comanda).localeCompare(String(b.comanda),'pt-BR');});
+  const box=sheet('Escolher comanda',`<form class="px-typed"><label>Número ou nome da pessoa<input name="n" maxlength="30" placeholder="Ex.: 12 ou João" autocomplete="off"></label><button type="submit" class="px-finish">Abrir</button></form><p class="px-sub">Comandas abertas</p>${list.length?`<div class="px-cells px-names">${list.map(o=>`<button type="button" data-n="${esc(o.comanda)}" class="is-busy${sameName(s.comanda,o.comanda)?' is-current':''}"><b>${esc(o.comanda)}</b><small>${money(o.value)}</small></button>`).join('')}</div>`:'<p class="px-hint">Nenhuma comanda aberta. Digite o número ou o nome para abrir.</p>'}`,'px-wide');
+  const choose=k=>{k=String(k||'').replace(/\s+/g,' ').trim();if(/^\d+$/.test(k)){k=String(Number(k));if(k==='0'||Number(k)>999)return toast('Comanda por número vai de 1 a 999.',true);}else if(k.length<2)return toast('Digite o número da comanda ou o nome da pessoa.',true);
+   const o=find(k);if(o)loadOrder(o);else{if(s.openId)s.openId='';s.comanda=k;s.mode='Comanda';if(!/^\d+$/.test(k))s.person='';}dialog.close();draw();};
   box.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>choose(b.dataset.n));
   const form=box.querySelector('.px-typed');form.onsubmit=e=>{e.preventDefault();choose(form.n.value);};setTimeout(()=>form.n.focus(),30);
  }
  function mesaPicker(){
   const tables=all('mesas-lanchonete').filter(t=>t.status!=='Inativa');
-  const busy=t=>openOrders().find(o=>o.tableId===t.id);
-  const box=sheet('Escolher mesa',tables.length?`<div class="px-legend"><span class="free">Livre</span><span class="busy">Ocupada</span></div><div class="px-cells px-tables">${tables.map(t=>{const o=busy(t);return `<button type="button" data-t="${esc(t.id)}" class="${o?'is-busy':''}${s.tableId===t.id?' is-current':''}">${icon('fas fa-chair')}<b>${esc(t.name)}</b>${o?`<small>${money(o.value)}</small>`:'<small>Livre</small>'}</button>`;}).join('')}</div>`:`<div class="px-empty"><p>Nenhuma mesa cadastrada.</p>${isAdmin()?'<a href="#mesas-lanchonete/cadastrar">Cadastrar mesas</a>':''}</div>`,'px-wide');
-  box.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=get('mesas-lanchonete',b.dataset.t),o=busy(t);if(o)loadOrder(o);else{if(s.openId)s.openId='';s.tableId=t.id;s.mode='Mesa';}dialog.close();draw();});
+  const busy=t=>openOrders().filter(o=>o.tableId===t.id);
+  const box=sheet('Escolher mesa',tables.length?`<div class="px-legend"><span class="free">Livre</span><span class="busy">Ocupada</span></div><div class="px-cells px-tables">${tables.map(t=>{const list=busy(t),sum=list.reduce((v,o)=>v+Number(o.value||0),0);return `<button type="button" data-t="${esc(t.id)}" class="${list.length?'is-busy':''}${s.tableId===t.id?' is-current':''}">${icon('fas fa-chair')}<b>${esc(t.name)}</b>${list.length?`<small>${money(sum)}${list.length>1?` · ${list.length} pedidos`:''}</small>`:'<small>Livre</small>'}</button>`;}).join('')}</div>`:`<div class="px-empty"><p>Nenhuma mesa cadastrada.</p>${isAdmin()?'<a href="#mesas-lanchonete/cadastrar">Cadastrar mesas</a>':''}</div>`,'px-wide');
+  const fresh=t=>{s.openId='';s.tableId=t.id;s.mode='Mesa';s.person='';};
+  box.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=get('mesas-lanchonete',b.dataset.t),list=busy(t);if(!list.length){fresh(t);dialog.close();draw();return;}tableOrders(t,list,fresh);});
+ }
+ // Mesa com pedido aberto: escolher o pedido de alguém ou abrir outro pedido na mesma mesa.
+ function tableOrders(t,list,fresh){
+  const box=sheet(t.name,`<p class="px-hint">Cada pessoa pode ter o seu pedido nesta mesa e pagar separado.</p><ul class="px-open">${list.map((o,i)=>`<li><button type="button" data-o="${esc(o.id)}">${icon('fas fa-user')}<span><b>${esc(o.person||'Pedido '+(i+1))}</b><small>${(o.items||[]).reduce((n,x)=>n+x.quantity,0)} itens</small></span><strong>${money(o.value)}</strong></button></li>`).join('')}</ul><form class="px-typed"><label>Novo pedido nesta mesa<input name="person" maxlength="40" placeholder="Nome da pessoa (opcional)" autocomplete="off"></label><button type="submit" class="px-finish">${icon('fas fa-plus')} Abrir</button></form>`);
+  box.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{loadOrder(get('pedidos-lanchonete',b.dataset.o));dialog.close();draw();});
+  const form=box.querySelector('.px-typed');form.onsubmit=e=>{e.preventDefault();const name=form.person.value.replace(/\s+/g,' ').trim();if(name&&list.some(o=>sameName(o.person,name)))return toast(`${name} já tem pedido aberto nesta mesa.`,true);fresh(t);s.person=name;dialog.close();draw();};
+ }
+ function personPicker(){
+  const box=sheet('Nome da pessoa',`<form class="px-typed"><label>Quem está pedindo<input name="person" maxlength="40" placeholder="Ex.: João" autocomplete="off" value="${esc(s.person)}"></label><button type="submit" class="px-finish">Salvar</button></form><p class="px-hint">Aparece na comanda, na lista de pedidos e no cupom.${s.openId?' Vale a partir do próximo lançamento.':''}</p>${s.person?'<button type="button" class="px-link" data-none>Tirar o nome</button>':''}`);
+  const form=box.querySelector('form');setTimeout(()=>form.person.focus(),30);
+  form.onsubmit=e=>{e.preventDefault();s.person=form.person.value.replace(/\s+/g,' ').trim();dialog.close();draw();};
+  box.querySelector('[data-none]')?.addEventListener('click',()=>{s.person='';dialog.close();draw();});
+ }
+ // Pagar parte: escolher itens já lançados (e quantas unidades) que alguém vai pagar agora.
+ function splitPicker(){
+  const o=open();if(!o)return;const t=totals(),sub=t.subtotal||1,pick=Object.fromEntries(o.items.map(x=>[x.id,0]));let pay=s.pay,person='';
+  const part=()=>{const ps=o.items.reduce((v,x)=>v+x.unitPrice*pick[x.id],0),share=ps/sub;const fee=Math.floor((Number(o.serviceFee)||0)*share*100)/100,disc=Math.floor((Number(o.discount)||0)*share*100)/100,add=Math.floor((Number(o.surcharge)||0)*share*100)/100;return{ps:round(ps),fee,disc,add,total:round(ps+fee+add-disc)};};
+  const paint=()=>{const p=part(),units=Object.values(pick).reduce((a,b)=>a+b,0),all=o.items.every(x=>pick[x.id]===x.quantity);
+   box.querySelector('.px-split-body').innerHTML=`<ul class="px-lines px-split-lines">${o.items.map(x=>`<li class="${pick[x.id]?'is-on':''}"><div class="px-line-info"><b>${esc(lineLabel(x))}</b>${optionsLabel(x)?`<small>${esc(optionsLabel(x))}</small>`:''}<small>${x.quantity} lançado${x.quantity>1?'s':''} · ${money(x.unitPrice)} cada</small></div><div class="px-qty"><button type="button" data-sq="-1" data-id="${esc(x.id)}" aria-label="Menos ${esc(x.name)}" ${pick[x.id]?'':'disabled'}>−</button><span>${pick[x.id]}</span><button type="button" data-sq="1" data-id="${esc(x.id)}" aria-label="Mais ${esc(x.name)}" ${pick[x.id]>=x.quantity?'disabled':''}>+</button></div><button type="button" class="px-link" data-sall="${esc(x.id)}">${pick[x.id]===x.quantity?'Nenhum':'Todos'}</button></li>`).join('')}</ul>
+<dl class="px-sum"><div><dt>Itens escolhidos</dt><dd>${money(p.ps)}</dd></div>${p.fee?`<div><dt>Taxa de serviço (proporcional)</dt><dd>${money(p.fee)}</dd></div>`:''}${p.add?`<div><dt>Acréscimo (proporcional)</dt><dd>+ ${money(p.add)}</dd></div>`:''}${p.disc?`<div><dt>Desconto (proporcional)</dt><dd>− ${money(p.disc)}</dd></div>`:''}<div class="px-total"><dt>Paga agora</dt><dd>${money(p.total)}</dd></div></dl>
+${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar e receber".</p>':''}`;
+   box.querySelector('[data-split-go]').disabled=!units||all;box.querySelector('[data-split-go] b').textContent=money(p.total);};
+  const box=sheet('Pagar parte',`<p class="px-hint">${esc(orderLabel(o))} · total ${money(t.total)}. Escolha o que esta pessoa vai pagar. O resto continua aberto.</p><div class="px-split-body"></div><label class="px-split-name">Quem está pagando<input name="person" maxlength="40" placeholder="Nome (opcional)" autocomplete="off"></label><div class="px-pay" role="radiogroup" aria-label="Forma de pagamento">${PAYMENTS.map(p=>`<button type="button" data-spay="${esc(p)}" aria-pressed="${p===pay}">${icon(PAY_ICON[p])}<span>${esc(p.replace('Cartão de ','').replace(/^./,m=>m.toUpperCase()))}</span></button>`).join('')}</div><div class="px-buttons"><button type="button" class="px-finish" data-split-go disabled>${icon('fas fa-check')} Receber <b></b></button></div>`,'px-wide');
+  box.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+   if(d.sq){const x=o.items.find(y=>y.id===d.id);pick[x.id]=Math.max(0,Math.min(x.quantity,pick[x.id]+Number(d.sq)));return paint();}
+   if(d.sall){const x=o.items.find(y=>y.id===d.sall);pick[x.id]=pick[x.id]===x.quantity?0:x.quantity;return paint();}
+   if(d.spay){pay=d.spay;box.querySelectorAll('[data-spay]').forEach(y=>y.setAttribute('aria-pressed',String(y===b)));return;}
+   if(d.splitGo!==undefined){person=box.querySelector('[name=person]').value;b.disabled=true;const p=part();
+    try{const r=await api(`/pedidos-lanchonete/${encodeURIComponent(o.id)}/pagar-parte`,{method:'POST',body:{items:Object.entries(pick).filter(([,q])=>q).map(([id,quantity])=>({id,quantity})),payment:pay,person}});
+     dialog.close();await refresh();const left=get('pedidos-lanchonete',o.id);if(left&&left.status==='Aberto')loadOrder(left);draw();
+     done({order:r.paid,totals:{subtotal:p.ps,fee:p.fee,surcharge:p.add,discount:p.disc,total:r.paid.value},pay,given:0,label:orderLabel(o)+(person?' · pago por '+person.trim():''),client:get('clientes',o.customerId)?.name||'',items:r.paid.items,title:'Parte paga',note:`Ficou em aberto ${money(left?.value||0)}.`});}
+    catch(error){toast(error.message,true);b.disabled=false;if(/caixa está fechado/i.test(error.message)&&openCash){dialog.close();openCash();}}}
+  });
+  paint();
  }
  function clientePicker(){
   const box=sheet('Cliente',`<label class="px-find">${icon('fas fa-search')}<input id="px-cq" type="search" placeholder="Nome, telefone ou CPF" autocomplete="off" aria-label="Buscar cliente"></label><ul class="px-people"></ul>${s.customerId?'<button type="button" class="px-link" data-none>Venda sem cliente</button>':''}`);
@@ -188,9 +235,17 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
  }
  function ordersPicker(){
   const rows=openOrders().sort((a,b)=>(a.orderType||'').localeCompare(b.orderType||'')||Number(a.comanda||0)-Number(b.comanda||0));
-  const label=o=>o.orderType==='Comanda'?`Comanda ${o.comanda}`:o.tableId?get('mesas-lanchonete',o.tableId)?.name||'Mesa':o.orderType||'Balcão';
+  const label=orderLabel;
   const box=sheet('Comandas e mesas abertas',rows.length?`<ul class="px-open">${rows.map(o=>`<li><button type="button" data-o="${esc(o.id)}">${icon(MODE_ICON[o.orderType]||'fas fa-receipt')}<span><b>${esc(label(o))}</b><small>${(o.items||[]).reduce((n,x)=>n+x.quantity,0)} itens${o.customerId?' · '+esc(get('clientes',o.customerId)?.name||''):''}</small></span><strong>${money(o.value)}</strong></button></li>`).join('')}</ul>`:'<div class="px-empty"><p>Nenhuma comanda ou mesa aberta agora.</p></div>');
   box.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{loadOrder(get('pedidos-lanchonete',b.dataset.o));dialog.close();draw();});
+ }
+ function surchargePicker(){
+  const t=totals(),d=s.add||{kind:'R$',value:0,reason:''};
+  const box=sheet('Acréscimo',`<form class="px-disc"><div class="px-seg" role="radiogroup"><label><input type="radio" name="kind" value="R$" ${d.kind!=='%'?'checked':''}><span>R$</span></label><label><input type="radio" name="kind" value="%" ${d.kind==='%'?'checked':''}><span>%</span></label></div><input name="value" inputmode="decimal" value="${d.value?String(d.value).replace('.',','):''}" placeholder="0,00" aria-label="Valor do acréscimo" autocomplete="off"><input name="reason" maxlength="80" value="${esc(d.reason||'')}" placeholder="Motivo (ex.: couvert, rolha, entrega)" aria-label="Motivo do acréscimo" autocomplete="off"><p class="px-hint">Subtotal ${money(t.subtotal)}. O acréscimo entra no total e aparece no cupom.</p><div class="px-buttons">${s.add?'<button type="button" class="px-launch" data-clear>Tirar acréscimo</button>':''}<button type="submit" class="px-finish">Aplicar</button></div></form>`);
+  const f=box.querySelector('form');setTimeout(()=>f.value.focus(),30);
+  box.querySelector('[data-clear]')?.addEventListener('click',()=>{s.add=null;dialog.close();draw();});
+  f.onsubmit=e=>{e.preventDefault();const kind=f.kind.value,value=round(num(f.value.value));if(value<0||(kind==='%'&&value>100))return toast('Acréscimo inválido.',true);
+   s.add=value?{kind,value,reason:f.reason.value.replace(/\s+/g,' ').trim()}:null;dialog.close();draw();};
  }
  function discountPicker(){
   const t=totals(),max=cfg().discountMax,d=s.disc||{kind:'R$',value:0};
@@ -212,13 +267,13 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   if(status==='Recebido'&&s.pay==='Dinheiro'&&num(s.given)&&num(s.given)<t.total)return toast('Valor recebido menor que o total.',true);
   const type=s.mode==='Comanda'&&!s.comanda?'Balcão':s.mode;
   const items=[...locked().map(x=>({id:x.id,productId:x.productId,quantity:x.quantity})),...s.cart.map(x=>({id:x.key,productId:x.productId,variantId:x.variantId,options:x.options,note:x.note,quantity:x.quantity}))];
-  const body={...(o||{}),orderType:type,comanda:type==='Comanda'?s.comanda:'',tableId:type==='Mesa'?s.tableId:'',customerId:s.customerId,date:o?.date||new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}),items,serviceFee:t.fee,discount:t.discount,payment:status==='Recebido'?s.pay:'',status,notes:o?.notes||'Venda no PDV'};
+  const body={...(o||{}),orderType:type,comanda:type==='Comanda'?s.comanda:'',tableId:type==='Mesa'?s.tableId:'',customerId:s.customerId,person:['Comanda','Mesa'].includes(type)?s.person:'',date:o?.date||new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}),items,serviceFee:t.fee,discount:t.discount,surcharge:t.surcharge,surchargeReason:t.surcharge?s.add?.reason||'':'',payment:status==='Recebido'?s.pay:'',status,notes:o?.notes||'Venda no PDV'};
   delete body.id;delete body.value;
   button.disabled=true;
   try{
    await api(o?`/records/pedidos-lanchonete/${encodeURIComponent(o.id)}`:'/records/pedidos-lanchonete',{method:o?'PUT':'POST',body});
    const msg=status==='Recebido'?`Recebido ${money(t.total)} (${s.pay})${s.pay==='Dinheiro'&&num(s.given)>t.total?` · troco ${money(num(s.given)-t.total)}`:''}.`:`Lançado na ${type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'mesa':'comanda '+s.comanda}.`;
-   const receipt={order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type,client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))]};
+   const receipt={order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:(type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type)+(s.person&&['Comanda','Mesa'].includes(type)?' · '+s.person:''),client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))]};
    s=fresh();await refresh();draw();
    if(status==='Recebido')done(receipt);else{toast(msg);arm();}
   }catch(error){toast(error.message,true);button.disabled=false;if(/caixa está fechado/i.test(error.message)&&openCash)openCash();}
@@ -228,7 +283,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
  let doneTimer=0;
  function done(r){
   const el=document.querySelector('#px-done');if(!el)return;const change=r.pay==='Dinheiro'&&r.given>r.totals.total?round(r.given-r.totals.total):0;
-  el.innerHTML=`<div class="px-done-card" role="dialog" aria-label="Venda concluída"><span class="px-done-check">${icon('fas fa-check')}</span><h2>Venda concluída</h2><p>${esc(r.label)}${r.client?' · '+esc(r.client):''} · ${esc(r.pay)}</p><strong>${money(r.totals.total)}</strong>${change?`<div class="px-done-change">Troco <b>${money(change)}</b></div>`:''}<div class="px-buttons"><button type="button" class="px-launch" data-done="print">${icon('fas fa-print')} Imprimir cupom</button><button type="button" class="px-finish" data-done="new">${icon('fas fa-plus')} Nova venda <small>(Enter)</small></button></div></div>`;
+  el.innerHTML=`<div class="px-done-card" role="dialog" aria-label="Venda concluída"><span class="px-done-check">${icon('fas fa-check')}</span><h2>${esc(r.title||'Venda concluída')}</h2><p>${esc(r.label)}${r.client?' · '+esc(r.client):''} · ${esc(r.pay)}</p><strong>${money(r.totals.total)}</strong>${change?`<div class="px-done-change">Troco <b>${money(change)}</b></div>`:''}${r.note?`<p class="px-done-note">${esc(r.note)}</p>`:''}<div class="px-buttons"><button type="button" class="px-launch" data-done="print">${icon('fas fa-print')} Imprimir cupom</button><button type="button" class="px-finish" data-done="new">${r.title?`${icon('fas fa-arrow-right')} Continuar`:`${icon('fas fa-plus')} Nova venda`} <small>(Enter)</small></button></div></div>`;
   el.hidden=false;el.querySelector('[data-done=new]').focus();
   el.querySelector('[data-done=print]').onclick=()=>printReceipt(r,change);
   el.querySelector('[data-done=new]').onclick=closeDone;
@@ -238,7 +293,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
  function printReceipt(r,change){
   clearTimeout(doneTimer);const co=state.settings?.['meus-dados']||{},when=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
   const rows=r.items.map(x=>`<tr><td>${x.quantity}× ${esc(lineLabel(x))}${optionsLabel(x)?`<br><small>${esc(optionsLabel(x))}</small>`:''}${x.note?`<br><small>Obs.: ${esc(x.note)}</small>`:''}</td><td>${money(x.unitPrice*x.quantity)}</td></tr>`).join('');
-  const html=`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cupom</title><style>@page{size:80mm auto;margin:4mm}body{font:12px/1.35 monospace;width:72mm;margin:0 auto;color:#000}h1{font-size:14px;text-align:center;margin:0}p{margin:2px 0;text-align:center}table{width:100%;border-collapse:collapse;margin:6px 0}td{padding:2px 0;vertical-align:top}td+td{text-align:right;white-space:nowrap;padding-left:6px}hr{border:0;border-top:1px dashed #000}.t td{font-weight:bold;font-size:14px}small{font-size:10px}</style></head><body><h1>${esc(co.name||'')}</h1>${co.document?`<p>${esc(co.document)}</p>`:''}<p>${esc(when)}</p><p>${esc(r.label)}${r.client?' · '+esc(r.client):''}</p><hr><table>${rows}</table><hr><table><tr><td>Subtotal</td><td>${money(r.totals.subtotal)}</td></tr>${r.totals.fee?`<tr><td>Taxa de serviço</td><td>${money(r.totals.fee)}</td></tr>`:''}${r.totals.discount?`<tr><td>Desconto</td><td>− ${money(r.totals.discount)}</td></tr>`:''}<tr class="t"><td>Total</td><td>${money(r.totals.total)}</td></tr><tr><td>${esc(r.pay)}</td><td>${money(r.given&&r.pay==='Dinheiro'?r.given:r.totals.total)}</td></tr>${change?`<tr><td>Troco</td><td>${money(change)}</td></tr>`:''}</table><hr><p><small>Não é documento fiscal</small></p><p><small>Obrigado pela preferência!</small></p></body></html>`;
+  const html=`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cupom</title><style>@page{size:80mm auto;margin:4mm}body{font:12px/1.35 monospace;width:72mm;margin:0 auto;color:#000}h1{font-size:14px;text-align:center;margin:0}p{margin:2px 0;text-align:center}table{width:100%;border-collapse:collapse;margin:6px 0}td{padding:2px 0;vertical-align:top}td+td{text-align:right;white-space:nowrap;padding-left:6px}hr{border:0;border-top:1px dashed #000}.t td{font-weight:bold;font-size:14px}small{font-size:10px}</style></head><body><h1>${esc(co.name||'')}</h1>${co.document?`<p>${esc(co.document)}</p>`:''}<p>${esc(when)}</p><p>${esc(r.label)}${r.client?' · '+esc(r.client):''}</p><hr><table>${rows}</table><hr><table><tr><td>Subtotal</td><td>${money(r.totals.subtotal)}</td></tr>${r.totals.fee?`<tr><td>Taxa de serviço</td><td>${money(r.totals.fee)}</td></tr>`:''}${r.totals.surcharge?`<tr><td>Acréscimo</td><td>+ ${money(r.totals.surcharge)}</td></tr>`:''}${r.totals.discount?`<tr><td>Desconto</td><td>− ${money(r.totals.discount)}</td></tr>`:''}<tr class="t"><td>Total</td><td>${money(r.totals.total)}</td></tr><tr><td>${esc(r.pay)}</td><td>${money(r.given&&r.pay==='Dinheiro'?r.given:r.totals.total)}</td></tr>${change?`<tr><td>Troco</td><td>${money(change)}</td></tr>`:''}</table><hr><p><small>Não é documento fiscal</small></p><p><small>Obrigado pela preferência!</small></p></body></html>`;
   const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';document.body.append(frame);
   frame.contentDocument.open();frame.contentDocument.write(html);frame.contentDocument.close();
   setTimeout(()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch{toast('Não foi possível abrir a impressão.',true);}setTimeout(()=>frame.remove(),60000);window.focus();document.querySelector('[data-done=new]')?.focus();},150);
@@ -253,7 +308,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   const box=sheet('Configurar PDV',`<form class="cf"><nav class="cf-tabs" role="tablist">${[['venda','Venda','fas fa-cash-register'],['visual','Aparência','fas fa-palette'],['comandas','Comandas e mesas','fas fa-receipt'],['livre','Caixa livre','fas fa-display']].map(([k,l,i],n)=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${n===0}">${icon(i)}<span>${l}</span></button>`).join('')}</nav>
 <section data-pane="venda"><div class="cf-field"><span>Tipo de venda ao abrir</span>${seg('mode',ORDER_TYPES.map(x=>[x,x]),c.mode)}</div><div class="cf-field"><span>Pedir cliente</span>${seg('askCustomer',[['Não','Não'],['Opcional','Opcional'],['Sempre','Sempre']],c.askCustomer)}</div><div class="cf-row"><label class="cf-field"><span>Taxa de serviço (%)</span><input name="serviceFee" inputmode="decimal" value="${String(c.serviceFee).replace('.',',')}"></label><label class="cf-field"><span>Desconto máximo do atendente (%)</span><input name="discountMax" inputmode="decimal" value="${String(c.discountMax).replace('.',',')}"></label></div>${yes('requireTarget','Exigir número da comanda',c.requireTarget,'No modo Comanda, não deixa receber sem informar o número.')}${yes('allowNegativeStock','Vender sem estoque',c.allowNegativeStock,'Permite vender mesmo quando o estoque chegar a zero.')}</section>
 <section data-pane="visual" hidden><div class="cf-field"><span>Tema</span>${seg('theme',[['claro','Claro'],['escuro','Escuro'],['arena','Cores da arena']],c.theme)}</div><div class="cf-field"><span>Tamanho dos produtos</span>${seg('cardSize',[['P','Pequeno'],['M','Médio'],['G','Grande']],c.cardSize)}</div>${yes('showPhotos','Mostrar fotos dos produtos',c.showPhotos)}${yes('shortcuts','Atalhos do teclado',c.shortcuts,'F2 busca, F4 receber, F8 comanda, Esc fecha janelas.')}</section>
-<section data-pane="comandas" hidden><label class="cf-field"><span>Quantidade de comandas</span><input name="comandas" inputmode="numeric" value="${c.comandas}"><small>Números que aparecem na grade (1 até este número). Use 0 para só digitar.</small></label><p class="cf-note">As mesas vêm do cadastro de mesas. ${isAdmin()?'<a href="#mesas-lanchonete/listar">Gerenciar mesas</a>':''}</p></section>
+<section data-pane="comandas" hidden><p class="cf-note">As mesas vêm do cadastro de mesas. ${isAdmin()?'<a href="#mesas-lanchonete/listar">Gerenciar mesas</a>':''}</p></section>
 <section data-pane="livre" hidden><div class="cf-idle"><div class="cf-preview" style="${image?`background-image:url('${esc(apiBase)}/photos/file/${esc(image)}')`:''}"><span>${esc(c.idleTitle)}</span></div><div class="cf-idle-actions"><label class="px-launch cf-upload">${icon('fas fa-image')} ${image?'Trocar imagem':'Escolher imagem'}<input type="file" accept="image/png,image/jpeg,image/webp" data-idle hidden></label>${image?`<button type="button" class="px-link" data-idle-remove>Remover imagem</button>`:''}<small>Use uma imagem deitada (paisagem), como a logo ou uma foto da arena.</small></div></div><div class="cf-row"><label class="cf-field"><span>Texto da tela</span><input name="idleTitle" maxlength="40" value="${esc(c.idleTitle)}"></label><label class="cf-field"><span>Mostrar depois de (segundos)</span><input name="idleSeconds" inputmode="numeric" value="${c.idleSeconds}"><small>0 desliga a tela "Caixa livre".</small></label></div>${yes('idleOnOpen','Abrir o PDV já no "Caixa livre"',c.idleOnOpen,'Bom para o computador do caixa: abre com a tela de espera.')}${yes('autoFullscreen','Entrar em tela cheia no primeiro toque',c.autoFullscreen,'Esconde a barra do navegador e deixa só o PDV na tela.')}${yes('showFeatured','Mostrar destaques no "Caixa livre"',c.showFeatured,'Mostra os produtos mais vendidos com foto e preço.')}</section>
 <footer class="cf-foot"><button type="button" class="px-launch" data-close2>Cancelar</button><button type="submit" class="px-finish">Salvar</button></footer></form>`,'px-wide cf-dialog');
   const f=box.querySelector('form');
@@ -263,7 +318,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   const reopen=tab=>{config();dialog.querySelector(`[data-tab="${tab}"]`)?.click();};
   f.querySelector('[data-idle]').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const dataUrl=await shrinkImage(file,'photo');const r=await api('/pdv/idle-image',{method:'PUT',body:{dataUrl}});state.settings['pdv-idle-image']=r.image;toast('Imagem do "Caixa livre" atualizada.');reopen(keepTab());}catch(error){toast(error.message,true);}};
   f.querySelector('[data-idle-remove]')?.addEventListener('click',async()=>{try{await api('/pdv/idle-image',{method:'DELETE'});state.settings['pdv-idle-image']=null;toast('Imagem removida.');reopen(keepTab());}catch(error){toast(error.message,true);}});
-  f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));for(const k of ['requireTarget','allowNegativeStock','showPhotos','shortcuts','autoFullscreen','idleOnOpen','showFeatured'])d[k]=!!f.elements[k].checked;d.serviceFee=num(d.serviceFee);d.discountMax=num(d.discountMax);d.comandas=Number(d.comandas);d.idleSeconds=Number(d.idleSeconds);
+  f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));for(const k of ['requireTarget','allowNegativeStock','showPhotos','shortcuts','autoFullscreen','idleOnOpen','showFeatured'])d[k]=!!f.elements[k].checked;d.serviceFee=num(d.serviceFee);d.discountMax=num(d.discountMax);d.idleSeconds=Number(d.idleSeconds);
    try{const saved=await api('/pdv/config',{method:'PUT',body:d});state.settings['pdv-config']=saved;dialog.close();if(!s.cart.length&&!s.openId)s.mode=saved.mode;draw();arm();toast('Configurações do PDV salvas.');}catch(error){toast(error.message,true);}};
  }
 
@@ -303,6 +358,8 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
  }
  return {
   page,
+  // Abre um pedido aberto (vindo do "alterar" da lista) já carregado no PDV.
+  openOrder(id){const o=get('pedidos-lanchonete',id);if(!o||o.status!=='Aberto')return toast('Este pedido não está mais aberto.',true);s=fresh();loadOrder(o);const el=idleEl();if(el&&!el.hidden)wake();draw();toast(`${orderLabel(o)} aberto no PDV.`);},
   bind(){
    const host=document.querySelector('#pdv');if(!host)return;
    s.search='';draw();if(!coversLoaded)loadCovers();
@@ -318,8 +375,8 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
     if(d.step)return step(d.key,Number(d.step));
     if(d.pay){s.pay=d.pay;host.querySelectorAll('[data-pay]').forEach(x=>x.setAttribute('aria-pressed',String(x===t)));host.querySelector('.px-cash').hidden=s.pay!=='Dinheiro';return;}
     switch(d.act){
-     case 'comanda':return comandaPicker();case 'mesa':return mesaPicker();case 'cliente':return clientePicker();case 'orders':return ordersPicker();
-     case 'discount':return discountPicker();case 'config':return config();case 'full':return toggleFull();
+     case 'pessoa':return personPicker();case 'split':return splitPicker();case 'comanda':return comandaPicker();case 'mesa':return mesaPicker();case 'cliente':return clientePicker();case 'orders':return ordersPicker();
+     case 'discount':return discountPicker();case 'surcharge':return surchargePicker();case 'config':return config();case 'full':return toggleFull();
      case 'exit':if(document.fullscreenElement)document.exitFullscreen?.();return go('pedidos-lanchonete/listar');
      case 'fee':s.feeOn=t.checked;draw();return;
      case 'launch':return save('Aberto',t);case 'finish':return save('Recebido',t);
@@ -327,6 +384,9 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
     }
    });
    host.addEventListener('input',e=>{if(e.target.id==='px-given'){s.given=e.target.value;change();}});
+   host.addEventListener('change',e=>{if(e.target.dataset?.qty)setQty(e.target.dataset.qty,e.target.value);});
+   host.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.qty){e.preventDefault();e.target.blur();}});
+   host.addEventListener('focusin',e=>{if(e.target.dataset?.qty)e.target.select();});
    host.querySelector('.px-mobile-bar').onclick=()=>host.querySelector('.px-cart').scrollIntoView({behavior:'smooth',block:'start'});
    const idle=host.querySelector('#px-idle');idle.onclick=wake;
    ['pointerdown','touchstart'].forEach(ev=>host.addEventListener(ev,()=>{if(idle.hidden)arm();},{passive:true}));
