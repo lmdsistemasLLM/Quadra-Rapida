@@ -79,7 +79,8 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
  }
  function lineHtml(x,lockedLine){
   const v=lockedLine?x:x.view,opts=optionsLabel(v);
-  return `<li class="${lockedLine?'is-locked':''}"><div class="px-line-info"><b>${esc(lineLabel(v))}</b>${opts?`<small>${esc(opts)}</small>`:''}${v.note?`<small class="px-note">${icon('far fa-comment')} ${esc(v.note)}</small>`:''}<small>${money(v.unitPrice)} cada</small></div>${lockedLine?`<span class="px-sent" title="Já lançado">${icon('fas fa-check')} ${x.quantity}×</span>`:`<div class="px-qty"><button type="button" data-step="-1" data-key="${esc(x.key)}" aria-label="Diminuir ${esc(v.name)}">−</button><span>${x.quantity}</span><button type="button" data-step="1" data-key="${esc(x.key)}" aria-label="Aumentar ${esc(v.name)}">+</button></div>`}<strong>${money(v.unitPrice*x.quantity)}</strong></li>`;
+  const editable=!lockedLine&&needsBuilder(get('produtos-lanchonete',x.productId)||{});
+  return `<li class="${lockedLine?'is-locked':''}"><div class="px-line-info${editable?' is-edit':''}" ${editable?`data-edit="${esc(x.key)}" role="button" tabindex="0" title="Alterar escolhas"`:''}><b>${esc(lineLabel(v))}</b>${opts?`<small>${esc(opts)}</small>`:''}${v.note?`<small class="px-note">${icon('far fa-comment')} ${esc(v.note)}</small>`:''}<small>${money(v.unitPrice)} cada</small></div>${lockedLine?`<span class="px-sent" title="Já lançado">${icon('fas fa-check')} ${x.quantity}×</span>`:`<div class="px-qty"><button type="button" data-step="-1" data-key="${esc(x.key)}" aria-label="Diminuir ${esc(v.name)}">−</button><span>${x.quantity}</span><button type="button" data-step="1" data-key="${esc(x.key)}" aria-label="Aumentar ${esc(v.name)}">+</button></div>`}<strong>${money(v.unitPrice*x.quantity)}</strong></li>`;
  }
  function cartHtml(){
   const c=cfg(),t=totals(),o=open(),client=get('clientes',s.customerId),isTab=['Comanda','Mesa'].includes(s.mode);
@@ -101,7 +102,7 @@ ${any?`<button type="button" class="px-clear" data-act="clear">${o?'Sair desta '
   const chip=(act,ic,label,on)=>`<button type="button" class="px-chip${on?' is-set':''}" data-act="${act}">${icon(ic)}<span>${esc(label)}</span>${icon('fas fa-chevron-down')}</button>`;
   return `<div class="px-modes" role="tablist" aria-label="Tipo de venda">${ORDER_TYPES.map(m=>`<button type="button" role="tab" data-mode="${esc(m)}" aria-selected="${m===s.mode}">${icon(MODE_ICON[m])}<span>${esc(m)}</span></button>`).join('')}</div>
 <div class="px-chips">${s.mode==='Comanda'?chip('comanda','fas fa-receipt',s.comanda?`Comanda ${s.comanda}`:'Comanda',!!s.comanda):''}${s.mode==='Mesa'?chip('mesa','fas fa-chair',get('mesas-lanchonete',s.tableId)?.name||'Mesa',!!s.tableId):''}${c.askCustomer!=='Não'?chip('cliente','fas fa-user',client?client.name:'Cliente',!!client):''}</div>
-<div class="px-actions"><button type="button" class="px-icon" data-act="orders" title="Comandas e mesas abertas" aria-label="Comandas e mesas abertas">${icon('fas fa-layer-group')}${busy?`<span class="px-dot">${busy}</span>`:''}</button><button type="button" class="px-icon" data-act="full" title="Tela cheia (F11)" aria-label="Tela cheia">${icon(document.fullscreenElement?'fas fa-compress':'fas fa-expand')}</button>${isAdmin()?`<button type="button" class="px-icon" data-act="config" title="Configurar PDV" aria-label="Configurar PDV">${icon('fas fa-gear')}</button>`:''}<button type="button" class="px-icon" data-act="exit" title="Sair do PDV" aria-label="Sair do PDV">${icon('fas fa-right-from-bracket')}</button></div>`;
+<div class="px-actions"><span class="px-who" title="Operador"><b id="px-topclock"></b><small>${esc(state.user?.name||'')}</small></span><button type="button" class="px-icon" data-act="orders" title="Comandas e mesas abertas" aria-label="Comandas e mesas abertas">${icon('fas fa-layer-group')}${busy?`<span class="px-dot">${busy}</span>`:''}</button><button type="button" class="px-icon" data-act="full" title="Tela cheia (F11)" aria-label="Tela cheia">${icon(document.fullscreenElement?'fas fa-compress':'fas fa-expand')}</button>${isAdmin()?`<button type="button" class="px-icon" data-act="config" title="Configurar PDV" aria-label="Configurar PDV">${icon('fas fa-gear')}</button>`:''}<button type="button" class="px-icon" data-act="exit" title="Sair do PDV" aria-label="Sair do PDV">${icon('fas fa-right-from-bracket')}</button></div>`;
  }
  function draw(){
   const host=document.querySelector('#pdv');if(!host)return;const c=cfg();
@@ -111,8 +112,10 @@ ${any?`<button type="button" class="px-clear" data-act="clear">${o?'Sair desta '
   host.querySelector('.px-grid').innerHTML=gridHtml();
   host.querySelector('.px-cart').innerHTML=cartHtml();
   const t=totals(),n=count(),bar=host.querySelector('.px-mobile-bar');bar.hidden=!n;bar.innerHTML=`<span>${n} ${n===1?'item':'itens'}</span><span>Ver pedido <strong>${money(t.total)}</strong></span>`;
-  change();
+  change();topClock();
  }
+ const topClock=()=>{const n=document.querySelector('#px-topclock');if(n)n.textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});};
+ let topTimer=0;
  function change(){
   const out=document.querySelector('#px-change');if(!out)return;
   const given=num(s.given),diff=round(given-totals().total);
@@ -215,8 +218,31 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   try{
    await api(o?`/records/pedidos-lanchonete/${encodeURIComponent(o.id)}`:'/records/pedidos-lanchonete',{method:o?'PUT':'POST',body});
    const msg=status==='Recebido'?`Recebido ${money(t.total)} (${s.pay})${s.pay==='Dinheiro'&&num(s.given)>t.total?` · troco ${money(num(s.given)-t.total)}`:''}.`:`Lançado na ${type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'mesa':'comanda '+s.comanda}.`;
-   s=fresh();await refresh();draw();toast(msg);arm();
+   const receipt={order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type,client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))]};
+   s=fresh();await refresh();draw();
+   if(status==='Recebido')done(receipt);else{toast(msg);arm();}
   }catch(error){toast(error.message,true);button.disabled=false;}
+ }
+
+ // ---------- venda concluída e cupom ----------
+ let doneTimer=0;
+ function done(r){
+  const el=document.querySelector('#px-done');if(!el)return;const change=r.pay==='Dinheiro'&&r.given>r.totals.total?round(r.given-r.totals.total):0;
+  el.innerHTML=`<div class="px-done-card" role="dialog" aria-label="Venda concluída"><span class="px-done-check">${icon('fas fa-check')}</span><h2>Venda concluída</h2><p>${esc(r.label)}${r.client?' · '+esc(r.client):''} · ${esc(r.pay)}</p><strong>${money(r.totals.total)}</strong>${change?`<div class="px-done-change">Troco <b>${money(change)}</b></div>`:''}<div class="px-buttons"><button type="button" class="px-launch" data-done="print">${icon('fas fa-print')} Imprimir cupom</button><button type="button" class="px-finish" data-done="new">${icon('fas fa-plus')} Nova venda <small>(Enter)</small></button></div></div>`;
+  el.hidden=false;el.querySelector('[data-done=new]').focus();
+  el.querySelector('[data-done=print]').onclick=()=>printReceipt(r,change);
+  el.querySelector('[data-done=new]').onclick=closeDone;
+  clearTimeout(doneTimer);doneTimer=setTimeout(closeDone,15000);
+ }
+ function closeDone(){clearTimeout(doneTimer);const el=document.querySelector('#px-done');if(el)el.hidden=true;document.querySelector('#px-search')?.focus();arm();}
+ function printReceipt(r,change){
+  clearTimeout(doneTimer);const co=state.settings?.['meus-dados']||{},when=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+  const rows=r.items.map(x=>`<tr><td>${x.quantity}× ${esc(lineLabel(x))}${optionsLabel(x)?`<br><small>${esc(optionsLabel(x))}</small>`:''}${x.note?`<br><small>Obs.: ${esc(x.note)}</small>`:''}</td><td>${money(x.unitPrice*x.quantity)}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cupom</title><style>@page{size:80mm auto;margin:4mm}body{font:12px/1.35 monospace;width:72mm;margin:0 auto;color:#000}h1{font-size:14px;text-align:center;margin:0}p{margin:2px 0;text-align:center}table{width:100%;border-collapse:collapse;margin:6px 0}td{padding:2px 0;vertical-align:top}td+td{text-align:right;white-space:nowrap;padding-left:6px}hr{border:0;border-top:1px dashed #000}.t td{font-weight:bold;font-size:14px}small{font-size:10px}</style></head><body><h1>${esc(co.name||'')}</h1>${co.document?`<p>${esc(co.document)}</p>`:''}<p>${esc(when)}</p><p>${esc(r.label)}${r.client?' · '+esc(r.client):''}</p><hr><table>${rows}</table><hr><table><tr><td>Subtotal</td><td>${money(r.totals.subtotal)}</td></tr>${r.totals.fee?`<tr><td>Taxa de serviço</td><td>${money(r.totals.fee)}</td></tr>`:''}${r.totals.discount?`<tr><td>Desconto</td><td>− ${money(r.totals.discount)}</td></tr>`:''}<tr class="t"><td>Total</td><td>${money(r.totals.total)}</td></tr><tr><td>${esc(r.pay)}</td><td>${money(r.given&&r.pay==='Dinheiro'?r.given:r.totals.total)}</td></tr>${change?`<tr><td>Troco</td><td>${money(change)}</td></tr>`:''}</table><hr><p><small>Não é documento fiscal</small></p><p><small>Obrigado pela preferência!</small></p></body></html>`;
+  const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';document.body.append(frame);
+  frame.contentDocument.open();frame.contentDocument.write(html);frame.contentDocument.close();
+  setTimeout(()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch{toast('Não foi possível abrir a impressão.',true);}setTimeout(()=>frame.remove(),60000);window.focus();document.querySelector('[data-done=new]')?.focus();},150);
+  doneTimer=setTimeout(closeDone,15000);
  }
 
  // ---------- configurações ----------
@@ -228,7 +254,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
 <section data-pane="venda"><div class="cf-field"><span>Tipo de venda ao abrir</span>${seg('mode',ORDER_TYPES.map(x=>[x,x]),c.mode)}</div><div class="cf-field"><span>Pedir cliente</span>${seg('askCustomer',[['Não','Não'],['Opcional','Opcional'],['Sempre','Sempre']],c.askCustomer)}</div><div class="cf-row"><label class="cf-field"><span>Taxa de serviço (%)</span><input name="serviceFee" inputmode="decimal" value="${String(c.serviceFee).replace('.',',')}"></label><label class="cf-field"><span>Desconto máximo do atendente (%)</span><input name="discountMax" inputmode="decimal" value="${String(c.discountMax).replace('.',',')}"></label></div>${yes('requireTarget','Exigir número da comanda',c.requireTarget,'No modo Comanda, não deixa receber sem informar o número.')}${yes('allowNegativeStock','Vender sem estoque',c.allowNegativeStock,'Permite vender mesmo quando o estoque chegar a zero.')}</section>
 <section data-pane="visual" hidden><div class="cf-field"><span>Tema</span>${seg('theme',[['claro','Claro'],['escuro','Escuro'],['arena','Cores da arena']],c.theme)}</div><div class="cf-field"><span>Tamanho dos produtos</span>${seg('cardSize',[['P','Pequeno'],['M','Médio'],['G','Grande']],c.cardSize)}</div>${yes('showPhotos','Mostrar fotos dos produtos',c.showPhotos)}${yes('shortcuts','Atalhos do teclado',c.shortcuts,'F2 busca, F4 receber, F8 comanda, Esc fecha janelas.')}</section>
 <section data-pane="comandas" hidden><label class="cf-field"><span>Quantidade de comandas</span><input name="comandas" inputmode="numeric" value="${c.comandas}"><small>Números que aparecem na grade (1 até este número). Use 0 para só digitar.</small></label><p class="cf-note">As mesas vêm do cadastro de mesas. ${isAdmin()?'<a href="#mesas-lanchonete/listar">Gerenciar mesas</a>':''}</p></section>
-<section data-pane="livre" hidden><div class="cf-idle"><div class="cf-preview" style="${image?`background-image:url('${esc(apiBase)}/photos/file/${esc(image)}')`:''}"><span>${esc(c.idleTitle)}</span></div><div class="cf-idle-actions"><label class="px-launch cf-upload">${icon('fas fa-image')} ${image?'Trocar imagem':'Escolher imagem'}<input type="file" accept="image/png,image/jpeg,image/webp" data-idle hidden></label>${image?`<button type="button" class="px-link" data-idle-remove>Remover imagem</button>`:''}<small>Use uma imagem deitada (paisagem), como a logo ou uma foto da arena.</small></div></div><div class="cf-row"><label class="cf-field"><span>Texto da tela</span><input name="idleTitle" maxlength="40" value="${esc(c.idleTitle)}"></label><label class="cf-field"><span>Mostrar depois de (segundos)</span><input name="idleSeconds" inputmode="numeric" value="${c.idleSeconds}"><small>0 desliga a tela "Caixa livre".</small></label></div>${yes('autoFullscreen','Abrir o PDV em tela cheia',c.autoFullscreen,'O navegador entra em tela cheia no primeiro toque.')}</section>
+<section data-pane="livre" hidden><div class="cf-idle"><div class="cf-preview" style="${image?`background-image:url('${esc(apiBase)}/photos/file/${esc(image)}')`:''}"><span>${esc(c.idleTitle)}</span></div><div class="cf-idle-actions"><label class="px-launch cf-upload">${icon('fas fa-image')} ${image?'Trocar imagem':'Escolher imagem'}<input type="file" accept="image/png,image/jpeg,image/webp" data-idle hidden></label>${image?`<button type="button" class="px-link" data-idle-remove>Remover imagem</button>`:''}<small>Use uma imagem deitada (paisagem), como a logo ou uma foto da arena.</small></div></div><div class="cf-row"><label class="cf-field"><span>Texto da tela</span><input name="idleTitle" maxlength="40" value="${esc(c.idleTitle)}"></label><label class="cf-field"><span>Mostrar depois de (segundos)</span><input name="idleSeconds" inputmode="numeric" value="${c.idleSeconds}"><small>0 desliga a tela "Caixa livre".</small></label></div>${yes('idleOnOpen','Abrir o PDV já no "Caixa livre"',c.idleOnOpen,'Bom para o computador do caixa: abre com a tela de espera.')}${yes('autoFullscreen','Entrar em tela cheia no primeiro toque',c.autoFullscreen,'Esconde a barra do navegador e deixa só o PDV na tela.')}${yes('showFeatured','Mostrar destaques no "Caixa livre"',c.showFeatured,'Mostra os produtos mais vendidos com foto e preço.')}</section>
 <footer class="cf-foot"><button type="button" class="px-launch" data-close2>Cancelar</button><button type="submit" class="px-finish">Salvar</button></footer></form>`,'px-wide cf-dialog');
   const f=box.querySelector('form');
   f.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{f.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));f.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==b.dataset.tab);});
@@ -237,21 +263,23 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   const reopen=tab=>{config();dialog.querySelector(`[data-tab="${tab}"]`)?.click();};
   f.querySelector('[data-idle]').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const dataUrl=await shrinkImage(file,'photo');const r=await api('/pdv/idle-image',{method:'PUT',body:{dataUrl}});state.settings['pdv-idle-image']=r.image;toast('Imagem do "Caixa livre" atualizada.');reopen(keepTab());}catch(error){toast(error.message,true);}};
   f.querySelector('[data-idle-remove]')?.addEventListener('click',async()=>{try{await api('/pdv/idle-image',{method:'DELETE'});state.settings['pdv-idle-image']=null;toast('Imagem removida.');reopen(keepTab());}catch(error){toast(error.message,true);}});
-  f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));for(const k of ['requireTarget','allowNegativeStock','showPhotos','shortcuts','autoFullscreen'])d[k]=!!f.elements[k].checked;d.serviceFee=num(d.serviceFee);d.discountMax=num(d.discountMax);d.comandas=Number(d.comandas);d.idleSeconds=Number(d.idleSeconds);
+  f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));for(const k of ['requireTarget','allowNegativeStock','showPhotos','shortcuts','autoFullscreen','idleOnOpen','showFeatured'])d[k]=!!f.elements[k].checked;d.serviceFee=num(d.serviceFee);d.discountMax=num(d.discountMax);d.comandas=Number(d.comandas);d.idleSeconds=Number(d.idleSeconds);
    try{const saved=await api('/pdv/config',{method:'PUT',body:d});state.settings['pdv-config']=saved;dialog.close();if(!s.cart.length&&!s.openId)s.mode=saved.mode;draw();arm();toast('Configurações do PDV salvas.');}catch(error){toast(error.message,true);}};
  }
 
  // ---------- caixa livre ----------
  function idleHtml(){
   const c=cfg(),image=state.settings?.['pdv-idle-image'],arena=state.settings?.['meus-dados']?.name||'';
-  return `<div class="px-idle-bg" style="${image?`background-image:url('${esc(apiBase)}/photos/file/${esc(image)}')`:''}"></div><div class="px-idle-card"><span class="px-idle-icon">${icon('fas fa-cash-register')}</span><h2>${esc(c.idleTitle)}</h2><p class="px-idle-clock" id="px-clock"></p><p>Toque na tela ou passe o código do produto para começar</p>${!image&&arena?`<small>${esc(arena)}</small>`:''}</div>`;
+  const top=bestSellers(),list=products().filter(p=>covers[p.id]),featured=c.showFeatured?[...top.map(id=>list.find(p=>p.id===id)).filter(Boolean),...list.filter(p=>!top.includes(p.id))].slice(0,4):[];
+  const day=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'America/Sao_Paulo'}).replace(/^./,m=>m.toUpperCase());
+  return `<div class="px-idle-bg" style="${image?`background-image:url('${esc(apiBase)}/photos/file/${esc(image)}')`:''}"></div>${arena?`<div class="px-idle-arena"><img src="/brand-mark.svg" alt=""><span>${esc(arena)}</span></div>`:''}<div class="px-idle-card"><span class="px-idle-icon">${icon('fas fa-cash-register')}</span><h2>${esc(c.idleTitle)}</h2><p class="px-idle-clock" id="px-clock"></p><p class="px-idle-day">${esc(day)}</p><p class="px-idle-hint">${icon('far fa-hand-pointer')} Toque na tela ou passe o código do produto para começar</p></div>${featured.length?`<div class="px-idle-feat"><span>Destaques</span><div>${featured.map(p=>`<figure><img src="${esc(apiBase)}/photos/file/${esc(covers[p.id])}" alt=""><figcaption><b>${esc(p.name)}</b><small>${(p.variants||[]).filter(v=>v.active!==false).length>1?'a partir de ':''}${money(p.value)}</small></figcaption></figure>`).join('')}</div></div>`:''}`;
  }
  const idleEl=()=>document.querySelector('#px-idle');
  function showIdle(){
   const el=idleEl();if(!el||s.cart.length||s.openId||dialog.open)return arm();
-  el.innerHTML=idleHtml();el.hidden=false;
-  const tick=()=>{const n=document.querySelector('#px-clock');if(!n)return clearInterval(clockTimer);n.textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});};tick();clearInterval(clockTimer);clockTimer=setInterval(tick,10000);
+  el.innerHTML=idleHtml();el.hidden=false;tickClock();
  }
+ function tickClock(){const tick=()=>{const n=document.querySelector('#px-clock');if(!n)return clearInterval(clockTimer);n.textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});};tick();clearInterval(clockTimer);clockTimer=setInterval(tick,10000);}
  function wake(){const el=idleEl();if(el&&!el.hidden){el.hidden=true;clearInterval(clockTimer);}arm();}
  function arm(){clearTimeout(idleTimer);const sec=cfg().idleSeconds;if(sec>0&&document.querySelector('#pdv'))idleTimer=setTimeout(showIdle,sec*1000);}
 
@@ -259,13 +287,14 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
  function page(){
   return `<section id="pdv" class="px"><header class="px-top"><a class="px-brand" href="#pedidos-lanchonete/listar" title="Voltar aos pedidos"><img src="/brand-mark.svg" alt=""><span>PDV</span></a><div class="px-bar"></div></header>
 <div class="px-body"><div class="px-catalog"><div class="px-tools"><label class="px-search">${icon('fas fa-search')}<input id="px-search" type="search" placeholder="Buscar produto ou código de barras (F2)" aria-label="Buscar produto ou código de barras" autocomplete="off"></label><div class="px-cats" role="tablist" aria-label="Categorias"></div></div><div class="px-grid"></div></div><aside class="px-cart" aria-label="Pedido atual"></aside></div>
-<button type="button" class="px-mobile-bar" hidden></button><div id="px-idle" class="px-idle" hidden role="button" tabindex="0" aria-label="Começar nova venda"></div></section>`;
+<button type="button" class="px-mobile-bar" hidden></button><div id="px-done" class="px-done" hidden></div><div id="px-idle" class="px-idle" hidden role="button" tabindex="0" aria-label="Começar nova venda"></div></section>`;
  }
- async function loadCovers(){try{covers=await api('/photos/produtos-lanchonete')||{};}catch{covers={};}coversLoaded=true;if(document.querySelector('#pdv'))draw();}
+ async function loadCovers(){try{covers=await api('/photos/produtos-lanchonete')||{};}catch{covers={};}coversLoaded=true;if(document.querySelector('#pdv')){draw();const el=idleEl();if(el&&!el.hidden)el.innerHTML=idleHtml(),tickClock();}}
  function toggleFull(){if(document.fullscreenElement)document.exitFullscreen?.();else document.documentElement.requestFullscreen?.().catch(()=>toast('O navegador não permitiu a tela cheia. Use F11.',true));}
  let keysBound=false;
  function onKey(e){
   if(!document.querySelector('#pdv')){document.removeEventListener('keydown',onKey);keysBound=false;return;}
+  const d=document.querySelector('#px-done');if(d&&!d.hidden){if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();closeDone();}return;}
   const el=idleEl();if(el&&!el.hidden){wake();if(e.key.length===1&&!dialog.open){const input=document.querySelector('#px-search');input.focus();}return;}
   arm();if(!cfg().shortcuts||dialog.open)return;
   if(e.key==='F2'){e.preventDefault();document.querySelector('#px-search')?.focus();}
@@ -281,7 +310,8 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
    input.oninput=()=>{s.search=input.value;host.querySelector('.px-grid').innerHTML=gridHtml();};
    input.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const code=input.value.trim(),low=code.toLowerCase();if(!code)return;const list=products(),byName=list.filter(p=>String(p.name).toLowerCase().includes(low));const hit=list.find(p=>p.barcode&&String(p.barcode)===code)||(byName.length===1?byName[0]:null);if(hit){input.value='';s.search='';pick(hit.id);if(!dialog.open)draw();}};
    host.addEventListener('click',e=>{
-    const t=e.target.closest('button,[data-act],input');if(!t)return;const d=t.dataset;
+    const t=e.target.closest('button,[data-act],[data-edit],input');if(!t)return;const d=t.dataset;
+    if(d.edit){const x=s.cart.find(l=>l.key===d.edit);if(x)builder(get('produtos-lanchonete',x.productId),x);return;}
     if(d.pick)return pick(d.pick);
     if(d.cat!==undefined){s.category=d.cat;host.querySelector('.px-cats').innerHTML=catsHtml();host.querySelector('.px-grid').innerHTML=gridHtml();return;}
     if(d.mode){if(s.openId&&d.mode!==s.mode)return toast('Termine ou saia desta comanda/mesa antes de trocar o tipo de venda.',true);s.mode=d.mode;s.feeOn=['Comanda','Mesa'].includes(d.mode);draw();if(d.mode==='Comanda'&&!s.comanda)comandaPicker();if(d.mode==='Mesa'&&!s.tableId)mesaPicker();return;}
@@ -301,9 +331,10 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
    const idle=host.querySelector('#px-idle');idle.onclick=wake;
    ['pointerdown','touchstart'].forEach(ev=>host.addEventListener(ev,()=>{if(idle.hidden)arm();},{passive:true}));
    if(!keysBound){document.addEventListener('keydown',onKey);keysBound=true;}
+   clearInterval(topTimer);topTimer=setInterval(()=>{if(!document.querySelector('#pdv'))return clearInterval(topTimer);topClock();},15000);
    document.onfullscreenchange=()=>{if(document.querySelector('#pdv'))host.querySelector('.px-bar').innerHTML=topHtml();};
    if(cfg().autoFullscreen&&!document.fullscreenElement)host.addEventListener('pointerdown',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});},{once:true});
-   arm();
+   if(cfg().idleOnOpen&&!s.cart.length&&!s.openId)showIdle();else arm();
   }
  };
 }

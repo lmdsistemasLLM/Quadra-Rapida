@@ -157,7 +157,16 @@ export function seedDemoContent(business){
 // Roda uma vez (settings 'demo-pdv'), também em demonstrações criadas antes desta versão.
 export function seedDemoPdv(business){
  const db=business.db;
- if(JSON.parse(db.prepare("SELECT data FROM settings WHERE key='demo-pdv'").get()?.data||'0')>=1)return false;
+ const done=JSON.parse(db.prepare("SELECT data FROM settings WHERE key='demo-pdv'").get()?.data||'0');
+ if(done>=2)return false;
+ if(done<1)seedDemoPdvContent(business);
+ // Versão 2: a demonstração abre o PDV já no "Caixa livre" e entra em tela cheia no primeiro toque.
+ db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('pdv-config',JSON.stringify({mode:'Balcão',askCustomer:'Opcional',serviceFee:10,discountMax:10,comandas:30,idleSeconds:45,idleTitle:'Caixa livre',theme:'claro',cardSize:'M',showPhotos:true,shortcuts:true,autoFullscreen:true,idleOnOpen:true,showFeatured:true}));
+ db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo-pdv',JSON.stringify(2));
+ return true;
+}
+function seedDemoPdvContent(business){
+ const db=business.db;
  const save=(key,data,id)=>{try{return business.saveRecord(key,data,id);}catch(error){console.error('Demonstração PDV:',key,error.message);return null;}};
  const photo=(record,name)=>{if(record&&!business.photos.list('produtos-lanchonete',record.id).length)try{business.photos.add('produtos-lanchonete',record.id,demoImage(name));}catch(error){console.error('Demonstração foto:',error.message);}};
  const category=name=>business.rows('categorias-produtos-lanchonete').find(c=>c.name===name)?.id||save('categorias-produtos-lanchonete',{name,status:'Ativo'})?.id||'';
@@ -178,10 +187,7 @@ export function seedDemoPdv(business){
   items:[{productId:acai.id,variantId:'acai-500',options:[{groupId:frutas.id,itemId:'fr-morango'},{groupId:extras.id,itemId:'ex-creme'}],quantity:1},{productId:beer.id,quantity:2}]});
  if(pizza&&soda)save('pedidos-lanchonete',{orderType:'Comanda',comanda:'7',customerId:people[4]?.id||'',date:today,status:'Aberto',notes:'Venda no PDV',serviceFee:9.3,discount:0,
   items:[{productId:pizza.id,variantId:'pz-g',options:[{groupId:sabores.id,itemId:'sb-calabresa'},{groupId:sabores.id,itemId:'sb-queijos'},{groupId:borda.id,itemId:'bd-catupiry'}],quantity:1},{productId:soda.id,quantity:3}]});
- db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('pdv-config',JSON.stringify({mode:'Balcão',askCustomer:'Opcional',serviceFee:10,discountMax:10,comandas:30,idleSeconds:45,idleTitle:'Caixa livre',theme:'claro',cardSize:'M',showPhotos:true,shortcuts:true}));
  if(!db.prepare("SELECT 1 FROM record_photos WHERE module='pdv' AND record_id='idle'").get())db.prepare('INSERT INTO record_photos VALUES(?,?,?,?,?,?,?)').run(randomUUID(),'pdv','idle',0,'image/jpeg',readFileSync(join(ASSETS,'capa.jpg')),new Date().toISOString());
- db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo-pdv',JSON.stringify(1));
- return true;
 }
 
 // Página de reservas da demonstração: publicada, com capa, cores, regras e política de cancelamento.

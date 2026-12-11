@@ -958,3 +958,38 @@ dialog.cv-dialog .dialog-header{margin:0 -16px;background:#fff}
 @media (max-width:640px){.cv-grid2,.cv-grid4,.cv-types{grid-template-columns:minmax(0,1fr)}.cv-card{padding:14px}.cv-item{grid-template-columns:minmax(0,1fr) 110px 34px}.cv-item .cv-move{display:none}.cv-item .cv-avail{grid-column:1/-1;justify-self:start}.cv-actions{justify-content:stretch}.cv-actions .cv-btn{flex:1;justify-content:center}}
 .pb-pick,.pb-sizes button,.px-people button,.px-open button,.px-pay button{justify-content:flex-start}
 .px-pay button{justify-content:center}
+/* PDV: relógio/operador, Caixa livre com destaques, venda concluída */
+.px-who{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;line-height:1.1;margin-right:4px;color:#fff;white-space:nowrap}
+.px-who b{font:800 18px/1 var(--display);letter-spacing:.02em}
+.px-who small{font-size:11px;color:rgba(255,255,255,.65);max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.px-idle-arena{position:absolute;top:22px;left:26px;display:flex;align-items:center;gap:10px;color:#fff;font:800 18px/1 var(--display);text-shadow:0 2px 10px rgba(0,0,0,.4)}
+.px-idle-arena img{width:36px;height:36px;border-radius:10px}
+.px-idle-card .px-idle-day{margin:-6px 0 16px;color:rgba(255,255,255,.8);font-weight:700}
+.px-idle-card .px-idle-hint{display:inline-flex;gap:8px;align-items:center;background:rgba(255,255,255,.12);border-radius:18px;padding:8px 16px}
+.px-idle-feat{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(980px,calc(100% - 40px));text-align:center}
+.px-idle-feat>span{display:inline-block;margin-bottom:10px;color:#fff;font:800 12px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;background:rgba(4,20,45,.6);padding:6px 12px;border-radius:999px}
+.px-idle-feat>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.px-idle-feat figure{margin:0;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.94);border-radius:16px;padding:8px;box-shadow:0 10px 30px -10px rgba(0,0,0,.45);text-align:left;animation:px-rise .6s ease both}
+.px-idle-feat figure:nth-child(2){animation-delay:.1s}.px-idle-feat figure:nth-child(3){animation-delay:.2s}.px-idle-feat figure:nth-child(4){animation-delay:.3s}
+.px-idle-feat img{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none}
+.px-idle-feat figcaption{display:flex;flex-direction:column;min-width:0}
+.px-idle-feat b{color:var(--text);font-size:14px;line-height:1.2}
+.px-idle-feat small{color:var(--brand);font-weight:800;font-size:13px}
+@keyframes px-rise{from{opacity:0;transform:translateY(12px)}}
+.px-done{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:rgba(3,12,28,.55);backdrop-filter:blur(3px)}
+.px-done[hidden]{display:none}
+.px-done-card{background:#fff;border-radius:26px;padding:28px 28px 22px;width:min(440px,calc(100% - 28px));text-align:center;box-shadow:var(--shadow-3);animation:px-pop .25s ease both}
+.px-done-check{display:inline-grid;place-items:center;width:72px;height:72px;border-radius:50%;background:var(--ok);color:#fff;font-size:32px;box-shadow:0 0 0 10px var(--ok-50)}
+.px-done-card h2{margin:16px 0 4px;font:800 24px/1.2 var(--display);color:var(--text)}
+.px-done-card p{margin:0;color:var(--text-3)}
+.px-done-card>strong{display:block;margin:10px 0 4px;font:800 40px/1 var(--display);color:var(--text)}
+.px-done-change{margin:8px auto 0;display:inline-block;background:var(--warn-50);color:var(--warn);border-radius:12px;padding:8px 14px;font-weight:700}
+.px-done-change b{font-size:20px;margin-left:6px}
+.px-done-card .px-buttons{margin-top:18px}
+.px-done-card .px-finish small{opacity:.75;font-weight:600}
+@keyframes px-pop{from{opacity:0;transform:scale(.94)}}
+@media (prefers-reduced-motion:reduce){.px-idle-feat figure,.px-done-card{animation:none}}
+@media (max-width:960px){.px-who{display:none}.px-idle-feat{display:none}.px-idle-arena{top:14px;left:14px;font-size:15px}.px-done-card .px-buttons{flex-direction:column}}
+@media (max-height:700px){.px-idle-feat{display:none}}
+.px-line-info.is-edit{cursor:pointer;border-radius:8px}
+.px-line-info.is-edit:hover b{color:var(--px-accent);text-decoration:underline}
