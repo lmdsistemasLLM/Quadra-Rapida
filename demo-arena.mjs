@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
 // Arena de demonstração: dados 100% fictícios para quem acabou de se cadastrar conhecer o sistema por dentro.
@@ -53,7 +54,7 @@ const slug=name=>name.toLowerCase().normalize('NFD').replace(/[^a-z ]/g,'').repl
 
 export function seedDemoContent(business){
  const db=business.db,flag=JSON.parse(db.prepare("SELECT data FROM settings WHERE key='demo-conteudo'").get()?.data||'0');
- if(flag>=DEMO_CONTENT_VERSION)return false;
+ if(flag>=DEMO_CONTENT_VERSION)return seedDemoPdv(business);
  const save=(key,data,id)=>{try{return business.saveRecord(key,data,id);}catch(error){console.error('Demonstração:',key,error.message);return null;}};
  const photo=(key,record,...names)=>{if(!record)return;if(business.photos.list(key,record.id).length)return;for(const n of names){try{business.photos.add(key,record.id,demoImage(n));}catch(error){console.error('Demonstração foto:',key,error.message);}}};
  const today=dayIn(0),month=today.slice(0,7),prev=dayIn(-30).slice(0,7);
@@ -148,6 +149,38 @@ export function seedDemoContent(business){
  const stamp=new Date().toISOString();
  for(const b of business.rows('agenda').filter(b=>b.date>=dayIn(-6)&&/demonstra/i.test(b.notes||''))){db.prepare("UPDATE records SET deleted_at=? WHERE module='agenda' AND id=?").run(stamp,b.id);db.prepare("UPDATE records SET deleted_at=? WHERE module='lancamentos' AND id=?").run(stamp,'recebimento-'+b.id);}
  db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo-conteudo',JSON.stringify(DEMO_CONTENT_VERSION));
+ seedDemoPdv(business);
+ return true;
+}
+
+// PDV da demonstração: açaí montável, pizza com sabores e borda, comandas abertas e imagem do "Caixa livre".
+// Roda uma vez (settings 'demo-pdv'), também em demonstrações criadas antes desta versão.
+export function seedDemoPdv(business){
+ const db=business.db;
+ if(JSON.parse(db.prepare("SELECT data FROM settings WHERE key='demo-pdv'").get()?.data||'0')>=1)return false;
+ const save=(key,data,id)=>{try{return business.saveRecord(key,data,id);}catch(error){console.error('Demonstração PDV:',key,error.message);return null;}};
+ const photo=(record,name)=>{if(record&&!business.photos.list('produtos-lanchonete',record.id).length)try{business.photos.add('produtos-lanchonete',record.id,demoImage(name));}catch(error){console.error('Demonstração foto:',error.message);}};
+ const category=name=>business.rows('categorias-produtos-lanchonete').find(c=>c.name===name)?.id||save('categorias-produtos-lanchonete',{name,status:'Ativo'})?.id||'';
+ const item=(id,name,price)=>({id,name,price,available:true});
+ const frutas=save('grupos-complementos',{name:'Frutas',kind:'Complementos',min:0,max:3,repeat:'Não',pricing:'maior',status:'Ativo',items:[item('fr-morango','Morango',2),item('fr-banana','Banana',1.5),item('fr-kiwi','Kiwi',3),item('fr-manga','Manga',2)]});
+ const extras=save('grupos-complementos',{name:'Coberturas e extras',kind:'Complementos',min:0,max:5,repeat:'Sim',pricing:'maior',status:'Ativo',items:[item('ex-leite','Leite condensado',2),item('ex-granola','Granola',1.5),item('ex-pacoca','Paçoca',2),item('ex-creme','Creme de avelã',5),item('ex-leiteninho','Leite em pó',2.5)]});
+ const sabores=save('grupos-complementos',{name:'Sabores de pizza',kind:'Sabores',min:1,max:3,repeat:'Não',pricing:'maior',status:'Ativo',items:[item('sb-mussarela','Mussarela',0),item('sb-calabresa','Calabresa',0),item('sb-frango','Frango com catupiry',6),item('sb-portuguesa','Portuguesa',6),item('sb-queijos','Quatro queijos',8)]});
+ const borda=save('grupos-complementos',{name:'Borda recheada',kind:'Complementos',min:0,max:1,repeat:'Não',pricing:'maior',status:'Ativo',items:[item('bd-catupiry','Catupiry',8),item('bd-cheddar','Cheddar',8)]});
+ const acai=frutas&&extras&&save('produtos-lanchonete',{name:'Açaí na tigela',categoryId:category('Açaí e sobremesas'),kind:'Montável',description:'Açaí cremoso batido na hora. Escolha o tamanho, as frutas e as coberturas.',stockControl:'Não',stock:0,minimum:0,status:'Ativo',
+  variants:[{id:'acai-300',name:'300 ml',price:15,cost:5,active:true},{id:'acai-500',name:'500 ml',price:22,cost:7,active:true},{id:'acai-700',name:'700 ml',price:28,cost:9,active:true}],groups:[frutas.id,extras.id]});
+ photo(acai,'acai.jpg');
+ const pizza=sabores&&borda&&save('produtos-lanchonete',{name:'Pizza',categoryId:category('Pizzas'),kind:'Montável',description:'Massa de fermentação natural. Até 3 sabores na grande; cobra pelo sabor mais caro.',stockControl:'Não',stock:0,minimum:0,status:'Ativo',
+  variants:[{id:'pz-p',name:'Pequena',price:39,cost:12,maxFlavors:1,active:true},{id:'pz-m',name:'Média',price:49,cost:15,maxFlavors:2,active:true},{id:'pz-g',name:'Grande',price:59,cost:18,maxFlavors:3,active:true}],groups:[sabores.id,borda.id]});
+ photo(pizza,'pizza.jpg');
+ // Comandas abertas para mostrar a grade de comandas e o fechamento com taxa de serviço.
+ const today=dayIn(0),people=business.rows('clientes'),beer=business.rows('produtos-lanchonete').find(p=>p.name==='Cerveja long neck'),soda=business.rows('produtos-lanchonete').find(p=>p.name==='Refrigerante lata');
+ if(acai&&beer)save('pedidos-lanchonete',{orderType:'Comanda',comanda:'12',customerId:people[1]?.id||'',date:today,status:'Aberto',notes:'Venda no PDV',serviceFee:5.3,discount:0,
+  items:[{productId:acai.id,variantId:'acai-500',options:[{groupId:frutas.id,itemId:'fr-morango'},{groupId:extras.id,itemId:'ex-creme'}],quantity:1},{productId:beer.id,quantity:2}]});
+ if(pizza&&soda)save('pedidos-lanchonete',{orderType:'Comanda',comanda:'7',customerId:people[4]?.id||'',date:today,status:'Aberto',notes:'Venda no PDV',serviceFee:9.3,discount:0,
+  items:[{productId:pizza.id,variantId:'pz-g',options:[{groupId:sabores.id,itemId:'sb-calabresa'},{groupId:sabores.id,itemId:'sb-queijos'},{groupId:borda.id,itemId:'bd-catupiry'}],quantity:1},{productId:soda.id,quantity:3}]});
+ db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('pdv-config',JSON.stringify({mode:'Balcão',askCustomer:'Opcional',serviceFee:10,discountMax:10,comandas:30,idleSeconds:45,idleTitle:'Caixa livre',theme:'claro',cardSize:'M',showPhotos:true,shortcuts:true}));
+ if(!db.prepare("SELECT 1 FROM record_photos WHERE module='pdv' AND record_id='idle'").get())db.prepare('INSERT INTO record_photos VALUES(?,?,?,?,?,?,?)').run(randomUUID(),'pdv','idle',0,'image/jpeg',readFileSync(join(ASSETS,'capa.jpg')),new Date().toISOString());
+ db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo-pdv',JSON.stringify(1));
  return true;
 }
 

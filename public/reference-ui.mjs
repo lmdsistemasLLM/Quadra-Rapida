@@ -104,6 +104,11 @@ export const navigation=[
             "icon": ""
           },
           {
+            "label": "Grupos de Complementos",
+            "route": "grupos-complementos",
+            "icon": ""
+          },
+          {
             "label": "Estoque",
             "route": "estoque-lanchonete",
             "icon": ""
@@ -528,6 +533,19 @@ export const pageProfiles={
       }
     ],
     "icon": "fas fa-cog"
+  },
+  "grupos-complementos": {
+    "title": "Grupos de Complementos",
+    "description": "Frutas, coberturas, adicionais, sabores de pizza… Um grupo pode ser usado em vários produtos.",
+    "actions": [
+      {"label": "Cadastrar","icon": "fas fa-plus-circle","route": "grupos-complementos/cadastrar","primary": false},
+      {"label": "Listar","icon": "fas fa-list","route": "grupos-complementos/listar","primary": true}
+    ],
+    "createTitle": "Grupo de Complementos",
+    "createActions": [
+      {"label": "Listar","icon": "fas fa-list","route": "grupos-complementos/listar","primary": false}
+    ],
+    "icon": "fas fa-layer-group"
   },
   "produtos-lanchonete": {
     "title": "Produtos",
