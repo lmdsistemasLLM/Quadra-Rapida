@@ -8,6 +8,7 @@ import {createPdv} from '/pdv-view.mjs';
 import {monthSummary,monthView} from '/agenda-month.mjs';
 import {customerCard} from '/customer-card.mjs';
 import {createImportUI} from '/import-view.mjs';
+import {createCatalogUI} from '/catalog-view.mjs';
 const tenantPrefix=location.pathname.match(/^\/app\/[a-z0-9-]+/)?.[0]||'';
 const apiBase=tenantPrefix+'/api';
 const app=document.querySelector('#app'),dialog=document.querySelector('#editor');
@@ -67,7 +68,7 @@ function render(){
  if(state.restoreDraft?.modal)edit(state.restoreDraft.key,{},'dialog');
 }
 setInterval(()=>{const node=document.querySelector('#clock-time');if(node)node.textContent=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}).replaceAll(':',' : ');},1000);
-let pdvUI,importUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,pageHeader,go,canEdit})).page(),bind:()=>pdvUI.bind()};
+let pdvUI,importUI,catalogUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo')})).page(),bind:()=>pdvUI.bind()};
 function pageHeader(key,title,actions){
  const profile=pageProfiles[key]||{};const list=actions??(['cadastrar','editar'].includes(state.view)?profile.createActions:null)??profile.actions??[];
  return `<header class="page-header-card"><div class="page-header-info"><span class="page-header-icon">${icon(profile.icon)}</span><div class="page-header-text"><h1>${esc(title||profile.title||moduleMap[key]?.title||routeLabel(key))}</h1>${profile.description?`<p>${esc(profile.description)}</p>`:''}</div></div><div class="page-header-actions">${list.filter(a=>canEdit()||!['Cadastrar','Importação','Abrir PDV'].includes(a.label)).map(a=>`<a class="page-header-btn ${a.primary?'page-header-btn-primary':''}" href="#${esc(a.route)}" data-page-action="${esc(a.label)}">${icon(a.icon)}${esc(a.label)}</a>`).join('')}</div></header>`;
@@ -94,6 +95,7 @@ function bindDashboard(){
 }
 
 function renderView(){
+ document.body.classList.toggle("pdv-full",state.route==="pedidos-lanchonete"&&state.view==="pdv");
  const view=document.querySelector('#view');
  if(state.managed&&tenantUI.routes.has(state.route)){view.innerHTML='<div class="loading">Carregando…</div>';tenantUI.render(state.route,view).catch(error=>{view.innerHTML='<div class="notice">'+esc(error.message)+'</div>';});return;}
  if(['financeiro-config','mercadopago'].includes(state.route)){view.innerHTML=financeUI.configPage();financeUI.bindConfig();return;}
@@ -101,6 +103,7 @@ function renderView(){
  if(state.route==='dashboard'){view.innerHTML=dashboard();bindDashboard();return;}
  if(state.route==='home-agenda'){view.innerHTML=calendar();bindCalendar();return;}
  if(state.route==='quadras'&&state.view==='bloqueios'){view.innerHTML=blocksPage();bindBlocks();return;}
+ if(['produtos-lanchonete','grupos-complementos'].includes(state.route)&&['cadastrar','editar'].includes(state.view)){catalogUI||=createCatalogUI({api,esc,money,icon,toast,refresh,pageHeader,go,all,get,canEdit,mountPhotos,dialog,apiBase});catalogUI.render(view,state.route,state.view,state.recordId);return;}
  if(state.route==='clientes'&&state.view==='importacao'){importUI||=createImportUI({api,esc,toast,refresh,pageHeader,go,canEdit});view.innerHTML=importUI.page();importUI.bind();return;}
  if(state.route==='pedidos-lanchonete'&&state.view==='pdv'){view.innerHTML=pdv.page();pdv.bind();return;}
  if(state.route==='produtos-lanchonete'&&state.view==='importacao'){view.innerHTML=importPage();bindImport();return;}
@@ -206,6 +209,7 @@ function bindList(def){
 }
 
 function fieldHtml(field,row={}){
+ if(field.type==='json')return '';
  if(state.managed&&field.type==='password')return '<div class="notice">O acesso será enviado por convite para o e-mail informado. A senha é definida pelo próprio usuário.</div>';
 
  const id='field-'+field.key,value=row[field.key]??(field.type==='date'&&field.required?today():field.type==='time'?(field.key==='end'?'19:00':'18:00'):'');const required=field.required?'required':'';
@@ -418,7 +422,7 @@ function bindSettings(def){if(def.key==='meus-dados')bindCompanyForm(document.qu
 window.addEventListener('hashchange',()=>{Object.assign(state,readRoute());state.query='';state.filters={};state.formTab='';state.status='';state.page=1;render();window.scrollTo(0,0);});
 try{document.body.classList.toggle('nav-mini',localStorage.getItem('qr-nav-mini')==='1');}catch{}
 document.addEventListener('click',e=>{if(!e.target.closest('.navitem')&&window.matchMedia('(max-width:960px)').matches)document.querySelectorAll('.navitem.open').forEach(x=>{x.classList.remove('open');x.querySelector('.navtoggle')?.setAttribute('aria-expanded','false');});if(!e.target.closest('.profile'))document.querySelector('.profile.open')?.classList.remove('open');});
-dialog.addEventListener('close',()=>{dialog.innerHTML='';dialog.classList.remove('dashboard-settings-dialog');});
+dialog.addEventListener('close',()=>{dialog.innerHTML='';dialog.className='';});
 const financeUI=createFinanceUI({state,api,refresh,toast,esc,money,icon,dialog,go,all,get,pageHeader,canEdit});
 const tenantUI=createTenantUI({api,esc,toast,pageHeader,state,financeUI});
 try{const session=await api('/session');state.managed=!!session.managed;state.user=session.user;state.csrf=session.csrf;state.operationalMode=session.operationalMode;if(state.user){if(state.managed)state.demo=(await api('/tenant').catch(()=>({}))).demo||null;await refresh();render();}else if(tenantPrefix)location.replace('/entrar');else login(session.needsSetup);}catch(e){if(tenantPrefix&&e.status===401)location.replace('/entrar');else{app.innerHTML='<div class="loading">'+esc(e.message)+'<p><a href="/conta">Minhas empresas e assinatura</a></p></div>';toast(e.message,true);}}

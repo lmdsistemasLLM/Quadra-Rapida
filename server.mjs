@@ -10,6 +10,7 @@ import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
+import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
  const relative=paths.relative(paths.resolve(directory),paths.resolve(filename));
@@ -81,7 +82,8 @@ export async function createApp({databasePath=join(root,'data','quadrafacil.sqli
  let depth=0;// Transações aninhadas viram SAVEPOINT: o bloco externo continua "tudo ou nada".
 const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+point);depth++;try{const v=fn();db.exec('RELEASE '+point);return v;}catch(e){db.exec('ROLLBACK TO '+point);db.exec('RELEASE '+point);throw e;}finally{depth--;}}
  depth++;db.exec('BEGIN IMMEDIATE');try{const v=fn();db.exec('COMMIT');return v;}catch(e){db.exec('ROLLBACK');throw e;}finally{depth--;}};
- const adjustStock=(id,amount)=>{const p=get('produtos-lanchonete',id);if(!p)throw fail('Produto não encontrado.');const stock=Number(p.stock||0)+amount;if(stock<0)throw fail('Estoque insuficiente para '+p.name+'.',409);put('produtos-lanchonete',id,{...p,stock});};
+ // Pedido (sale=true): produto sem controle de estoque não mexe no saldo; "vender sem estoque" do PDV permite ficar negativo.
+ const adjustStock=(id,amount,sale=false)=>{const p=get('produtos-lanchonete',id);if(!p)throw fail('Produto não encontrado.');if(sale&&p.stockControl==='Não')return;const stock=Number(p.stock||0)+amount;if(stock<0&&!(sale&&amount<0&&pdvConfig().allowNegativeStock))throw fail('Estoque insuficiente para '+p.name+'.',409);put('produtos-lanchonete',id,{...p,stock});};
  const syncLedger=(key,id,data)=>{
   if(!['agenda','pedidos-lanchonete','cobrancas-avulso','cobrancas-socios','cobrancas-agenda','mensalidades-aulas','cobrancas-aulas'].includes(key))return;
   const ledgerId='recebimento-'+id;
@@ -102,11 +104,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(key==='cobrancas-agenda'){const booking=get('agenda',data.bookingId);if(booking?.receivedChargeId===id){const{receivedChargeId,...rest}=booking;put('agenda',booking.id,{...rest,status:'Pendente'});}}
   }
  };
- const validate=(key,input,old)=>{
+ const pdvConfig=()=>normalizePdvConfig(JSON.parse(db.prepare("SELECT data FROM settings WHERE key='pdv-config'").get()?.data||'{}'));
+ const validate=(key,input,old,ctx={})=>{
   const def=moduleMap[key];if(!def)throw fail('Módulo não encontrado.',404);
   const d={};
   for(const f of def.fields){
-   let value=input[f.key]??old?.[f.key]??(f.type==='select'?f.options[0]:f.type==='number'?0:'');
+   let value=input[f.key]??old?.[f.key]??(f.type==='select'?(f.emptyLabel?'':f.options[0]):f.type==='number'?0:'');
+   if(f.type==='json'){d[f.key]=value===''||value==null?(old?.[f.key]??[]):value;continue;}
    if(f.type==='multi'){
     if(value==='')value=[];
     if(!Array.isArray(value)||value.some(x=>!f.options.includes(x)))throw fail('Seleção inválida para '+f.label+'.');
@@ -115,7 +119,18 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(f.type==='checkbox'){d[f.key]=value===true||value==='on'||value==='true';continue;}
    if(f.type==='items'){
     if(!Array.isArray(value)||!value.length||value.length>100)throw fail('Adicione entre 1 e 100 itens ao pedido.');
-    d.items=value.map(item=>{const product=get('produtos-lanchonete',item.productId);if(!product)throw fail('Produto inválido.');const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>10000)throw fail('Quantidade de produto inválida.');return{productId:product.id,name:product.name,quantity,unitPrice:old?.items?.find(x=>x.productId===product.id)?.unitPrice??product.value};});continue;
+    // Preço sempre do cadastro. Linha já gravada (mesmo id e produto) mantém o preço da época; só a quantidade pode mudar.
+    const used=new Set();
+    d.items=value.map(item=>{
+     if(!item||typeof item!=='object')throw fail('Item inválido.');
+     const prev=item.id&&old?.items?.find(x=>x.id===item.id&&x.productId===item.productId);
+     if(prev){const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>10000)throw fail('Quantidade de produto inválida.');used.add(prev.id);return{...prev,quantity};}
+     const product=get('produtos-lanchonete',item.productId);if(!product)throw fail('Produto inválido.');
+     let line;try{line=priceLine(product,item,gid=>{const g=get('grupos-complementos',gid);return g&&g.status!=='Inativo'?g:null;});}catch(e){throw fail(e.message,e.status||400);}
+     const legacy=!item.id&&old?.items?.find(x=>!x.id&&x.productId===product.id&&!x.options?.length);if(legacy)line.unitPrice=legacy.unitPrice;
+     let id=/^[a-zA-Z0-9-]{8,64}$/.test(String(item.id||''))&&!used.has(item.id)&&!old?.items?.some(x=>x.id===item.id)?String(item.id):randomUUID();used.add(id);
+     return{id,...line};
+    });continue;
    }
    if(f.type==='rentals'){
     if(value==='')value=[];
@@ -136,7 +151,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(f.type==='time'&&value)minutes(value);
    if(f.type==='email'&&value&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw fail('E-mail inválido.');
    if(f.key==='document')value=checkedDocument(value,old?.document);
-   if(f.type==='select'&&!f.options.includes(value))throw fail('Opção inválida para '+f.label+'.');
+   if(f.type==='select'&&!(value===''&&f.emptyLabel)&&!f.options.includes(value))throw fail('Opção inválida para '+f.label+'.');
    if(f.type==='ref'&&value&&!get(f.ref,value))throw fail('Referência inválida: '+f.label+'.');
    d[f.key]=value;
   }
@@ -175,12 +190,29 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(enrolled.some(x=>x.customerId===d.customerId))throw fail('O aluno já está matriculado nesta turma.',409);
    if(c.capacity&&enrolled.length>=c.capacity)throw fail('A turma atingiu o limite de vagas.',409);
   }
-  if(key==='pedidos-lanchonete')d.value=money(d.items.reduce((s,x)=>s+x.unitPrice*x.quantity,0));
+  if(key==='grupos-complementos'){try{Object.assign(d,normalizeGroup({...d,repeat:d.repeat}));}catch(e){throw fail(e.message);}d.repeat=d.repeat?'Sim':'Não';}
+  if(key==='produtos-lanchonete'){try{Object.assign(d,normalizeProduct(d,{groupExists:id=>!!get('grupos-complementos',id)}));}catch(e){throw fail(e.message);}}
+  if(key==='pedidos-lanchonete'){
+   const subtotal=orderSubtotal(d.items);
+   if(!ORDER_TYPES.includes(d.orderType))d.orderType='Balcão';
+   if(d.orderType==='Comanda'){
+    const n=Number(d.comanda);if(!Number.isInteger(n)||n<1||n>999)throw fail('Informe o número da comanda.');d.comanda=String(n);
+    if(d.status==='Aberto'&&rows('pedidos-lanchonete').some(x=>x.id!==old?.id&&x.status==='Aberto'&&x.orderType==='Comanda'&&x.comanda===d.comanda))throw fail(`A comanda ${n} já está aberta em outro pedido.`,409);
+   }else d.comanda='';
+   if(d.orderType==='Mesa'&&!d.tableId)throw fail('Escolha a mesa.');
+   if(d.serviceFee>subtotal)throw fail('Taxa de serviço maior que o pedido.');
+   if(d.discount>subtotal+d.serviceFee)throw fail('Desconto maior que o total do pedido.');
+   // Desconto do atendente tem limite nas configurações do PDV; o administrador pode mais.
+   if(ctx.role&&ctx.role!=='Administrador'&&d.discount>(old?.discount||0)){const max=money(subtotal*pdvConfig().discountMax/100);if(d.discount>max)throw fail(`Seu desconto máximo é ${pdvConfig().discountMax}% (R$ ${max.toFixed(2).replace('.',',')}). Peça ao administrador.`,403);}
+   d.value=money(subtotal+d.serviceFee-d.discount);
+  }
   return d;
  };
- const saveRecord=(key,input,id=randomUUID())=>{
+ // Mesa fica Ocupada enquanto houver pedido aberto nela (mesa Inativa não muda).
+ const syncTable=tableId=>{const t=get('mesas-lanchonete',tableId);if(!t||t.status==='Inativa')return;const status=rows('pedidos-lanchonete').some(x=>x.tableId===tableId&&x.status==='Aberto')?'Ocupada':'Livre';if(t.status!==status)put('mesas-lanchonete',tableId,{...t,status});};
+ const saveRecord=(key,input,id=randomUUID(),ctx={})=>{
   const old=get(key,id);if(old?.sourceId)throw fail('Recebimento automático: altere o registro de origem.',409);
-  const d=validate(key,input,old);
+  const d=validate(key,input,old,ctx);
   const onlineLocked=old&&key!=='contas-bancarias'&&payments.protectedRecord(key,id);
   if(key==='cobrancas-agenda'&&!old&&payments.protectedRecord('agenda',d.bookingId))throw fail('A reserva está vinculada a cobrança online. Consulte o financeiro.',409);
   if(onlineLocked&&moduleMap[key].fields.some(field=>field.key!=='notes'&&JSON.stringify(d[field.key])!==JSON.stringify(old[field.key]??d[field.key])))throw fail('Registro vinculado a cobrança online ou conta de recebimento. Consulte o financeiro antes de alterar.',409);
@@ -191,15 +223,17 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    adjustStock(d.productId,(d.kind==='Entrada'?1:-1)*d.quantity);
   }
   if(key==='pedidos-lanchonete'){
-   if(old&&old.status!=='Cancelado')for(const item of old.items)adjustStock(item.productId,item.quantity);
-   if(d.status!=='Cancelado')for(const item of d.items)adjustStock(item.productId,-item.quantity);
+   if(old&&old.status!=='Cancelado')for(const item of old.items)adjustStock(item.productId,item.quantity,true);
+   if(d.status!=='Cancelado')for(const item of d.items)adjustStock(item.productId,-item.quantity,true);
   }
   if(key==='cobrancas-agenda'&&old?.status==='Recebido'&&old.bookingId!==d.bookingId)throw fail('Uma cobrança recebida não pode ser transferida para outra reserva.',409);
   if(key==='agenda'&&old?.status==='Recebido'){
    for(const field of ['courtId','customerId','date','start','end','value','status'])if(d[field]!==old[field])throw fail('A reserva já foi recebida. Alterações financeiras exigem estorno, indisponível nesta versão.',409);
    if(old.receivedChargeId)d.receivedChargeId=old.receivedChargeId;
   }
-  put(key,id,{...d,createdAt:old?.createdAt});if(!onlineLocked)syncLedger(key,id,d);return{id,...d};
+  put(key,id,{...d,createdAt:old?.createdAt});if(!onlineLocked)syncLedger(key,id,d);
+  if(key==='pedidos-lanchonete')for(const tableId of new Set([d.tableId,old?.tableId].filter(Boolean)))syncTable(tableId);
+  return{id,...d};
  };
  const seed=()=>{
   const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
@@ -262,6 +296,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(path==='/api/bootstrap'&&req.method==='GET'){
      const records=Object.fromEntries(modules.map(x=>[x.key,x.key==='usuarios'?(user.role==='Administrador'?publicUsers():[]):rows(x.key)]));
      const preferences=Object.fromEntries(db.prepare('SELECT * FROM settings').all().map(x=>[x.key,JSON.parse(x.data)]));
+     preferences['pdv-config']=pdvConfig();preferences['pdv-idle-image']=db.prepare("SELECT id FROM record_photos WHERE module='pdv' AND record_id='idle'").get()?.id||null;
      json(res,200,{records,settings:preferences,user,operationalMode,paymentConfig:payments.status(),invoices:payments.list(),paymentEvents:user.role==='Administrador'?payments.history():[],reportFiles:db.prepare('SELECT id,name,module,created_at AS createdAt,record_count AS count FROM reports ORDER BY created_at DESC').all()});return;
     }
     if(user.role==='Consulta'&&req.method!=='GET')throw fail('Sua permissão permite apenas consulta.',403);
@@ -324,6 +359,23 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
       }return{created,skipped};
      });json(res,200,result);return;
     }
+    // PDV: configurações (engrenagem) e imagem da tela "Caixa livre".
+    if(path==='/api/pdv/config'){
+     if(req.method==='GET'){json(res,200,pdvConfig());return;}
+     if(req.method!=='PUT')throw fail('Método inválido.',405);
+     if(user.role!=='Administrador')throw fail('Apenas administradores podem alterar as configurações do PDV.',403);
+     let data;try{data=normalizePdvConfig(await readBody(req));}catch(e){throw fail(e.message);}
+     db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('pdv-config',JSON.stringify(data));audit(user.id,'save','pdv-config','pdv');json(res,200,data);return;
+    }
+    if(path==='/api/pdv/idle-image'){
+     if(user.role!=='Administrador')throw fail('Apenas administradores podem trocar a imagem do PDV.',403);
+     if(req.method==='DELETE'){db.prepare("DELETE FROM record_photos WHERE module='pdv' AND record_id='idle'").run();json(res,200,{image:null});return;}
+     if(req.method!=='PUT')throw fail('Método inválido.',405);
+     const input=await readBody(req),match=String(input.dataUrl||'').match(/^data:image\/(png|jpeg|webp);base64,([a-z0-9+/=]+)$/i);if(!match)throw fail('Envie uma imagem PNG, JPG ou WEBP.');
+     const bytes=Buffer.from(match[2],'base64');if(bytes.length>180000)throw fail('Imagem muito grande. Ela é reduzida automaticamente; tente outra.');
+     const photoId=randomUUID();transaction(()=>{db.prepare("DELETE FROM record_photos WHERE module='pdv' AND record_id='idle'").run();db.prepare('INSERT INTO record_photos VALUES(?,?,?,?,?,?,?)').run(photoId,'pdv','idle',0,'image/'+match[1].toLowerCase(),bytes,new Date().toISOString());});
+     audit(user.id,'photo_add','pdv','idle');json(res,200,{image:photoId});return;
+    }
     if(path==='/api/customers/import'&&req.method==='POST'){
      const input=await readBody(req);
      if(!Array.isArray(input.records)||!input.records.length||input.records.length>1000)throw fail('Envie entre 1 e 1000 clientes por vez.');
@@ -364,9 +416,10 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
       const old=get(key,id);if(!old)throw fail('Registro não encontrado.',404);if(old.sourceId)throw fail('Recebimento automático: altere o registro de origem.',409);
       if(['agenda','pedidos-lanchonete','cobrancas-avulso','cobrancas-socios','cobrancas-agenda','mensalidades-aulas','cobrancas-aulas'].includes(key)&&old.status==='Recebido')throw fail('Registros recebidos devem ser preservados. Estorno não disponível nesta versão.',409);
       for(const def of modules){for(const field of def.fields.filter(x=>x.ref===key))if(rows(def.key).some(x=>x[field.key]===id))throw fail('Este registro está vinculado a '+def.title+'.',409);}
+      if(key==='grupos-complementos'&&rows('produtos-lanchonete').some(x=>(x.groups||[]).includes(id)))throw fail('Grupo usado em produtos. Tire o grupo dos produtos antes de excluir.',409);
       if(key==='produtos-lanchonete'&&rows('pedidos-lanchonete').some(x=>x.items.some(y=>y.productId===id)))throw fail('Produto vinculado a pedidos.',409);
       if(key==='estoque-lanchonete')adjustStock(old.productId,(old.kind==='Entrada'?-1:1)*old.quantity);
-      if(key==='pedidos-lanchonete'&&old.status!=='Cancelado')for(const item of old.items)adjustStock(item.productId,item.quantity);
+      if(key==='pedidos-lanchonete'&&old.status!=='Cancelado')for(const item of old.items)adjustStock(item.productId,item.quantity,true);
       db.prepare('UPDATE records SET deleted_at=? WHERE id=?').run(new Date().toISOString(),id);audit(user.id,'delete',key,id);return{ok:true};
      });json(res,200,result);return;
     }
@@ -379,13 +432,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      const result=[];
      for(let i=0;i<count;i++){
       const data={...input};if(i){const d=new Date(input.date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i*7);data.date=d.toISOString().slice(0,10);}
-      const saved=saveRecord(key,data,id);audit(user.id,id?'update':'create',key,saved.id);result.push(saved);
+      const saved=saveRecord(key,data,id,{role:user.role});audit(user.id,id?'update':'create',key,saved.id);result.push(saved);
      }
      return count>1?{records:result}:result[0];
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);

@@ -66,6 +66,10 @@ modules.push(
  m('aulas','Aulas','Aulas / Escolinha',[ref('classId','Turma','escolinha'),date(),req('start','Horário inicial','time'),req('end','Horário final','time'),notes])
 );
 modules.find(x=>x.key==='materiais').fields.push(sel('online','Exibido na Reserva Online',['Sim','Não']));
+// Lanchonete: produtos com tamanhos/sabores e grupos de complementos (regras em catalog.mjs). Campos 'json' têm tela própria.
+modules.push(m('grupos-complementos','Grupos de Complementos','Lanchonete',[req('name','Nome do grupo'),sel('kind','Tipo',['Complementos','Sabores']),f('min','Mínimo de escolhas','number'),f('max','Máximo de escolhas','number'),sel('repeat','Pode repetir o item',['Não','Sim']),sel('pricing','Preço de vários sabores',['maior','media']),f('items','Itens','json'),active,notes],['name','kind','min','max','status']));
+modules.find(x=>x.key==='produtos-lanchonete').fields.push(sel('kind','Tipo de produto',['Simples','Tamanhos','Montável']),f('description','Descrição','textarea'),sel('stockControl','Controlar estoque',['Sim','Não']),f('variants','Tamanhos','json'),f('groups','Grupos de complementos','json'));
+modules.find(x=>x.key==='pedidos-lanchonete').fields.push(sel('orderType','Tipo de venda',['Balcão','Comanda','Mesa','Viagem']),f('comanda','Comanda nº'),f('serviceFee','Taxa de serviço (R$)','money'),f('discount','Desconto (R$)','money'),f('payment','Forma de pagamento','select',{options:['Dinheiro','Pix','Cartão de débito','Cartão de crédito'],emptyLabel:'Não informada'}));
 // Materiais alugados junto da reserva (pela página do jogador): [{materialId,name,quantity,unitValue}].
 modules.find(x=>x.key==='agenda').fields.push(f('materials','Materiais alugados','rentals'));
 
