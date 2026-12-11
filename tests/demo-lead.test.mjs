@@ -55,6 +55,14 @@ test('cadastro avisa a LMD, libera demonstração só de leitura e expira em 7 d
  assert.equal((await visitor.request(pub+'/login',{email:'x@example.com',password:'x'})).status,403);
  const blocked=await owner.request(prefix+'/records/clientes',{name:'Teste'});
  assert.equal(blocked.status,403);assert.match(blocked.data.error,/demonstração não é possível salvar/);
+ // O administrador da plataforma pode personalizar a demonstração (sem pagamentos, integrações nem usuários reais).
+ server.platform.initializeAdmin({name:'Dono da Plataforma',email:'admin@example.com',password:senha});
+ const admin=client();assert.equal((await admin.request('/api/auth/login',{email:'admin@example.com',password:senha})).status,200);
+ assert.equal((await admin.request(prefix+'/tenant')).data.demo.editable,true);assert.equal((await owner.request(prefix+'/tenant')).data.demo.editable,false);
+ const edited=await admin.request(prefix+'/records/clientes',{name:'Cliente da vitrine',kind:'Pessoa física',status:'Ativo'});assert.equal(edited.status,201,JSON.stringify(edited.data));
+ assert.ok((await owner.request(prefix+'/bootstrap')).data.records.clientes.some(c=>c.name==='Cliente da vitrine'),'visitantes veem o que o administrador salvou');
+ assert.equal((await admin.request(prefix+'/pdv/config',{idleTitle:'Bem-vindo'},'PUT')).status,200);
+ for(const [path,body,method] of [['/integrations/mercadopago',{accessToken:'x'},'PUT'],['/finance/config',{},'PUT'],['/records/usuarios',{name:'X',email:'x@example.com'},'POST']]){const r=await admin.request(prefix+path,body,method);assert.equal(r.status,403,path);assert.match(r.data.error,/pagamentos, integrações nem usuários/);}
  // Demonstração não aparece entre as arenas do painel administrativo.
  assert.ok(!store.db.prepare('SELECT 1 FROM tenants WHERE is_demo=1 AND slug=?').get('arena-sol'));
 

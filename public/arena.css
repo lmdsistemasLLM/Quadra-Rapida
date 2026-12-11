@@ -993,3 +993,4 @@ dialog.cv-dialog .dialog-header{margin:0 -16px;background:#fff}
 @media (max-height:700px){.px-idle-feat{display:none}}
 .px-line-info.is-edit{cursor:pointer;border-radius:8px}
 .px-line-info.is-edit:hover b{color:var(--px-accent);text-decoration:underline}
+.demo-banner.is-edit{background:linear-gradient(135deg,#fff6df,#ffedc2);border-color:#f1cf86;color:#5c3d00}

@@ -935,3 +935,5 @@ body.is-portal[data-page=cor]{--page-bg:color-mix(in srgb,var(--arena-color) 10%
 @media(max-width:520px){.reseller-grid{grid-template-columns:1fr}}
 .card.reseller .card-head{flex-wrap:wrap;gap:8px}
 .card.reseller .card-head>div{flex:1 1 180px}
+.side-nav a.side-demo{margin-top:10px;border:1px dashed rgba(203,242,61,.35);color:#e6f7a8}
+.side-nav a.side-demo i{color:#cbf23d}

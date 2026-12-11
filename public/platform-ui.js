@@ -196,7 +196,7 @@ async function adminPage(){
  window.onkeydown=e=>{if(e.key==='Escape')closeDrawer();};
  window.onhashchange=renderAdminSection;renderAdminSection();
 }
-function renderSideNav(){const counts={arenas:adminInfo.tenants.filter(t=>['aguardando','demo'].includes(tenantState(t))).length};const nav=document.querySelector('#side-nav');if(nav)nav.innerHTML=ADMIN_SECTIONS.map(([id,label,ic])=>`<a href="#${id}" data-section="${id}">${icon(ic)}${label}${counts[id]?`<span class="count">${counts[id]}</span>`:''}</a>`).join('');}
+function renderSideNav(){const counts={arenas:adminInfo.tenants.filter(t=>['aguardando','demo'].includes(tenantState(t))).length};const nav=document.querySelector('#side-nav');if(nav)nav.innerHTML=ADMIN_SECTIONS.map(([id,label,ic])=>`<a href="#${id}" data-section="${id}">${icon(ic)}${label}${counts[id]?`<span class="count">${counts[id]}</span>`:''}</a>`).join('')+`<a href="/app/demonstracao/" class="side-demo" title="Personalizar a arena de demonstração que os visitantes veem">${icon('presentation-chart')}Editar demonstração</a>`;}
 function renderAdminSection(){
  const id=ADMIN_SECTIONS.some(([x])=>'#'+x===location.hash)?location.hash.slice(1):'visao-geral';
  document.querySelectorAll('#side-nav a').forEach(a=>a.classList.toggle('active',a.dataset.section===id));
