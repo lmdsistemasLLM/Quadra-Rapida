@@ -19,7 +19,7 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
  const tracksStock=p=>p.stockControl!=='Não'&&!cfg().allowNegativeStock;
  let covers={},coversLoaded=false,idleTimer=0,clockTimer=0,s=fresh();
 
- function fresh(){const c=cfg();return{mode:c.mode,comanda:'',tableId:'',person:'',customerId:'',cart:[],openId:'',category:'',search:'',pay:'Dinheiro',disc:null,feeOn:['Comanda','Mesa'].includes(c.mode),given:'',add:null};}
+ function fresh(){const c=cfg();return{mode:c.mode,comanda:'',tableId:'',person:'',who:'',customerId:'',cart:[],openId:'',category:'',search:'',pay:'Dinheiro',disc:null,feeOn:['Comanda','Mesa'].includes(c.mode),given:'',add:null};}
  const open=()=>s.openId?get('pedidos-lanchonete',s.openId):null;
  const locked=()=>open()?.items||[];
  function totals(){
@@ -43,10 +43,10 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
  // ---------- carrinho ----------
  function addLine(p,line){
   let view;try{view=priceLine(p,line,group);}catch(e){toast(e.message,true);return false;}
-  const same=s.cart.find(x=>x.productId===p.id&&x.variantId===(line.variantId||'')&&JSON.stringify(x.options)===JSON.stringify(line.options||[])&&x.note===(line.note||''));
+  const same=s.cart.find(x=>x.productId===p.id&&x.variantId===(line.variantId||'')&&JSON.stringify(x.options)===JSON.stringify(line.options||[])&&x.note===(line.note||'')&&(x.person||'')===s.who);
   const qty=(same?.quantity||0)+line.quantity;
   if(tracksStock(p)&&inCart(p.id)+line.quantity>Number(p.stock||0)){toast(`Estoque insuficiente de ${p.name} (${Number(p.stock||0)} disponível).`,true);return false;}
-  if(same){same.quantity=qty;same.view={...same.view,quantity:qty};}else s.cart.push({key:key(),productId:p.id,variantId:line.variantId||'',options:line.options||[],note:line.note||'',quantity:line.quantity,view});
+  if(same){same.quantity=qty;same.view={...same.view,quantity:qty};}else s.cart.push({key:key(),productId:p.id,variantId:line.variantId||'',options:line.options||[],note:line.note||'',person:s.who,quantity:line.quantity,view});
   return true;
  }
  function pick(id){
@@ -89,7 +89,7 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
  function lineHtml(x,lockedLine){
   const v=lockedLine?x:x.view,opts=optionsLabel(v);
   const editable=!lockedLine&&needsBuilder(get('produtos-lanchonete',x.productId)||{});
-  return `<li class="${lockedLine?'is-locked':''}"><div class="px-line-info${editable?' is-edit':''}" ${editable?`data-edit="${esc(x.key)}" role="button" tabindex="0" title="Alterar escolhas"`:''}><b>${esc(lineLabel(v))}</b>${opts?`<small>${esc(opts)}</small>`:''}${v.note?`<small class="px-note">${icon('far fa-comment')} ${esc(v.note)}</small>`:''}<small>${money(v.unitPrice)} cada</small></div>${lockedLine?`<span class="px-sent" title="Já lançado">${icon('fas fa-check')} ${x.quantity}×</span>`:`<div class="px-qty"><button type="button" data-step="-1" data-key="${esc(x.key)}" aria-label="Diminuir ${esc(v.name)}">−</button><input class="px-qty-in" data-qty="${esc(x.key)}" inputmode="numeric" value="${x.quantity}" aria-label="Quantidade de ${esc(v.name)}" title="Digite a quantidade"><button type="button" data-step="1" data-key="${esc(x.key)}" aria-label="Aumentar ${esc(v.name)}">+</button></div>`}<strong>${money(v.unitPrice*x.quantity)}</strong></li>`;
+  return `<li class="${lockedLine?'is-locked':''}"><div class="px-line-info${editable?' is-edit':''}" ${editable?`data-edit="${esc(x.key)}" role="button" tabindex="0" title="Alterar escolhas"`:''}><b>${esc(lineLabel(v))}</b>${x.person?`<small class="px-who-tag">${icon('fas fa-user')} ${esc(x.person)}</small>`:''}${opts?`<small>${esc(opts)}</small>`:''}${v.note?`<small class="px-note">${icon('far fa-comment')} ${esc(v.note)}</small>`:''}<small>${money(v.unitPrice)} cada</small></div>${lockedLine?`<span class="px-sent" title="Já lançado">${icon('fas fa-check')} ${x.quantity}×</span>`:`<div class="px-qty"><button type="button" data-step="-1" data-key="${esc(x.key)}" aria-label="Diminuir ${esc(v.name)}">−</button><input class="px-qty-in" data-qty="${esc(x.key)}" inputmode="numeric" value="${x.quantity}" aria-label="Quantidade de ${esc(v.name)}" title="Digite a quantidade"><button type="button" data-step="1" data-key="${esc(x.key)}" aria-label="Aumentar ${esc(v.name)}">+</button></div>`}<strong>${money(v.unitPrice*x.quantity)}</strong></li>`;
  }
  function cartHtml(){
   const c=cfg(),t=totals(),o=open(),client=get('clientes',s.customerId),isTab=['Comanda','Mesa'].includes(s.mode);
@@ -111,7 +111,7 @@ ${any?`<button type="button" class="px-clear" data-act="clear">${o?'Sair desta '
   const c=cfg(),client=get('clientes',s.customerId),busy=openOrders().length;
   const chip=(act,ic,label,on)=>`<button type="button" class="px-chip${on?' is-set':''}" data-act="${act}">${icon(ic)}<span>${esc(label)}</span>${icon('fas fa-chevron-down')}</button>`;
   return `<div class="px-modes" role="tablist" aria-label="Tipo de venda">${ORDER_TYPES.map(m=>`<button type="button" role="tab" data-mode="${esc(m)}" aria-selected="${m===s.mode}">${icon(MODE_ICON[m])}<span>${esc(m)}</span></button>`).join('')}</div>
-<div class="px-chips">${s.mode==='Comanda'?chip('comanda','fas fa-receipt',s.comanda?`Comanda ${s.comanda}`:'Comanda',!!s.comanda):''}${s.mode==='Mesa'?chip('mesa','fas fa-chair',get('mesas-lanchonete',s.tableId)?.name||'Mesa',!!s.tableId):''}${['Comanda','Mesa'].includes(s.mode)?chip('pessoa','fas fa-user-tag',s.person||'Nome',!!s.person):''}${c.askCustomer!=='Não'?chip('cliente','fas fa-user',client?client.name:'Cliente',!!client):''}</div>
+<div class="px-chips">${s.mode==='Comanda'?chip('comanda','fas fa-receipt',s.comanda?`Comanda ${s.comanda}`:'Comanda',!!s.comanda):''}${s.mode==='Mesa'?chip('mesa','fas fa-chair',get('mesas-lanchonete',s.tableId)?.name||'Mesa',!!s.tableId):''}${['Comanda','Mesa'].includes(s.mode)?chip('pessoa','fas fa-user-tag',s.who||'Pessoa',!!s.who):''}${c.askCustomer!=='Não'?chip('cliente','fas fa-user',client?client.name:'Cliente',!!client):''}</div>
 <div class="px-actions"><span class="px-who" title="Operador"><b id="px-topclock"></b><small>${esc(state.user?.name||'')}</small></span><button type="button" class="px-icon" data-act="orders" title="Comandas e mesas abertas" aria-label="Comandas e mesas abertas">${icon('fas fa-layer-group')}${busy?`<span class="px-dot">${busy}</span>`:''}</button><button type="button" class="px-icon" data-act="full" title="Tela cheia (F11)" aria-label="Tela cheia">${icon(document.fullscreenElement?'fas fa-compress':'fas fa-expand')}</button>${isAdmin()?`<button type="button" class="px-icon" data-act="config" title="Configurar PDV" aria-label="Configurar PDV">${icon('fas fa-gear')}</button>`:''}<button type="button" class="px-icon" data-act="exit" title="Sair do PDV" aria-label="Sair do PDV">${icon('fas fa-right-from-bracket')}</button></div>`;
  }
  function draw(){
@@ -165,7 +165,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
 
  // ---------- escolhas: comanda, mesa, cliente, pedidos abertos ----------
  function loadOrder(o){
-  s.openId=o.id;s.mode=o.orderType||(o.tableId?'Mesa':'Balcão');s.comanda=o.comanda||'';s.tableId=o.tableId||'';s.person=o.person||'';
+  s.openId=o.id;s.mode=o.orderType||(o.tableId?'Mesa':'Balcão');s.comanda=o.comanda||'';s.tableId=o.tableId||'';s.person=o.person||'';s.who=o.person||'';
   s.customerId=o.customerId||s.customerId;s.disc=o.discount?{kind:'R$',value:o.discount}:null;s.add=o.surcharge?{kind:'R$',value:o.surcharge,reason:o.surchargeReason||''}:null;s.feeOn=Number(o.serviceFee)>0||!o.items?.length;
  }
  function sheet(title,body,cls=''){
@@ -179,7 +179,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   const list=[...open].sort((a,b)=>{const na=/^\d+$/.test(a.comanda),nb=/^\d+$/.test(b.comanda);return na&&nb?Number(a.comanda)-Number(b.comanda):na?-1:nb?1:String(a.comanda).localeCompare(String(b.comanda),'pt-BR');});
   const box=sheet('Escolher comanda',`<form class="px-typed"><label>Número ou nome da pessoa<input name="n" maxlength="30" placeholder="Ex.: 12 ou João" autocomplete="off"></label><button type="submit" class="px-finish">Abrir</button></form><p class="px-sub">Comandas abertas</p>${list.length?`<div class="px-cells px-names">${list.map(o=>`<button type="button" data-n="${esc(o.comanda)}" class="is-busy${sameName(s.comanda,o.comanda)?' is-current':''}"><b>${esc(o.comanda)}</b><small>${money(o.value)}</small></button>`).join('')}</div>`:'<p class="px-hint">Nenhuma comanda aberta. Digite o número ou o nome para abrir.</p>'}`,'px-wide');
   const choose=k=>{k=String(k||'').replace(/\s+/g,' ').trim();if(/^\d+$/.test(k)){k=String(Number(k));if(k==='0'||Number(k)>999)return toast('Comanda por número vai de 1 a 999.',true);}else if(k.length<2)return toast('Digite o número da comanda ou o nome da pessoa.',true);
-   const o=find(k);if(o)loadOrder(o);else{if(s.openId)s.openId='';s.comanda=k;s.mode='Comanda';if(!/^\d+$/.test(k))s.person='';}dialog.close();draw();};
+   const o=find(k);if(o)loadOrder(o);else{if(s.openId)s.openId='';s.comanda=k;s.mode='Comanda';s.person='';s.who='';}dialog.close();draw();};
   box.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>choose(b.dataset.n));
   const form=box.querySelector('.px-typed');form.onsubmit=e=>{e.preventDefault();choose(form.n.value);};setTimeout(()=>form.n.focus(),30);
  }
@@ -187,33 +187,38 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   const tables=all('mesas-lanchonete').filter(t=>t.status!=='Inativa');
   const busy=t=>openOrders().filter(o=>o.tableId===t.id);
   const box=sheet('Escolher mesa',tables.length?`<div class="px-legend"><span class="free">Livre</span><span class="busy">Ocupada</span></div><div class="px-cells px-tables">${tables.map(t=>{const list=busy(t),sum=list.reduce((v,o)=>v+Number(o.value||0),0);return `<button type="button" data-t="${esc(t.id)}" class="${list.length?'is-busy':''}${s.tableId===t.id?' is-current':''}">${icon('fas fa-chair')}<b>${esc(t.name)}</b>${list.length?`<small>${money(sum)}${list.length>1?` · ${list.length} pedidos`:''}</small>`:'<small>Livre</small>'}</button>`;}).join('')}</div>`:`<div class="px-empty"><p>Nenhuma mesa cadastrada.</p>${isAdmin()?'<a href="#mesas-lanchonete/cadastrar">Cadastrar mesas</a>':''}</div>`,'px-wide');
-  const fresh=t=>{s.openId='';s.tableId=t.id;s.mode='Mesa';s.person='';};
+  const fresh=t=>{s.openId='';s.tableId=t.id;s.mode='Mesa';s.person='';s.who='';};
   box.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=get('mesas-lanchonete',b.dataset.t),list=busy(t);if(!list.length){fresh(t);dialog.close();draw();return;}tableOrders(t,list,fresh);});
  }
  // Mesa com pedido aberto: escolher o pedido de alguém ou abrir outro pedido na mesma mesa.
  function tableOrders(t,list,fresh){
   const box=sheet(t.name,`<p class="px-hint">Cada pessoa pode ter o seu pedido nesta mesa e pagar separado.</p><ul class="px-open">${list.map((o,i)=>`<li><button type="button" data-o="${esc(o.id)}">${icon('fas fa-user')}<span><b>${esc(o.person||'Pedido '+(i+1))}</b><small>${(o.items||[]).reduce((n,x)=>n+x.quantity,0)} itens</small></span><strong>${money(o.value)}</strong></button></li>`).join('')}</ul><form class="px-typed"><label>Novo pedido nesta mesa<input name="person" maxlength="40" placeholder="Nome da pessoa (opcional)" autocomplete="off"></label><button type="submit" class="px-finish">${icon('fas fa-plus')} Abrir</button></form>`);
   box.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{loadOrder(get('pedidos-lanchonete',b.dataset.o));dialog.close();draw();});
-  const form=box.querySelector('.px-typed');form.onsubmit=e=>{e.preventDefault();const name=form.person.value.replace(/\s+/g,' ').trim();if(name&&list.some(o=>sameName(o.person,name)))return toast(`${name} já tem pedido aberto nesta mesa.`,true);fresh(t);s.person=name;dialog.close();draw();};
+  const form=box.querySelector('.px-typed');form.onsubmit=e=>{e.preventDefault();const name=form.person.value.replace(/\s+/g,' ').trim();if(name&&list.some(o=>sameName(o.person,name)))return toast(`${name} já tem pedido aberto nesta mesa.`,true);fresh(t);s.person=name;s.who=name;dialog.close();draw();};
  }
+ // Pessoas da comanda/mesa: escolhe de quem são os próximos itens (várias pessoas no mesmo pedido).
+ function peopleOf(){return [...new Set([s.person,...locked().map(x=>x.person),...s.cart.map(x=>x.person),s.who].filter(Boolean))];}
  function personPicker(){
-  const box=sheet('Nome da pessoa',`<form class="px-typed"><label>Quem está pedindo<input name="person" maxlength="40" placeholder="Ex.: João" autocomplete="off" value="${esc(s.person)}"></label><button type="submit" class="px-finish">Salvar</button></form><p class="px-hint">Aparece na comanda, na lista de pedidos e no cupom.${s.openId?' Vale a partir do próximo lançamento.':''}</p>${s.person?'<button type="button" class="px-link" data-none>Tirar o nome</button>':''}`);
+  const people=peopleOf(),sum=name=>[...locked(),...s.cart.map(x=>({...x.view,person:x.person,quantity:x.quantity}))].filter(x=>(x.person||'')===name).reduce((v,x)=>v+x.unitPrice*x.quantity,0);
+  const box=sheet('De quem é o pedido',`<p class="px-hint">Escolha a pessoa antes de tocar nos produtos. Cada item fica com o nome de quem pediu e dá para pagar separado.</p><ul class="px-open px-people-list">${people.map(n=>`<li><button type="button" data-who="${esc(n)}" class="${n===s.who?'is-current':''}">${icon('fas fa-user')}<span><b>${esc(n)}</b><small>${n===s.who?'Itens novos vão para esta pessoa':'Tocar para lançar para esta pessoa'}</small></span><strong>${money(sum(n))}</strong></button></li>`).join('')}<li><button type="button" data-who="" class="${!s.who?'is-current':''}">${icon('fas fa-users')}<span><b>Sem nome</b><small>Itens da mesa / comanda toda</small></span>${sum('')?`<strong>${money(sum(''))}</strong>`:''}</button></li></ul><form class="px-typed"><label>Adicionar pessoa<input name="person" maxlength="40" placeholder="Ex.: Maria" autocomplete="off"></label><button type="submit" class="px-finish">${icon('fas fa-plus')} Adicionar</button></form>`);
+  box.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{s.who=b.dataset.who;dialog.close();draw();});
   const form=box.querySelector('form');setTimeout(()=>form.person.focus(),30);
-  form.onsubmit=e=>{e.preventDefault();s.person=form.person.value.replace(/\s+/g,' ').trim();dialog.close();draw();};
-  box.querySelector('[data-none]')?.addEventListener('click',()=>{s.person='';dialog.close();draw();});
+  form.onsubmit=e=>{e.preventDefault();const name=form.person.value.replace(/\s+/g,' ').trim();if(name.length<2)return toast('Digite o nome da pessoa.',true);s.who=people.find(n=>sameName(n,name))||name;dialog.close();draw();toast(`Itens novos vão para ${s.who}.`);};
  }
  // Pagar parte: escolher itens já lançados (e quantas unidades) que alguém vai pagar agora.
  function splitPicker(){
   const o=open();if(!o)return;const t=totals(),sub=t.subtotal||1,pick=Object.fromEntries(o.items.map(x=>[x.id,0]));let pay=s.pay,person='';
-  const part=()=>{const ps=o.items.reduce((v,x)=>v+x.unitPrice*pick[x.id],0),share=ps/sub;const fee=Math.floor((Number(o.serviceFee)||0)*share*100)/100,disc=Math.floor((Number(o.discount)||0)*share*100)/100,add=Math.floor((Number(o.surcharge)||0)*share*100)/100;return{ps:round(ps),fee,disc,add,total:round(ps+fee+add-disc)};};
+  const part=()=>{const ps=o.items.reduce((v,x)=>v+x.unitPrice*pick[x.id],0),share=ps/sub;const fee=Math.round((Number(o.serviceFee)||0)*share*100)/100,disc=Math.round((Number(o.discount)||0)*share*100)/100,add=Math.round((Number(o.surcharge)||0)*share*100)/100;return{ps:round(ps),fee,disc,add,total:round(ps+fee+add-disc)};};
   const paint=()=>{const p=part(),units=Object.values(pick).reduce((a,b)=>a+b,0),all=o.items.every(x=>pick[x.id]===x.quantity);
-   box.querySelector('.px-split-body').innerHTML=`<ul class="px-lines px-split-lines">${o.items.map(x=>`<li class="${pick[x.id]?'is-on':''}"><div class="px-line-info"><b>${esc(lineLabel(x))}</b>${optionsLabel(x)?`<small>${esc(optionsLabel(x))}</small>`:''}<small>${x.quantity} lançado${x.quantity>1?'s':''} · ${money(x.unitPrice)} cada</small></div><div class="px-qty"><button type="button" data-sq="-1" data-id="${esc(x.id)}" aria-label="Menos ${esc(x.name)}" ${pick[x.id]?'':'disabled'}>−</button><span>${pick[x.id]}</span><button type="button" data-sq="1" data-id="${esc(x.id)}" aria-label="Mais ${esc(x.name)}" ${pick[x.id]>=x.quantity?'disabled':''}>+</button></div><button type="button" class="px-link" data-sall="${esc(x.id)}">${pick[x.id]===x.quantity?'Nenhum':'Todos'}</button></li>`).join('')}</ul>
+   const people=[...new Set(o.items.map(x=>x.person).filter(Boolean))];
+   box.querySelector('.px-split-body').innerHTML=`${people.length?`<div class="px-split-people"><span>Tudo de:</span>${people.map(n=>{const on=o.items.filter(x=>x.person===n).every(x=>pick[x.id]===x.quantity);return `<button type="button" data-sperson="${esc(n)}" aria-pressed="${on}">${icon('fas fa-user')} ${esc(n)}</button>`;}).join('')}</div>`:''}<ul class="px-lines px-split-lines">${o.items.map(x=>`<li class="${pick[x.id]?'is-on':''}"><div class="px-line-info"><b>${esc(lineLabel(x))}</b>${x.person?`<small class="px-who-tag">${icon('fas fa-user')} ${esc(x.person)}</small>`:''}${optionsLabel(x)?`<small>${esc(optionsLabel(x))}</small>`:''}<small>${x.quantity} lançado${x.quantity>1?'s':''} · ${money(x.unitPrice)} cada</small></div><div class="px-qty"><button type="button" data-sq="-1" data-id="${esc(x.id)}" aria-label="Menos ${esc(x.name)}" ${pick[x.id]?'':'disabled'}>−</button><span>${pick[x.id]}</span><button type="button" data-sq="1" data-id="${esc(x.id)}" aria-label="Mais ${esc(x.name)}" ${pick[x.id]>=x.quantity?'disabled':''}>+</button></div><button type="button" class="px-link" data-sall="${esc(x.id)}">${pick[x.id]===x.quantity?'Nenhum':'Todos'}</button></li>`).join('')}</ul>
 <dl class="px-sum"><div><dt>Itens escolhidos</dt><dd>${money(p.ps)}</dd></div>${p.fee?`<div><dt>Taxa de serviço (proporcional)</dt><dd>${money(p.fee)}</dd></div>`:''}${p.add?`<div><dt>Acréscimo (proporcional)</dt><dd>+ ${money(p.add)}</dd></div>`:''}${p.disc?`<div><dt>Desconto (proporcional)</dt><dd>− ${money(p.disc)}</dd></div>`:''}<div class="px-total"><dt>Paga agora</dt><dd>${money(p.total)}</dd></div></dl>
 ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar e receber".</p>':''}`;
    box.querySelector('[data-split-go]').disabled=!units||all;box.querySelector('[data-split-go] b').textContent=money(p.total);};
   const box=sheet('Pagar parte',`<p class="px-hint">${esc(orderLabel(o))} · total ${money(t.total)}. Escolha o que esta pessoa vai pagar. O resto continua aberto.</p><div class="px-split-body"></div><label class="px-split-name">Quem está pagando<input name="person" maxlength="40" placeholder="Nome (opcional)" autocomplete="off"></label><div class="px-pay" role="radiogroup" aria-label="Forma de pagamento">${PAYMENTS.map(p=>`<button type="button" data-spay="${esc(p)}" aria-pressed="${p===pay}">${icon(PAY_ICON[p])}<span>${esc(p.replace('Cartão de ','').replace(/^./,m=>m.toUpperCase()))}</span></button>`).join('')}</div><div class="px-buttons"><button type="button" class="px-finish" data-split-go disabled>${icon('fas fa-check')} Receber <b></b></button></div>`,'px-wide');
   box.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
    if(d.sq){const x=o.items.find(y=>y.id===d.id);pick[x.id]=Math.max(0,Math.min(x.quantity,pick[x.id]+Number(d.sq)));return paint();}
+   if(d.sperson){const lines=o.items.filter(x=>x.person===d.sperson),on=lines.every(x=>pick[x.id]===x.quantity);for(const x of lines)pick[x.id]=on?0:x.quantity;const input=box.querySelector('[name=person]');if(!on&&!input.value)input.value=d.sperson;return paint();}
    if(d.sall){const x=o.items.find(y=>y.id===d.sall);pick[x.id]=pick[x.id]===x.quantity?0:x.quantity;return paint();}
    if(d.spay){pay=d.spay;box.querySelectorAll('[data-spay]').forEach(y=>y.setAttribute('aria-pressed',String(y===b)));return;}
    if(d.splitGo!==undefined){person=box.querySelector('[name=person]').value;b.disabled=true;const p=part();
@@ -266,14 +271,14 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   if(c.askCustomer==='Sempre'&&!s.customerId){toast('Informe o cliente.',true);return clientePicker();}
   if(status==='Recebido'&&s.pay==='Dinheiro'&&num(s.given)&&num(s.given)<t.total)return toast('Valor recebido menor que o total.',true);
   const type=s.mode==='Comanda'&&!s.comanda?'Balcão':s.mode;
-  const items=[...locked().map(x=>({id:x.id,productId:x.productId,quantity:x.quantity})),...s.cart.map(x=>({id:x.key,productId:x.productId,variantId:x.variantId,options:x.options,note:x.note,quantity:x.quantity}))];
+  const items=[...locked().map(x=>({id:x.id,productId:x.productId,quantity:x.quantity,person:x.person||''})),...s.cart.map(x=>({id:x.key,productId:x.productId,variantId:x.variantId,options:x.options,note:x.note,person:x.person||'',quantity:x.quantity}))];
   const body={...(o||{}),orderType:type,comanda:type==='Comanda'?s.comanda:'',tableId:type==='Mesa'?s.tableId:'',customerId:s.customerId,person:['Comanda','Mesa'].includes(type)?s.person:'',date:o?.date||new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}),items,serviceFee:t.fee,discount:t.discount,surcharge:t.surcharge,surchargeReason:t.surcharge?s.add?.reason||'':'',payment:status==='Recebido'?s.pay:'',status,notes:o?.notes||'Venda no PDV'};
   delete body.id;delete body.value;
   button.disabled=true;
   try{
    await api(o?`/records/pedidos-lanchonete/${encodeURIComponent(o.id)}`:'/records/pedidos-lanchonete',{method:o?'PUT':'POST',body});
    const msg=status==='Recebido'?`Recebido ${money(t.total)} (${s.pay})${s.pay==='Dinheiro'&&num(s.given)>t.total?` · troco ${money(num(s.given)-t.total)}`:''}.`:`Lançado na ${type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'mesa':'comanda '+s.comanda}.`;
-   const receipt={order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:(type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type)+(s.person&&['Comanda','Mesa'].includes(type)?' · '+s.person:''),client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))]};
+   const receipt={order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:(type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type)+(s.person&&['Comanda','Mesa'].includes(type)?' · '+s.person:''),client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,person:x.person,quantity:x.quantity}))]};
    s=fresh();await refresh();draw();
    if(status==='Recebido')done(receipt);else{toast(msg);arm();}
   }catch(error){toast(error.message,true);button.disabled=false;if(/caixa está fechado/i.test(error.message)&&openCash)openCash();}

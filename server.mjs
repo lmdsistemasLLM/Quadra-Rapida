@@ -125,20 +125,22 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(f.type==='checkbox'){d[f.key]=value===true||value==='on'||value==='true';continue;}
    if(f.type==='items'){
     if(!Array.isArray(value)||!value.length||value.length>100)throw fail('Adicione entre 1 e 100 itens ao pedido.');
+    // Cada linha pode dizer de quem é (comanda com várias pessoas).
+    const who=v=>String(v||'').replace(/\s+/g,' ').trim().slice(0,40);
     // Preço sempre do cadastro. Linha já gravada (mesmo id e produto) mantém o preço da época; só a quantidade pode mudar.
     const used=new Set();
     d.items=value.map(item=>{
      if(!item||typeof item!=='object')throw fail('Item inválido.');
      const prev=item.id&&old?.items?.find(x=>x.id===item.id&&x.productId===item.productId);
-     if(prev){const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>10000)throw fail('Quantidade de produto inválida.');used.add(prev.id);return{...prev,quantity};}
+     if(prev){const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>10000)throw fail('Quantidade de produto inválida.');used.add(prev.id);return{...prev,quantity,person:item.person===undefined?prev.person||'':who(item.person)};}
      // Parte paga separada de outro pedido: mantém preço e escolhas da linha original.
      const split=item.id&&ctx.splitFrom?.items?.find(x=>x.id===item.id&&x.productId===item.productId);
-     if(split){const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>split.quantity)throw fail('Quantidade de produto inválida.');const id=randomUUID();used.add(id);return{...split,id,quantity};}
+     if(split){const quantity=Number(item.quantity);if(!Number.isInteger(quantity)||quantity<=0||quantity>split.quantity)throw fail('Quantidade de produto inválida.');const id=randomUUID();used.add(id);return{...split,id,quantity,person:split.person||''};}
      const product=get('produtos-lanchonete',item.productId);if(!product)throw fail('Produto inválido.');
      let line;try{line=priceLine(product,item,gid=>{const g=get('grupos-complementos',gid);return g&&g.status!=='Inativo'?g:null;});}catch(e){throw fail(e.message,e.status||400);}
      const legacy=!item.id&&old?.items?.find(x=>!x.id&&x.productId===product.id&&!x.options?.length);if(legacy)line.unitPrice=legacy.unitPrice;
      let id=/^[a-zA-Z0-9-]{8,64}$/.test(String(item.id||''))&&!used.has(item.id)&&!old?.items?.some(x=>x.id===item.id)?String(item.id):randomUUID();used.add(id);
-     return{id,...line};
+     return{id,...line,person:who(item.person)};
     });continue;
    }
    if(f.type==='rentals'){
@@ -275,7 +277,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   if(wanted.size)throw fail('Item não encontrado no pedido.');
   if(!rest.length)throw fail('Isso é o pedido inteiro. Use "Fechar e receber".');
   const subtotal=orderSubtotal(o.items),partSub=orderSubtotal(part.map(x=>({...o.items.find(y=>y.id===x.id),quantity:x.quantity}))),share=subtotal?partSub/subtotal:0;
-  const fee=Math.floor((o.serviceFee||0)*share*100)/100,discount=Math.floor((o.discount||0)*share*100)/100,surcharge=Math.floor((o.surcharge||0)*share*100)/100;
+  const fee=Math.round((o.serviceFee||0)*share*100)/100,discount=Math.round((o.discount||0)*share*100)/100,surcharge=Math.round((o.surcharge||0)*share*100)/100;
   const payment=CASH_METHODS.includes(input.payment)?input.payment:'Dinheiro',ctx={role:user.role,user};
   const remaining=saveRecord('pedidos-lanchonete',{...o,items:rest,serviceFee:money((o.serviceFee||0)-fee),discount:money((o.discount||0)-discount),surcharge:money((o.surcharge||0)-surcharge)},o.id,ctx);
   const person=String(input.person||'').replace(/\s+/g,' ').trim().slice(0,40);
