@@ -6,6 +6,7 @@ import {createVault,fail,digest,token,hashPassword,checkPassword,password,email,
 import {citiesOf,findCity} from './geo.mjs';
 import {createIntegrations} from './integrations.mjs';
 import {createLicenseControl} from './license-control.mjs';
+import {normalizeFeatures} from './features.mjs';
 import {withPortalDefaults,normalizePortalExtras,normalizeImage,createRefunds} from './portal-policy.mjs';
 import {normalizarDocumento,documentoValido} from './document.mjs';
 import {accessMail,memberAddedMail} from './mail-templates.mjs';
@@ -99,6 +100,12 @@ export async function createPlatformStore({dataDirectory,publicUrl='',localUrl=(
  const saveSetting=(key,value)=>db.prepare('INSERT INTO platform_settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value));
  const LEAD_STATUS=['novo','em_contato','cliente','descartado'];
  function setLead(actor,t,input){if(t.is_demo)throw fail('A arena de demonstração não é um cadastro de cliente.');const status=String(input.status||'');if(!LEAD_STATUS.includes(status))throw fail('Situação inválida.');const note=typeof input.note==='string'?input.note.trim().slice(0,500):t.lead_note;db.prepare('UPDATE tenants SET lead_status=?,lead_note=? WHERE id=?').run(status,note,t.id);audit(actor.id,'lead_'+status,t.id);return {ok:true,status,note};}
+ // Módulos da arena (features.mjs): guarda só os desligados. Arena sem linha = tudo ligado.
+ db.exec('CREATE TABLE IF NOT EXISTS tenant_features(tenant_id TEXT PRIMARY KEY,data TEXT NOT NULL,updated_at TEXT NOT NULL)');
+ function features(tenantId){return JSON.parse(db.prepare('SELECT data FROM tenant_features WHERE tenant_id=?').get(tenantId)?.data||'{}');}
+ function saveFeatures(actor,t,input){const data=normalizeFeatures(input);db.prepare('INSERT INTO tenant_features VALUES(?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').run(t.id,JSON.stringify(data),now());audit(actor.id,'set_features',t.id);return data;}
+ function featureDefaults(){return normalizeFeatures(setting('features_default',{}));}
+ function saveFeatureDefaults(actor,input){const data=normalizeFeatures(input);saveSetting('features_default',data);audit(actor.id,'set_features_default','platform');return data;}
  function leadRecipients(){return setting('lead_recipients',{emails:[]});}
  function saveLeadRecipients(actor,input){const list=String(Array.isArray(input.emails)?input.emails.join(','):input.emails||'').split(/[\s,;]+/).filter(Boolean);if(list.length>10)throw fail('Informe no máximo 10 e-mails.');const emails=[...new Set(list.map(x=>email(x)))];saveSetting('lead_recipients',{emails});audit(actor.id,'configure_lead_recipients','platform');return {emails};}
  // Acesso de revenda: uma conta da plataforma ligada a uma revenda do License Control enxerga só as arenas dela.
@@ -115,5 +122,5 @@ export async function createPlatformStore({dataDirectory,publicUrl='',localUrl=(
  }
  function removeResellerMember(actor,resellerId,accountId){const r=db.prepare('DELETE FROM reseller_members WHERE account_id=? AND reseller_id=?').run(String(accountId),String(resellerId));if(!r.changes)throw fail('Acesso não encontrado.',404);audit(actor.id,'reseller_member_remove',String(resellerId));return {ok:true};}
  function initializeAdmin(input){return transaction(()=>{const address=email(input.email);let account=db.prepare("SELECT * FROM accounts WHERE kind='platform' AND tenant_id='' AND email=?").get(address);if(account)throw fail('Este e-mail já existe. Use outro ou recupere o acesso existente.',409);account=newAccount(input);db.prepare('UPDATE accounts SET superadmin=1,verified=1 WHERE id=?').run(account.id);audit('local_cli','create_superadmin',account.id);return safeAccount(accountById(account.id));});}
- return {requireEmailVerification,customerProfile,saveCustomerProfile,db,integrations,refunds,savePortalImage,transaction,audit,now,safeAccount,accountById,tenant,bySlug,accessible,memberships,authenticate,setSession,logout,rate,register,login,consume,requestToken,requireMember,inviteMember,listMembers,changeMember,licenses,setCnpj,portal,savePortal,initializeAdmin,queueToken,demoAccess,demoTenant,setLead,leadRecipients,saveLeadRecipients,LEAD_STATUS,resellerOf,resellerMembers,addResellerMember,removeResellerMember,close:()=>{integrations.stop();db.close();}};
+ return {features,saveFeatures,featureDefaults,saveFeatureDefaults,requireEmailVerification,customerProfile,saveCustomerProfile,db,integrations,refunds,savePortalImage,transaction,audit,now,safeAccount,accountById,tenant,bySlug,accessible,memberships,authenticate,setSession,logout,rate,register,login,consume,requestToken,requireMember,inviteMember,listMembers,changeMember,licenses,setCnpj,portal,savePortal,initializeAdmin,queueToken,demoAccess,demoTenant,setLead,leadRecipients,saveLeadRecipients,LEAD_STATUS,resellerOf,resellerMembers,addResellerMember,removeResellerMember,close:()=>{integrations.stop();db.close();}};
 }

@@ -10,6 +10,8 @@ import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
+import {createCash} from './cash.mjs';
+import {createBookingPayments} from './booking-payments.mjs';
 import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
@@ -41,7 +43,7 @@ function normalizeCompany(data,old={}){
  if(data.city){if(!data.state)throw fail('Escolha a UF da cidade.');const city=findCity(data.state,data.city);if(!city)throw fail(`Cidade não encontrada em ${data.state}. Confira o nome do município.`);data.city=city.name;}
  return data;
 }
-export async function createApp({databasePath=join(root,'data','quadrafacil.sqlite'),secureCookies=process.env.NODE_ENV==='production',operationalMode=process.env.QF_MODE==='operational',paymentOptions={},managedAuth=null,managedUsers=null}={}){
+export async function createApp({databasePath=join(root,'data','quadrafacil.sqlite'),secureCookies=process.env.NODE_ENV==='production',operationalMode=process.env.QF_MODE==='operational',paymentOptions={},managedAuth=null,managedUsers=null,features=()=>({}),cancelPolicy=()=>null,onlineRefund=null}={}){
  if(databasePath!==':memory:')await mkdir(dirname(databasePath),{recursive:true});
  const db=new DatabaseSync(databasePath);db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
  db.exec(`CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,module TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT);CREATE INDEX IF NOT EXISTS records_module ON records(module,deleted_at);CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL);CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,time TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,module TEXT NOT NULL,record_id TEXT NOT NULL);`);
@@ -82,6 +84,8 @@ export async function createApp({databasePath=join(root,'data','quadrafacil.sqli
  let depth=0;// Transações aninhadas viram SAVEPOINT: o bloco externo continua "tudo ou nada".
 const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+point);depth++;try{const v=fn();db.exec('RELEASE '+point);return v;}catch(e){db.exec('ROLLBACK TO '+point);db.exec('RELEASE '+point);throw e;}finally{depth--;}}
  depth++;db.exec('BEGIN IMMEDIATE');try{const v=fn();db.exec('COMMIT');return v;}catch(e){db.exec('ROLLBACK');throw e;}finally{depth--;}};
+ // Caixa e recebimentos no balcão (cash.mjs). O módulo Caixa desligado no /admin dispensa o caixa aberto.
+ const cash=createCash({db,get,rows,put,fail,enabled:()=>features().caixa!==false});
  // Pedido (sale=true): produto sem controle de estoque não mexe no saldo; "vender sem estoque" do PDV permite ficar negativo.
  const adjustStock=(id,amount,sale=false)=>{const p=get('produtos-lanchonete',id);if(!p)throw fail('Produto não encontrado.');if(sale&&p.stockControl==='Não')return;const stock=Number(p.stock||0)+amount;if(stock<0&&!(sale&&amount<0&&pdvConfig().allowNegativeStock))throw fail('Estoque insuficiente para '+p.name+'.',409);put('produtos-lanchonete',id,{...p,stock});};
  const syncLedger=(key,id,data)=>{
@@ -90,6 +94,8 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   if(data.status==='Recebido'){
    // Booking charges and the booking itself must not generate duplicate receipts.
    if(key==='agenda'&&data.receivedChargeId)return;
+   // Recebida no balcão: cada parte recebida já virou lançamento próprio (caixa-...).
+   if(key==='agenda'&&data.counterPaid>0)return;
    if(key==='cobrancas-agenda'){
     const booking=get('agenda',data.bookingId);
     if(booking.status==='Cancelado')throw fail('A reserva está cancelada.',409);
@@ -227,9 +233,21 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(d.status!=='Cancelado')for(const item of d.items)adjustStock(item.productId,-item.quantity,true);
   }
   if(key==='cobrancas-agenda'&&old?.status==='Recebido'&&old.bookingId!==d.bookingId)throw fail('Uma cobrança recebida não pode ser transferida para outra reserva.',409);
-  if(key==='agenda'&&old?.status==='Recebido'){
+  if(key==='agenda'&&old&&(old.counterPaid>0||old.cancel)){
+   // Situação de reserva com recebimento no balcão muda só por "Receber" e "Cancelar reserva".
+   if(d.status!==old.status&&!(old.counterPaid>0&&['Pendente','Recebido'].includes(d.status)))throw fail('Use os botões Receber e Cancelar reserva da agenda para mudar o pagamento desta reserva.',409);
+   for(const k of ['counterPaid','cancel'])if(old[k]!=null)d[k]=old[k];
+   if(old.counterPaid>0&&!['Cancelado','Estornado'].includes(old.status)){if(d.value<old.counterPaid)throw fail(`Já foram recebidos R$ ${old.counterPaid.toFixed(2).replace('.',',')} desta reserva. O valor não pode ficar menor.`,409);d.status=d.value<=old.counterPaid?'Recebido':'Pendente';}
+  }
+  if(key==='agenda'&&old?.status==='Recebido'&&!(old.counterPaid>0)){
    for(const field of ['courtId','customerId','date','start','end','value','status'])if(d[field]!==old[field])throw fail('A reserva já foi recebida. Alterações financeiras exigem estorno, indisponível nesta versão.',409);
    if(old.receivedChargeId)d.receivedChargeId=old.receivedChargeId;
+  }
+  // PDV e pedidos recebidos pela tela entram no caixa (a receita continua no lançamento recebimento-...).
+  if(key==='pedidos-lanchonete'&&ctx.user&&!onlineLocked){
+   const label=d.orderType==='Comanda'?'Comanda nº '+d.comanda:d.orderType==='Mesa'?(get('mesas-lanchonete',d.tableId)?.name||'Mesa'):d.orderType||'Balcão',who=get('clientes',d.customerId)?.name;
+   if(d.status==='Recebido'&&old?.status!=='Recebido'){d.payment||='Dinheiro';cash.record(ctx.user,{kind:'recebimento',method:d.payment,amountCents:Math.round(d.value*100),sourceModule:key,sourceId:id,description:'PDV · '+label+(who?' · '+who:''),ledger:false});}
+   if(old?.status==='Recebido'&&d.status!=='Recebido'&&cash.forSource(key,id).length)cash.record(ctx.user,{kind:'devolucao',method:old.payment||'Dinheiro',amountCents:Math.round(old.value*100),sourceModule:key,sourceId:id,description:'Pedido desfeito · '+label,ledger:false});
   }
   put(key,id,{...d,createdAt:old?.createdAt});if(!onlineLocked)syncLedger(key,id,d);
   if(key==='pedidos-lanchonete')for(const tableId of new Set([d.tableId,old?.tableId].filter(Boolean)))syncTable(tableId);
@@ -254,6 +272,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo','true');
  };
  const payments=createPaymentService({db,get,rows,put,syncLedger,transaction,audit,...paymentOptions});
+ const bookings=createBookingPayments({db,get,rows,put,cash,fail,transaction,audit,policy:cancelPolicy,onlineRefund});
  const pix=createPixService({db,get,put,syncLedger,transaction,audit,config:paymentOptions.pixConfig||(()=>({})),fetchImpl:paymentOptions.fetchImpl,onLatePayment:paymentOptions.onLatePayment});
  const readBody=async req=>{let body='';for await(const chunk of req){body+=chunk;if(body.length>256000)throw fail('Requisição muito grande.',413);}try{const value=JSON.parse(body||'{}');if(!value||typeof value!=='object'||Array.isArray(value))throw fail('JSON inválido.');return value;}catch{throw fail('JSON inválido.');}};
  const json=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(body));};
@@ -359,6 +378,20 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
       }return{created,skipped};
      });json(res,200,result);return;
     }
+    // Caixa: situação, abrir, suprimento/sangria, fechar e histórico.
+    if(path.startsWith('/api/cash')){
+     if(path==='/api/cash'&&req.method==='GET'){json(res,200,{...cash.status(),history:cash.history()});return;}
+     const session=path.match(/^\/api\/cash\/sessions\/([a-f0-9-]{36})$/);if(session&&req.method==='GET'){json(res,200,cash.session(session[1]));return;}
+     const action=path.match(/^\/api\/cash\/(open|move|close)$/);if(!action||req.method!=='POST')throw fail('Rota não encontrada.',404);
+     const input=await readBody(req),result=transaction(()=>cash[action[1]](user,input));audit(user.id,'cash_'+action[1],'caixa',result.id);json(res,200,result);return;
+    }
+    // Reserva: pagamento (resumo e receber no balcão) e cancelamento com devolução/crédito.
+    const bookingAction=path.match(/^\/api\/agenda\/([a-zA-Z0-9-]+)\/(payment|receive|cancel)$/);
+    if(bookingAction){const[,bookingId,action]=bookingAction;
+     if(action==='payment'&&req.method==='GET'){json(res,200,bookings.preview(bookingId));return;}
+     if(req.method!=='POST')throw fail('Método inválido.',405);
+     const input=await readBody(req);json(res,200,action==='receive'?bookings.receive(bookingId,input,user):bookings.cancel(bookingId,input,user));return;
+    }
     // PDV: configurações (engrenagem) e imagem da tela "Caixa livre".
     if(path==='/api/pdv/config'){
      if(req.method==='GET'){json(res,200,pdvConfig());return;}
@@ -432,13 +465,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      const result=[];
      for(let i=0;i<count;i++){
       const data={...input};if(i){const d=new Date(input.date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i*7);data.date=d.toISOString().slice(0,10);}
-      const saved=saveRecord(key,data,id,{role:user.role});audit(user.id,id?'update':'create',key,saved.id);result.push(saved);
+      const saved=saveRecord(key,data,id,{role:user.role,user});audit(user.id,id?'update':'create',key,saved.id);result.push(saved);
      }
      return count>1?{records:result}:result[0];
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);
@@ -449,7 +482,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  });
  let closed=false;const closeResources=()=>{if(!closed){closed=true;db.close();}};
  server.on('close',closeResources);
- server.business={db,rows,get,put,photos,pix,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),payments,close:closeResources,
+ server.business={db,rows,get,put,photos,pix,cash,bookings,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),payments,close:closeResources,
   provisionUser:({id,name,email,role})=>{db.prepare('INSERT INTO users(id,name,email,password,role,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,role=excluded.role').run(id,name,email,'managed',role,new Date().toISOString());return publicUsers().find(x=>x.id===id);}};return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

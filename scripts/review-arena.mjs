@@ -56,6 +56,20 @@ try{
  await check('material para aluguel online é cadastrado',async()=>{await open('materiais/cadastrar');await page.fill('#record-form [name=name]','Raquete');await page.fill('#record-form [name=value]','15');await page.fill('#record-form [name=quantity]','2');await submit();assert.ok((await records()).records.materiais.some(x=>x.name==='Raquete'));});
  await check('lista de quadras usa interruptor e ícones da identidade',async()=>{await open('quadras');assert.ok(await page.$('.status-switch.on'));assert.ok(await page.$('.image-action .ph-pencil-simple'));assert.equal(await page.$('.image-action img'),null);});
  await shot(page,'03-quadras');
+ // Caixa, receber no balcão e cancelar reserva (Financeiro › Caixa e painel da reserva na agenda).
+ const apiCall=(path,body)=>page.evaluate(async([path,body])=>{const base='/app/arena-revisao/api';const csrf=(await (await fetch(base+'/session')).json()).csrf;const r=await fetch(base+path,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-csrf-token':csrf},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};},[path,body]);
+ await check('caixa abre pela tela e mostra o troco',async()=>{await open('caixa');await page.click('#cx-open');await wait(500);await page.fill('dialog [name=opening]','100');await page.click('dialog button.pri');await wait(1000);assert.match(await page.textContent('.cx-stat.dark'),/100,00/);});
+ await check('reserva: recebe parte no balcão com troco e cancela devolvendo pelo caixa',async()=>{const r=await records(),court=r.records.quadras[0],customer=r.records.clientes[0];const d=new Date();d.setDate(d.getDate()+3);const date=d.toISOString().slice(0,10);
+  const created=await apiCall('/records/agenda',{courtId:court.id,customerId:customer.id,date,start:'09:00',end:'10:00',value:80,kind:'Avulsa'});assert.equal(created.status,201,JSON.stringify(created.data));
+  await open('home-agenda');await page.fill('#calendar-date',date);await page.dispatchEvent('#calendar-date','change');await wait(600);await page.click(`[data-booking="${created.data.id}"]`);await wait(800);
+  await page.fill('dialog [name=amount]','50');await page.fill('dialog [name=given]','60');await page.click('#cx-receive-btn');await wait(1000);
+  assert.match(await page.textContent('dialog .cx-tot'),/30,00/);assert.ok(await page.$(`[data-booking="${created.data.id}"].partial`),'reserva aparece como paga parcial');
+  await page.click('#cx-cancel');await wait(700);await page.click('#cx-confirm');await wait(1000);
+  const after=(await records()).records.agenda.find(x=>x.id===created.data.id);assert.equal(after.status,'Cancelado');assert.equal(after.cancel.refundCents,5000);
+  const cash=await apiCall('/cash');assert.equal(cash.data.session.totals.cash,10000);});
+ await check('caixa fecha conferindo o dinheiro',async()=>{await open('caixa');await page.click('#cx-close');await wait(500);await page.fill('dialog [data-count=Dinheiro]','100');await page.click('dialog button.pri');await wait(1000);assert.ok(await page.$('#cx-open'));});
+ await shot(page,'03b-caixa');
+
 
  // Página do jogador
  const player=watch(await (await browser.newContext({viewport:{width:1280,height:850},locale:'pt-BR'})).newPage());

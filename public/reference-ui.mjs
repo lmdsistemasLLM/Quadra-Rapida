@@ -133,6 +133,11 @@ export const navigation=[
     "icon": "fa fa-usd",
     "children": [
       {
+        "label": "Caixa",
+        "route": "caixa",
+        "icon": ""
+      },
+      {
         "label": "Fluxo de Caixa",
         "route": "fluxo-de-caixa",
         "icon": ""

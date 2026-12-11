@@ -77,7 +77,7 @@ test('recebimentos são idempotentes e cobranças de reserva não duplicam recei
  assert.equal((await f.request('/records/lancamentos/'+entries[0].id,{},'DELETE')).status,409);
 });
 test('pedidos controlam estoque, não baixam novamente ao receber e cancelamento aberto devolve produtos',async t=>{
- const f=await fixture(t);await f.setup();const product=(await f.save('produtos-lanchonete',{name:'Água',cost:2,value:5,stock:10,status:'Ativo'})).data;
+ const f=await fixture(t);await f.setup();await f.request('/cash/open',{opening:0});const product=(await f.save('produtos-lanchonete',{name:'Água',cost:2,value:5,stock:10,status:'Ativo'})).data;
  const order=(await f.save('pedidos-lanchonete',{date:'2026-10-20',items:[{productId:product.id,quantity:3}],status:'Aberto'})).data;
  assert.equal(order.value,15);assert.equal((await f.request('/records/produtos-lanchonete')).data[0].stock,7);
  assert.equal((await f.save('pedidos-lanchonete',{...order,status:'Recebido'},order.id)).status,200);

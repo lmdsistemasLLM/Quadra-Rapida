@@ -8,7 +8,7 @@ const round=n=>Math.round((Number(n)||0)*100)/100;
 const num=v=>{const n=Number(String(v??'').replace(/\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return Number.isFinite(n)?n:0;};
 const key=()=>globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)+Date.now().toString(36);
 
-export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage}){
+export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage,openCash}){
  const cfg=()=>({...PDV_DEFAULTS,...(state.settings?.['pdv-config']||{})});
  const isAdmin=()=>state.user?.role==='Administrador';
  const group=id=>{const g=get('grupos-complementos',id);return g&&g.status!=='Inativo'?g:null;};
@@ -221,7 +221,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
    const receipt={order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type,client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))]};
    s=fresh();await refresh();draw();
    if(status==='Recebido')done(receipt);else{toast(msg);arm();}
-  }catch(error){toast(error.message,true);button.disabled=false;}
+  }catch(error){toast(error.message,true);button.disabled=false;if(/caixa está fechado/i.test(error.message)&&openCash)openCash();}
  }
 
  // ---------- venda concluída e cupom ----------

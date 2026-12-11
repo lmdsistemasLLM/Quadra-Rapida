@@ -37,10 +37,10 @@ O projeto nasceu reconstruindo as funções do Quadra Fácil (sistema.quadrafaci
 ```
 npm ci
 npm run check          # sintaxe de todos os arquivos
-npm test               # 71 testes (node --test tests/*.test.mjs)
+npm test               # 106 testes (node --test tests/*.test.mjs)
 npm run demo:start     # demonstração em http://127.0.0.1:3100 (fica no ar sem terminal aberto)
 npm run demo:status | demo:stop
-npm run review:arena   # revisão Playwright da gestão e da página de reservas (19 verificações)
+npm run review:arena   # revisão Playwright da gestão e da página de reservas (22 verificações)
 npm run verify:ui      # revisão Playwright do /admin e do portal
 npm run platform:admin # cria o superadministrador (terminal interativo; só na 1ª instalação)
 npm start              # plataforma real (usa data/)
@@ -83,6 +83,7 @@ A demonstração guarda os dados em `%TEMP%\quadra-rapida-preview` e mantém o q
 - `modules.mjs`: definição dos cadastros (campos, tipos) e das configurações (`meus-dados`, `reserva-online`).
 - `public-booking.mjs`: disponibilidade, reservas do jogador, aluguel de materiais, perfil.
 - `onboarding.mjs`: cadastro em 5 etapas e semeadura da arena. `geo.mjs` + `geo/`: municípios oficiais do IBGE.
+- `cash.mjs`: caixa da arena (abertura, sangria, suprimento, fechamento, recebimentos do balcão e do PDV). `booking-payments.mjs`: receber reserva no balcão (parcial, troco, crédito do cliente) e cancelar com devolução, crédito ou retenção. `features.mjs`: módulos que o superadministrador liga/desliga por arena em `/admin` (fora do License Control; arena sem registro = tudo ligado). `public/cash-view.mjs`: telas do caixa e painel da reserva.
 - `payments.mjs`: Mercado Pago Checkout Pro, webhooks, conciliação. `integrations.mjs`: SMTP e WhatsApp Meta.
 - `public/app.js`, `reference-ui.mjs` (menu e títulos), `tenant-view.mjs`, `dashboard-view.mjs`, `finance-view.mjs`: gestão da arena.
 - `public/platform-ui.js`: landing, login, cadastro, conta, administração e portal do jogador.

@@ -8,11 +8,11 @@ const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
 const clock=value=>String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 const dayValid=value=>{try{return /^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;}catch{return false;}};
-export function createPublicBooking({store,engine,tenant}){
+export function createPublicBooking({store,engine,tenant,onlinePayments=true}){
  const b=engine.business;
  // Recebedor escolhido pela arena: Mercado Pago (Pix e cartão) ou PixPDV (Pix).
  const provider=()=>store.portal(tenant).payment.provider==='pixpdv'?'pixpdv':'mercadopago';
- const paymentReady=()=>provider()==='pixpdv'?!!b.pix?.status().ready:b.payments.status().ready;
+ const paymentReady=()=>!onlinePayments?false:provider()==='pixpdv'?!!b.pix?.status().ready:b.payments.status().ready;
  const GRACE=2*60*1000,holdOf=id=>store.db.prepare('SELECT * FROM booking_holds WHERE tenant_id=? AND booking_id=?').get(tenant.id,id);
  const invoiceOf=id=>b.payments.list().find(x=>x.sourceModule==='agenda'&&x.sourceId===id);
  // "Pagar agora": reserva sem pagamento dentro do prazo volta a ficar livre. Pagamento em andamento segura o horário.

@@ -55,6 +55,17 @@ Rodou `npm run check`, 60/60 testes e a revisão Playwright.
 - Repositório novo do dono: **https://github.com/lmdsistemasLLM/Quadra-Rapida** (remoto `quadra-rapida`, que passa a ser o oficial). O antigo `lmdsistemas-lmd/quadrinha` (remoto `origin`) tem um commit a mais, só com a pasta `exportacoes/` do Codex, que não foi trazido.
 - `CLAUDE.md` reescrito com o estado atual; este arquivo criado; `scripts/review-arena.mjs` (`npm run review:arena`) guarda a revisão Playwright das correções acima (19 verificações).
 
+## 6. Caixa, pagamento no balcão e módulos (11/12)
+
+Pedido: "hoje só paga online e nada off", controle de caixa e módulos que o administrador controla fora do License Control. Telas de proposta aprovadas pelo dono (`/mnt/project-files/quadra-rapida/telas/caixa/`).
+
+- **Caixa** (Financeiro › Caixa): um caixa por arena, cada movimento registra quem fez. Abertura com troco, suprimento, sangria (com motivo), fechamento com valor contado, diferença em dinheiro e troco que fica. Histórico de caixas e impressão.
+- **Reserva no balcão**: clicar na reserva abre o painel com valor, pago e falta; recebe dinheiro (com troco), Pix, débito, crédito ou crédito do cliente, inclusive em partes. Com o módulo Caixa ligado, receber exige caixa aberto (o painel oferece abrir).
+- **Cancelar**: esta reserva ou também as próximas semanas; devolver (sai do caixa), virar crédito do cliente ou reter, com percentual sugerido pela política de cancelamento. A parte paga online vira pedido em Reserva Online › Reembolsos a fazer.
+- **PDV da lanchonete** passa a lançar no caixa (exige caixa aberto).
+- **Módulos** no `/admin` (gaveta da arena): Reserva online, Pagamentos online, Caixa, Lanchonete, Aulas, Sócios, Financeiro, Relatórios, Importar clientes; padrão para arenas novas. Módulo desligado some do menu e a API responde 403.
+- Verificação: 106 testes, `review:arena` 22/22. `verify:ui` 51/54, as mesmas 3 falhas da `main` neste ambiente.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.
