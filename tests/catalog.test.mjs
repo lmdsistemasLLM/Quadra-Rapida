@@ -8,7 +8,7 @@ async function fixture(t){
  const server=await createApp({databasePath:':memory:'});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{await new Promise(r=>{server.close(r);server.closeAllConnections();});});
  const origin='http://127.0.0.1:'+server.address().port;
  const client=()=>{let cookie='',csrf='';return async(path,body,method=body?'POST':'GET')=>{const res=await fetch(origin+'/api'+path,{method,headers:{'content-type':'application/json',cookie,'x-csrf-token':csrf,origin},body:body?JSON.stringify(body):undefined});const data=await res.json();const set=res.headers.get('set-cookie');if(set)cookie=set.split(';')[0];if(data.csrf)csrf=data.csrf;return{status:res.status,data};};};
- const admin=client();await admin('/setup',{name:'Gestor',email:'gestor@example.com',password:'SenhaDeTeste-2026',demo:false});
+ const admin=client();await admin('/setup',{name:'Gestor',email:'gestor@example.com',password:'SenhaDeTeste-2026',demo:false});await admin('/cash/open',{opening:0});
  const save=(key,data,id,who=admin)=>who('/records/'+key+(id?'/'+id:''),data,id?'PUT':'POST');
  return{admin,client,save,server};
 }

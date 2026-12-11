@@ -58,7 +58,7 @@ modules.find(x=>x.key==='lancamentos').fields.push(sel('categoryType','Tipo de d
 
 
 modules.push(
- m('creditos','Créditos','Financeiro',[ref('customerId','Cliente','clientes'),date(),money(),notes]),
+ m('creditos','Créditos','Financeiro',[ref('customerId','Cliente','clientes'),date(),money(),sel('kind','Movimento',['Entrada','Uso']),notes]),
  m('planos-socios','Planos','Cadastros',[req('name','Nome do plano'),money('value','Mensalidade (R$)'),f('description','Descrição','textarea'),active]),
  m('mensalidades-aulas','Mensalidades','Aulas / Escolinha',[ref('registrationId','Aluno matriculado','matriculas'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
  m('cobrancas-aulas','Cobranças','Aulas / Escolinha',[ref('registrationId','Aluno matriculado','matriculas'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
