@@ -4,6 +4,8 @@ const METHODS=[['Dinheiro','money','Dinheiro'],['Pix','pix-logo','Pix'],['Cartã
 const CREDIT='Crédito do cliente';
 const ph=n=>`<i class="ph-light ph-${n}" aria-hidden="true"></i>`;
 const num=v=>{const n=Number(String(v??'').replace(/[R$\s]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return Number.isFinite(n)?n:NaN;};
+// Cobranças que podem ser recebidas pelo painel: ícone e nome do tipo.
+const CHARGE_KIND={'cobrancas-socios':['users-three','Mensalidade de sócio'],'cobrancas-avulso':['receipt','Cobrança avulsa'],'mensalidades-aulas':['graduation-cap','Mensalidade de aulas'],'cobrancas-aulas':['graduation-cap','Cobrança de aulas']};
 const short=m=>({'Cartão de débito':'Débito','Cartão de crédito':'Crédito'})[m]||m;
 
 export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,canEdit,pageHeader}){
@@ -44,7 +46,7 @@ export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,ca
  // ---------- Página do caixa ----------
  let filter='todos',current=null;
  const MOVE_ICON={abertura:['arrow-circle-up','gray'],suprimento:['arrow-circle-up','ok'],sangria:['arrow-circle-down','bad'],devolucao:['arrow-u-up-left','bad']};
- const moveRow=m=>{const [icon,tone]=m.kind==='recebimento'?(m.sourceModule==='agenda'?['tennis-ball','info']:['fork-knife','warn']):MOVE_ICON[m.kind]||['coins','gray'];
+ const moveRow=m=>{const [icon,tone]=m.kind==='recebimento'?(m.sourceModule==='agenda'?['tennis-ball','info']:m.sourceModule==='pedidos-lanchonete'?['fork-knife','warn']:[CHARGE_KIND[m.sourceModule]?.[0]||'receipt','ok']):MOVE_ICON[m.kind]||['coins','gray'];
   const title=m.kind==='recebimento'||m.kind==='devolucao'?esc(m.description||m.label):esc(m.label),sub=m.kind==='recebimento'||m.kind==='devolucao'?esc(m.userName)+(m.changeCents?` · troco ${brl(m.changeCents)}`:''):esc([m.description,m.userName].filter(Boolean).join(' · '));
   return `<tr><td class="cx-muted">${hour(m.createdAt)}</td><td><div class="cx-mv"><span class="cx-ico ${tone}">${ph(icon)}</span><div><b>${title}</b><small><span class="cx-m-only">${hour(m.createdAt)} · ${esc(short(m.method))} · </span>${sub}</small></div></div></td><td>${esc(short(m.method))}</td><td class="cx-r ${m.signedCents<0?'cx-neg':'cx-pos'}">${m.signedCents<0?'− ':''}${brl(Math.abs(m.signedCents))}</td></tr>`;};
  const visible=list=>list.filter(m=>filter==='todos'||(filter==='quadras'?m.sourceModule==='agenda':filter==='lanchonete'?m.sourceModule==='pedidos-lanchonete':['sangria','suprimento','abertura'].includes(m.kind)));
@@ -52,7 +54,7 @@ export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,ca
  function stats(t){
   const card=(label,value,sub,cls='')=>`<div class="cx-stat ${cls}"><small>${label}</small><b>${value}</b><span>${sub}</span></div>`;
   const n=k=>t.count[k]===1?'1 recebimento':`${t.count[k]} recebimentos`;
-  return `<div class="cx-stats">${card('Dinheiro na gaveta',brl(t.cash),'o que deve ter agora','dark')}${card('Dinheiro',brl(t.received.Dinheiro),n('Dinheiro'))}${card('Pix',brl(t.received.Pix),n('Pix'))}${card('Cartões',brl(t.received['Cartão de débito']+t.received['Cartão de crédito']),`Débito ${brl(t.received['Cartão de débito'])} · Crédito ${brl(t.received['Cartão de crédito'])}`)}${card('Total recebido',brl(t.receivedTotal),`Quadras ${brl(t.courts)} · Lanchonete ${brl(t.bar)}${t.refunded?` · Devoluções − ${brl(t.refunded)}`:''}`,'good')}</div>`;
+  return `<div class="cx-stats">${card('Dinheiro na gaveta',brl(t.cash),'o que deve ter agora','dark')}${card('Dinheiro',brl(t.received.Dinheiro),n('Dinheiro'))}${card('Pix',brl(t.received.Pix),n('Pix'))}${card('Cartões',brl(t.received['Cartão de débito']+t.received['Cartão de crédito']),`Débito ${brl(t.received['Cartão de débito'])} · Crédito ${brl(t.received['Cartão de crédito'])}`)}${card('Total recebido',brl(t.receivedTotal),`Quadras ${brl(t.courts)} · Lanchonete ${brl(t.bar)}${t.other?` · Outros ${brl(t.other)}`:''}${t.refunded?` · Devoluções − ${brl(t.refunded)}`:''}`,'good')}</div>`;
  }
  async function render(view){
   let data;try{data=await api('/cash');}catch(error){view.innerHTML=pageHeader('caixa','Caixa',[])+`<div class="notice">${esc(error.message)}</div>`;return;}
@@ -90,7 +92,7 @@ export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,ca
  function printSession(s){
   const t=s.totals,lines=Object.entries(t.expected).map(([m,v])=>`<tr><td>${esc(short(m))}</td><td>${brl(v)}</td></tr>`).join('');
   const counted=s.counted?Object.entries(s.counted).map(([m,v])=>`<tr><td>${esc(short(m))} contado</td><td>${brl(v)}</td></tr>`).join(''):'';
-  printHtml('Fechamento de caixa',`<p>Aberto ${esc(when(s.openedAt))} · ${esc(s.openedBy)}</p>${s.closedAt?`<p>Fechado ${esc(when(s.closedAt))} · ${esc(s.closedBy||'')}</p>`:''}<table><tr><td>Troco inicial</td><td>${brl(s.openingCents)}</td></tr><tr><td>Quadras</td><td>${brl(t.courts)}</td></tr><tr><td>Lanchonete</td><td>${brl(t.bar)}</td></tr><tr class="t"><td>Total recebido</td><td>${brl(t.receivedTotal)}</td></tr>${t.refunded?`<tr><td>Devoluções</td><td>-${brl(t.refunded)}</td></tr>`:''}</table><hr><table>${lines}${counted}${s.differenceCents?`<tr class="t"><td>Diferença</td><td>${brl(s.differenceCents)}</td></tr>`:''}</table><hr><table>${s.movements.map(m=>`<tr><td>${esc(hour(m.createdAt))} ${esc(m.kind==='recebimento'||m.kind==='devolucao'?m.description:m.label)} · ${esc(short(m.method))}</td><td>${m.signedCents<0?'-':''}${brl(Math.abs(m.signedCents))}</td></tr>`).join('')}</table>${s.notes?`<p>${esc(s.notes)}</p>`:''}`);
+  printHtml('Fechamento de caixa',`<p>Aberto ${esc(when(s.openedAt))} · ${esc(s.openedBy)}</p>${s.closedAt?`<p>Fechado ${esc(when(s.closedAt))} · ${esc(s.closedBy||'')}</p>`:''}<table><tr><td>Troco inicial</td><td>${brl(s.openingCents)}</td></tr><tr><td>Quadras</td><td>${brl(t.courts)}</td></tr><tr><td>Lanchonete</td><td>${brl(t.bar)}</td></tr>${t.other?`<tr><td>Sócios e cobranças</td><td>${brl(t.other)}</td></tr>`:''}<tr class="t"><td>Total recebido</td><td>${brl(t.receivedTotal)}</td></tr>${t.refunded?`<tr><td>Devoluções</td><td>-${brl(t.refunded)}</td></tr>`:''}</table><hr><table>${lines}${counted}${s.differenceCents?`<tr class="t"><td>Diferença</td><td>${brl(s.differenceCents)}</td></tr>`:''}</table><hr><table>${s.movements.map(m=>`<tr><td>${esc(hour(m.createdAt))} ${esc(m.kind==='recebimento'||m.kind==='devolucao'?m.description:m.label)} · ${esc(short(m.method))}</td><td>${m.signedCents<0?'-':''}${brl(Math.abs(m.signedCents))}</td></tr>`).join('')}</table>${s.notes?`<p>${esc(s.notes)}</p>`:''}`);
  }
  async function sessionDialog(id){
   let s;try{s=await api('/cash/sessions/'+id);}catch(error){toast(error.message,true);return;}
@@ -129,6 +131,34 @@ export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,ca
    catch(error){button.disabled=false;if(/caixa está fechado/i.test(error.message)){showError(form,error.message);const btn=document.createElement('button');btn.type='button';btn.className='cx-btn pri';btn.textContent='Abrir caixa agora';btn.onclick=()=>openDialog(reopen);form.querySelector('.error').append(' ',btn);}else showError(form,error.message);}};
  }
 
+ // ---------- Cobrança (sócio, avulsa, aulas): receber no balcão, sempre o valor inteiro ----------
+ const dmy=d=>d?d.split('-').reverse().join('/'):'';
+ async function chargePanel(key,id,{onChange,onEdit,onCheckout,title,desc}={}){
+  let s;try{s=await api(`/records/${key}/${encodeURIComponent(id)}/payment`);}catch(error){toast(error.message,true);return;}
+  const row=get(key,id)||{},[icon,kind]=CHARGE_KIND[key]||['receipt','Cobrança'],pending=s.status==='Pendente',received=s.status==='Recebido';
+  const todayIso=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}),late=pending&&row.dueDate&&row.dueDate<todayIso,days=late?Math.round((Date.parse(todayIso)-Date.parse(row.dueDate))/864e5):0;
+  const chip=received?'<span class="cx-chip ok">● Recebido</span>':pending?(late?'<span class="cx-chip bad">● Atrasada</span>':'<span class="cx-chip warn">● Pendente</span>'):`<span class="cx-chip gray">● ${esc(s.status)}</span>`;
+  const who=title||s.payer||kind,what=desc||row.name||kind;
+  const history=s.movements.map(m=>`<div class="cx-li"><span class="cx-ico ${m.kind==='devolucao'?'bad':'ok'}">${ph(m.kind==='devolucao'?'arrow-u-up-left':m.method==='Pix'?'pix-logo':m.method==='Dinheiro'?'money':'credit-card')}</span><div><b>${m.kind==='devolucao'?'Recebimento desfeito':'Recebido no balcão'} · ${esc(short(m.method))}</b><small>${when(m.createdAt)} · ${esc(m.userName)}${m.changeCents?' · troco '+brl(m.changeCents):''}</small></div><b class="${m.kind==='devolucao'?'cx-neg':'cx-pos'}">${m.kind==='devolucao'?'− ':''}${brl(m.amountCents)}</b></div>`);
+  if(received&&!s.movements.length)history.push(`<div class="cx-li"><span class="cx-ico ok">${ph('check-circle')}</span><div><b>Marcado como recebido${s.payment?' · '+esc(short(s.payment)):''}</b><small>${s.receivedAt?when(s.receivedAt):'Sem registro no caixa'}</small></div><b class="cx-pos">${brl(s.valueCents)}</b></div>`);
+  const cashChip=s.cashRequired?(s.cashOpen?`<span class="cx-chip ok">${ph('cash-register')} Caixa aberto</span>`:`<button type="button" class="cx-chip warn cx-chip-btn" id="cx-open-cash">${ph('cash-register')} Caixa fechado · abrir</button>`):'';
+  const receive=pending&&canEdit()?(s.online?`<div class="cx-note blue">${ph('globe')}<span>Esta cobrança tem um pagamento online vinculado. Acompanhe em Pagamentos Online.</span></div>`:`<form class="cx-receive" id="cx-receive"><div class="cx-receive-head"><h3>Receber</h3>${cashChip}</div><div class="cx-pay" role="radiogroup" aria-label="Forma de pagamento">${METHODS.map(([m,ic,label],i)=>`<button type="button" role="radio" data-pay="${esc(m)}" aria-checked="${i===0}">${ph(ic)}<span>${esc(label)}</span></button>`).join('')}</div><div class="cx-grid3" data-cash>${field('given','Valor entregue','','placeholder="Opcional"')}<div class="cx-field"><span>Troco</span><output class="cx-change" id="cx-change">—</output></div></div><div class="cx-receive-foot"><span class="cx-hint">O valor entra no caixa e no financeiro.</span><button class="cx-btn go" id="cx-receive-btn">${ph('check-circle')} Receber ${brl(s.valueCents)}</button></div><div class="error" role="alert" hidden></div></form>`):'';
+  const d=sheet(`${head(icon,esc(who),esc(what),received?'ok':late?'bad':'info',chip)}<div class="cx-body"><div class="cx-tot"><div><small>Valor</small><b>${brl(s.valueCents)}</b></div><div><small>Vencimento</small><b>${esc(dmy(row.dueDate))}</b>${late?`<span class="cx-hint cx-neg">atrasada há ${days} dia${days===1?'':'s'}</span>`:''}</div><div><small>${received?'Recebido em':'Situação'}</small><b class="${received?'cx-pos':late?'cx-neg':''}">${received?esc(when(s.receivedAt||s.movements.find(m=>m.kind==='recebimento')?.createdAt)||'—'):esc(late?'Atrasada':s.status)}</b></div></div>${history.length?`<div class="cx-list">${history.join('')}</div>`:''}${row.notes?`<p class="cx-hint">${ph('note')} ${esc(row.notes)}</p>`:''}${receive}</div><div class="cx-foot">${pending&&canEdit()&&!s.online&&onCheckout?`<button type="button" class="cx-btn cx-left" id="cx-online">${ph('qr-code')} Cobrar online</button>`:''}${received?`<button type="button" class="cx-btn" id="cx-receipt">${ph('printer')} Recibo</button>`:''}${canEdit()&&onEdit?`<button type="button" class="cx-btn" id="cx-edit">Editar dados</button>`:''}<button type="button" class="cx-btn pri" data-close>Fechar</button></div>`,'cx-wide');
+  const reopen=()=>chargePanel(key,id,{onChange,onEdit,onCheckout,title,desc});
+  d.querySelector('#cx-open-cash')?.addEventListener('click',()=>openDialog(reopen));
+  d.querySelector('#cx-edit')?.addEventListener('click',()=>{dialog.close();onEdit?.();});
+  d.querySelector('#cx-online')?.addEventListener('click',()=>{dialog.close();onCheckout?.();});
+  d.querySelector('#cx-receipt')?.addEventListener('click',()=>{const m=s.movements.find(x=>x.kind==='recebimento');printHtml('Recibo',`<p>${esc(who)}</p><p>${esc(what)}</p><hr><table><tr><td>Vencimento</td><td>${esc(dmy(row.dueDate))}</td></tr><tr><td>Pago em</td><td>${esc(when(s.receivedAt||m?.createdAt)||'—')}</td></tr>${s.payment?`<tr><td>Forma</td><td>${esc(short(s.payment))}</td></tr>`:''}<tr class="t"><td>Valor pago</td><td>${brl(s.valueCents)}</td></tr></table>`);});
+  const form=d.querySelector('#cx-receive');if(!form)return;
+  let method=METHODS[0][0];const given=form.querySelector('[name=given]'),button=form.querySelector('#cx-receive-btn');
+  const sync=()=>{form.querySelector('[data-cash]').hidden=method!=='Dinheiro';const g=cents(given.value),out=form.querySelector('#cx-change');out.textContent=given.value&&Number.isFinite(g)?(g>=s.valueCents?brl(g-s.valueCents):'valor menor'):'—';out.classList.toggle('bad',given.value!==''&&g<s.valueCents);};
+  form.querySelectorAll('[data-pay]').forEach(btn=>btn.onclick=()=>{method=btn.dataset.pay;form.querySelectorAll('[data-pay]').forEach(x=>x.setAttribute('aria-checked',String(x===btn)));sync();});
+  given.oninput=sync;sync();
+  form.onsubmit=async e=>{e.preventDefault();const body={method};if(method==='Dinheiro'&&given.value!==''){const g=num(given.value);if(!(Math.round(g*100)>=s.valueCents)){showError(form,'O valor entregue é menor que o valor da cobrança.');return;}body.given=g;}
+   button.disabled=true;try{const r=await api(`/records/${key}/${encodeURIComponent(id)}/receive`,{method:'POST',body});toast(`Recebido ${brl(s.valueCents)} (${short(method)})${r.changeCents?` · troco ${brl(r.changeCents)}`:''}.`);await refresh();onChange?.();reopen();}
+   catch(error){button.disabled=false;if(/caixa está fechado/i.test(error.message)){showError(form,error.message);const btn=document.createElement('button');btn.type='button';btn.className='cx-btn pri';btn.textContent='Abrir caixa agora';btn.onclick=()=>openDialog(reopen);form.querySelector('.error').append(' ',btn);}else showError(form,error.message);}};
+ }
+
  // ---------- Reserva: cancelar ----------
  async function cancelDialog(id,{onChange,back}={}){
   let s;try{s=await api(`/agenda/${encodeURIComponent(id)}/payment`);}catch(error){toast(error.message,true);return;}
@@ -157,5 +187,5 @@ export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,ca
     const msg=[r.cancelled>1?`${r.cancelled} reservas canceladas.`:'Reserva cancelada.',r.refundCents?`Devolva ${brl(r.refundCents)} ao cliente.`:'',r.creditCents?`Crédito de ${brl(r.creditCents)} para o cliente.`:'',...(r.messages||[])].filter(Boolean).join(' ');toast(msg);}
    catch(error){confirm.disabled=false;if(/caixa está fechado/i.test(error.message)){showError(d,error.message);const btn=document.createElement('button');btn.type='button';btn.className='cx-btn pri';btn.textContent='Abrir caixa agora';btn.onclick=()=>openDialog(()=>cancelDialog(id,{onChange,back}));d.querySelector('.error').append(' ',btn);}else showError(d,error.message);}};
  }
- return {render,openDialog,bookingPanel,cancelDialog};
+ return {render,openDialog,bookingPanel,cancelDialog,chargePanel};
 }

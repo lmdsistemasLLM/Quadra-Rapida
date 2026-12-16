@@ -10,7 +10,7 @@ import {findCity} from './geo.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
-import {createCash,CASH_METHODS} from './cash.mjs';
+import {createCash,CASH_METHODS,toCents} from './cash.mjs';
 import {createBookingPayments} from './booking-payments.mjs';
 import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -227,6 +227,9 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  };
  // Mesa fica Ocupada enquanto houver pedido aberto nela (mesa Inativa não muda).
  const syncTable=tableId=>{const t=get('mesas-lanchonete',tableId);if(!t||t.status==='Inativa')return;const status=rows('pedidos-lanchonete').some(x=>x.tableId===tableId&&x.status==='Aberto')?'Ocupada':'Livre';if(t.status!==status)put('mesas-lanchonete',tableId,{...t,status});};
+ const CHARGE_MODULES=['cobrancas-socios','cobrancas-avulso','mensalidades-aulas','cobrancas-aulas'];
+ const chargePayer=(key,d)=>{const customerId=key==='cobrancas-socios'?get('socios',d.memberId)?.customerId:key==='cobrancas-avulso'?d.customerId:get('matriculas',d.registrationId)?.customerId;return get('clientes',customerId)?.name||'';};
+ const chargeLabel=(key,d)=>{const who=chargePayer(key,d),name=String(d.name||'');return ({'cobrancas-socios':'Sócio','cobrancas-avulso':'Cobrança','mensalidades-aulas':'Aulas','cobrancas-aulas':'Aulas'})[key]+' · '+name+(who&&!name.includes(who)?' · '+who:'');};
  const saveRecord=(key,input,id=randomUUID(),ctx={})=>{
   const old=get(key,id);if(old?.sourceId)throw fail('Recebimento automático: altere o registro de origem.',409);
   const d=validate(key,input,old,ctx);
@@ -253,6 +256,12 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   if(key==='agenda'&&old?.status==='Recebido'&&!(old.counterPaid>0)){
    for(const field of ['courtId','customerId','date','start','end','value','status'])if(d[field]!==old[field])throw fail('A reserva já foi recebida. Alterações financeiras exigem estorno, indisponível nesta versão.',409);
    if(old.receivedChargeId)d.receivedChargeId=old.receivedChargeId;
+  }
+  // Cobranças (sócios, avulsas, aulas): "Receber" entra no caixa com a forma de pagamento; a receita continua no lançamento recebimento-...
+  if(CHARGE_MODULES.includes(key)&&old&&!onlineLocked){
+   if(old.status==='Recebido'&&d.status==='Recebido')for(const k of ['payment','receivedAt','receivedBy'])if(old[k]!=null)d[k]=old[k];
+   if(d.status==='Recebido'&&old.status!=='Recebido'&&ctx.payment&&ctx.user){cash.record(ctx.user,{kind:'recebimento',method:ctx.payment.method,amountCents:Math.round(d.value*100),sourceModule:key,sourceId:id,description:chargeLabel(key,d),changeCents:ctx.payment.change||0,ledger:false});Object.assign(d,{payment:ctx.payment.method,receivedAt:new Date().toISOString(),receivedBy:String(ctx.user.name||'').slice(0,100)});}
+   if(old.status==='Recebido'&&d.status!=='Recebido'&&ctx.user){const net=cash.forSource(key,id).reduce((n,m)=>n+m.signedCents,0);if(net>0)cash.record(ctx.user,{kind:'devolucao',method:old.payment||'Dinheiro',amountCents:net,sourceModule:key,sourceId:id,description:'Recebimento desfeito · '+chargeLabel(key,old),ledger:false});}
   }
   // PDV e pedidos recebidos pela tela entram no caixa (a receita continua no lançamento recebimento-...).
   if(key==='pedidos-lanchonete'&&ctx.user&&!onlineLocked){
@@ -456,6 +465,24 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      if(!Array.isArray(input.records)||!input.records.length||input.records.length>500)throw fail('Importe entre 1 e 500 produtos por arquivo.');
      const result=transaction(()=>input.records.map(record=>{const data=saveRecord('produtos-lanchonete',record);audit(user.id,'import','produtos-lanchonete',data.id);return data.id;}));
      json(res,201,{created:result.length});return;
+    }
+    // Cobrança: situação do pagamento e "Receber" (dinheiro com troco, Pix ou cartão), integral, pelo caixa.
+    const chargeAction=path.match(/^\/api\/records\/([a-z-]+)\/([a-zA-Z0-9-]+)\/(payment|receive)$/);
+    if(chargeAction&&CHARGE_MODULES.includes(chargeAction[1])){const[,key,id,action]=chargeAction;
+     const info=()=>{const row=get(key,id);if(!row)throw fail('Cobrança não encontrada.',404);return {status:row.status,valueCents:Math.round(Number(row.value||0)*100),payer:chargePayer(key,row),payment:row.payment||'',receivedAt:row.receivedAt||'',receivedBy:row.receivedBy||'',movements:cash.forSource(key,id),online:payments.protectedRecord(key,id),cashOpen:!!cash.current(),cashRequired:cash.enabled()};};
+     if(action==='payment'&&req.method==='GET'){json(res,200,info());return;}
+     if(action!=='receive'||req.method!=='POST')throw fail('Método inválido.',405);
+     const input=await readBody(req);
+     const change=transaction(()=>{
+      const row=get(key,id);if(!row)throw fail('Cobrança não encontrada.',404);
+      if(row.status!=='Pendente')throw fail(row.status==='Recebido'?'Esta cobrança já foi recebida.':'Esta cobrança não está pendente.',409);
+      if(payments.protectedRecord(key,id))throw fail('Esta cobrança tem um pagamento online vinculado. Consulte em Pagamentos Online.',409);
+      const method=String(input.method||'');if(!CASH_METHODS.includes(method))throw fail('Escolha a forma de pagamento.');
+      const value=Math.round(Number(row.value||0)*100);if(value<1)throw fail('A cobrança está sem valor.');
+      let change=0;if(method==='Dinheiro'&&input.given!==''&&input.given!=null){const given=toCents(input.given);if(!Number.isInteger(given)||given<value)throw fail('O valor entregue é menor que o valor da cobrança.');change=given-value;}
+      const {id:_,createdAt,...data}=row;saveRecord(key,{...data,status:'Recebido'},id,{role:user.role,user,payment:{method,change}});audit(user.id,'receive',key,id);return change;
+     });
+     json(res,200,{...info(),changeCents:change});return;
     }
     const match=path.match(/^\/api\/records\/([a-z-]+)(?:\/([a-zA-Z0-9-]+))?$/);
     if(!match)throw fail('Rota não encontrada.',404);

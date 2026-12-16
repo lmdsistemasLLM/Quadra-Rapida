@@ -132,3 +132,28 @@ test('cancelamento com parte paga online pede devolução online pelo gancho da 
  const done=(await f.request(`/agenda/${booking.id}/cancel`,{action:'devolver'})).data;
  assert.equal(done.onlineRefundCents,9000);assert.deepEqual(done.messages,['Devolução online registrada.']);assert.equal(calls[0].bookingId,booking.id);
 });
+
+test('cobrança de sócio: Receber entra no caixa com troco, gera uma receita e desfazer devolve',async t=>{
+ const f=await fixture(t);
+ const member=(await f.save('socios',{customerId:f.customer.id,name:'Sócio Prata · Camila Torres',value:119,dueDay:10,status:'Ativo'})).data;
+ const charge=(await f.save('cobrancas-socios',{memberId:member.id,name:'Mensalidade 2026-12 · Camila Torres',value:119,dueDate:'2026-12-10',status:'Pendente'})).data;
+ const info=(await f.request(`/records/cobrancas-socios/${charge.id}/payment`)).data;
+ assert.equal(info.valueCents,11900);assert.equal(info.payer,'Camila Torres');assert.equal(info.cashRequired,true);assert.equal(info.cashOpen,false);
+ assert.equal((await f.request(`/records/cobrancas-socios/${charge.id}/receive`,{method:'Pix'})).status,409,'caixa fechado');
+ await f.request('/cash/open',{opening:0});
+ assert.equal((await f.request(`/records/cobrancas-socios/${charge.id}/receive`,{method:'Cheque'})).status,400);
+ assert.equal((await f.request(`/records/cobrancas-socios/${charge.id}/receive`,{method:'Dinheiro',given:100})).status,400,'entregue menor que o valor');
+ const done=(await f.request(`/records/cobrancas-socios/${charge.id}/receive`,{method:'Dinheiro',given:150})).data;
+ assert.equal(done.status,'Recebido');assert.equal(done.changeCents,3100);assert.equal(done.payment,'Dinheiro');assert.equal(done.movements.length,1);
+ assert.equal((await f.request(`/records/cobrancas-socios/${charge.id}/receive`,{method:'Pix'})).status,409,'não recebe duas vezes');
+ const revenue=(await ledger(f)).filter(x=>x.kind==='Receita'&&x.status==='Recebido');
+ assert.equal(revenue.length,1,'uma receita só');assert.equal(revenue[0].sourceModule,'cobrancas-socios');assert.equal(revenue[0].value,119);
+ assert.equal((await f.request('/cash')).data.session.totals.cash,11900);
+ // Editar as observações mantém a forma de pagamento; voltar para Pendente devolve do caixa.
+ const row=(await f.request('/records/cobrancas-socios/'+charge.id)).data;
+ await f.save('cobrancas-socios',{...row,notes:'Pagou na recepção'},charge.id);
+ assert.equal((await f.request('/records/cobrancas-socios/'+charge.id)).data.payment,'Dinheiro');
+ await f.save('cobrancas-socios',{...row,status:'Pendente'},charge.id);
+ assert.equal((await f.request('/cash')).data.session.totals.cash,0);
+ assert.equal((await ledger(f)).filter(x=>x.kind==='Receita'&&x.status==='Recebido').length,0);
+});

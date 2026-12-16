@@ -440,8 +440,8 @@ export const pageProfiles={
     "icon": "fas fa-cog"
   },
   "cobrancas-socios": {
-    "title": "Cobranças de Secios",
-    "description": "Gerencie cobranças dos sócios.",
+    "title": "Cobranças de sócios",
+    "description": "Mensalidades dos sócios: receba, veja quem está atrasado e imprima o recibo.",
     "actions": [
       {
         "label": "Histórico",
@@ -456,7 +456,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-hand-holding-usd"
   },
   "agenda": {
     "title": "Agenda de Horários",
