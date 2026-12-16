@@ -1168,3 +1168,14 @@ dialog.cx-dialog .cx-stats{grid-template-columns:repeat(auto-fit,minmax(130px,1f
 .px-split-people span{font-size:12px;font-weight:800;color:var(--text-3)}
 .px-split-people button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:700 13px/1 var(--body);color:var(--text-2);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 .px-split-people button[aria-pressed=true]{border-color:var(--brand);background:var(--brand-50);color:var(--brand)}
+/* Logo nova (14/12): símbolo + palavra em imagem; versão clara no menu escuro. */
+.brand{gap:8px}
+.brand img.brand-mark{width:auto!important;height:32px!important;border-radius:0!important;box-shadow:none!important}
+.brand-word{display:inline-flex;align-items:center}
+.brand-word img{height:21px;width:auto;display:block}
+.brand-word .w-dark{display:none}
+.topnav .brand-word .w-light,.mobile-menu-brand .brand-word .w-light{display:none}
+.topnav .brand-word .w-dark,.mobile-menu-brand .brand-word .w-dark{display:block}
+footer img.footer-logo{width:auto;height:16px;border-radius:0;vertical-align:-3px}
+.px-brand img{width:auto!important;height:26px!important;border-radius:0!important}
+.px-idle-arena img{width:auto!important;height:32px!important;border-radius:0!important}

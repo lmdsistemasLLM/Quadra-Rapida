@@ -1000,3 +1000,11 @@ input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 .day-nav.fits .day-arrow{display:none}
 @media (max-width:420px){.court-caret em{display:none}.court-caret{padding:7px}}
 .portal .courts{align-items:start}
+/* Logo nova (14/12): símbolo + palavra em imagem; versão clara do "Quadra" em fundos escuros. */
+.brand{gap:8px}
+.brand img.brand-mark,.brand>img:first-child{width:auto!important;height:34px!important;border-radius:0!important;box-shadow:none!important}
+.brand-word{display:inline-flex;align-items:center}
+.brand-word img{height:22px!important;width:auto!important;display:block;border-radius:0!important;box-shadow:none!important}
+.brand-word .w-dark{display:none}
+.on-ink .brand-word .w-light,.shell-side .brand-word .w-light,.auth-side .brand-word .w-light,.hero .brand-word .w-light{display:none}
+.on-ink .brand-word .w-dark,.shell-side .brand-word .w-dark,.auth-side .brand-word .w-dark,.hero .brand-word .w-dark{display:block}
