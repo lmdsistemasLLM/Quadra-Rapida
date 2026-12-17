@@ -29,7 +29,7 @@ async function fixture(t,{weatherFetch}={}){
  await save({});
  const player=client();await player.request(portal+'/session');assert.equal((await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password,profile:{document:cpfFor('jogador@example.com'),phone:'11987654321'}})).status,201);assert.equal((await player.request(portal+'/login',{email:'jogador@example.com',password})).status,200);
  const engine=await server.platform.engine(tenant);
- return {store,owner,player,app,portal,save,engine,tenant,newClient:client};
+ return {store,owner,player,admin,app,portal,save,engine,tenant,newClient:client};
 }
 const pick=async(f,date,n)=>{const courts=(await f.player.request(f.portal+'/availability?date='+date)).data.courts;return courts[0].slots.slice(0,n).map(s=>({date,courtId:courts[0].id,start:s.start,tariffId:s.tariffId}));};
 
@@ -322,4 +322,51 @@ test('fidelidade: pontos por reserva paga, indicação e troca por crédito',asy
  assert.equal((await f.player.request(f.portal+'/loyalty/redeem',{})).status,409,'sem saldo para nova troca');
  // Gestão vê o mesmo saldo.
  assert.equal((await f.owner.request(f.app+'/loyalty/'+bk.customerId)).data.balance,50);
+});
+
+test('avaliações: só quem jogou, uma por jogador, resposta da arena e moderação da plataforma',async t=>{
+ const f=await fixture(t),b=f.engine.business;
+ const anon=f.newClient();const pub=(await anon.request(f.portal+'/reviews')).data;assert.equal(pub.summary.count,0);assert.equal(pub.canReview,false);
+ assert.equal((await f.player.request(f.portal+'/reviews',{rating:5,comment:'Top'})).status,403,'sem jogo, sem avaliação');
+ // Reserva já encerrada (ontem) conta como jogo.
+ const [slot]=await pick(f,day(1),1);const made=(await f.player.request(f.portal+'/bookings',{...slot,idempotencyKey:randomUUID()})).data;
+ {const {id,createdAt,...data}=b.get('agenda',made.id);b.put('agenda',id,{...data,date:day(-1),createdAt});}
+ assert.equal((await f.player.request(f.portal+'/reviews')).data.canReview,true);
+ assert.equal((await f.player.request(f.portal+'/reviews',{rating:7})).status,400);
+ const first=await f.player.request(f.portal+'/reviews',{rating:4,comment:'Quadra boa\u0007, areia fofa'});assert.equal(first.status,201,JSON.stringify(first.data));assert.equal(first.data.author,'Jogador');assert.equal(first.data.comment,'Quadra boa, areia fofa');
+ assert.equal((await f.player.request(f.portal+'/reviews',{rating:5,comment:'Melhorou'})).status,200,'atualiza a mesma');
+ const after=(await anon.request(f.portal+'/reviews')).data;assert.equal(after.summary.count,1);assert.equal(after.summary.average,5);assert.equal(after.list[0].comment,'Melhorou');
+ assert.ok(f.store.db.prepare("SELECT 1 FROM notifications WHERE account_id='' AND title='Nova avaliação na página de reservas'").get(),'dono avisado');
+ // Dono responde; jogador recebe na central.
+ const id=after.list[0].id;
+ const rep=await f.owner.request(f.app+'/reviews/'+id+'/reply',{text:'Obrigado, volte sempre!'});assert.equal(rep.status,200);assert.equal(rep.data.reply,'Obrigado, volte sempre!');
+ const notes=(await f.player.request(f.portal+'/notifications')).data;assert.ok(notes.some(n=>n.title==='A arena respondeu sua avaliação'&&!n.read_at));
+ assert.equal((await f.player.request(f.portal+'/notifications/read',{})).status,200);assert.ok((await f.player.request(f.portal+'/notifications')).data.every(n=>n.read_at));
+ // Dono não oculta: pede revisão; a plataforma oculta com motivo e a nota some.
+ assert.equal((await f.owner.request(f.app+'/reviews/'+id+'/flag',{reason:''})).status,400);
+ assert.equal((await f.owner.request(f.app+'/reviews/'+id+'/flag',{reason:'Ofensiva'})).status,200);
+ assert.equal((await f.owner.request('/api/admin/reviews')).status,403,'dono não modera');
+ assert.equal((await f.admin.request('/api/admin/reviews')).data[0].flagReason,'Ofensiva');
+ assert.equal((await f.admin.request('/api/admin/reviews/'+id,{hidden:true,reason:''})).status,400,'ocultar exige motivo');
+ assert.equal((await f.admin.request('/api/admin/reviews/'+id,{hidden:true,reason:'Linguagem ofensiva'})).data.hidden,true);
+ assert.equal((await anon.request(f.portal+'/reviews')).data.summary.count,0);
+ assert.equal((await f.owner.request(f.app+'/reviews')).data.list[0].hidden,true,'dono vê que foi ocultada');
+});
+
+test('central de notificações: pagamento e cancelamento pela arena avisam o jogador; dono marca como lidas',async t=>{
+ const f=await fixture(t),b=f.engine.business;
+ const [s1,s2]=await pick(f,day(2),2);
+ const one=(await f.player.request(f.portal+'/bookings',{...s1,idempotencyKey:randomUUID()})).data,two=(await f.player.request(f.portal+'/bookings',{...s2,idempotencyKey:randomUUID()})).data;
+ assert.equal((await f.owner.request(f.app+'/cash/open',{opening:0})).status,200);
+ const paid=await f.owner.request(f.app+'/agenda/'+one.id+'/receive',{method:'Pix',amount:one.value});
+ if(paid.status!==200){const {id,createdAt,...data}=b.get('agenda',one.id);b.saveRecord('agenda',{...data,status:'Recebido'},id);}
+ const cancel=await f.owner.request(f.app+'/agenda/'+two.id+'/cancel',{action:'devolver',reason:'Chuva forte'});assert.equal(cancel.status,200,JSON.stringify(cancel.data));
+ const notes=(await f.player.request(f.portal+'/notifications')).data;
+ assert.ok(notes.some(n=>n.title==='Pagamento confirmado'),'pagamento');
+ const c=notes.find(n=>n.title==='Reserva cancelada pela arena');assert.ok(c,'cancelamento');assert.match(c.content,/Chuva forte/);
+ const staff=(await f.owner.request(f.app+'/notifications')).data;assert.ok(staff.some(n=>n.title==='Nova reserva online'&&!n.read_at));
+ assert.ok(!staff.some(n=>n.title==='Pagamento confirmado'),'aviso do jogador não aparece para a arena');
+ assert.equal((await f.owner.request(f.app+'/notifications/read',{ids:[staff[0].id]})).status,200);
+ const again=(await f.owner.request(f.app+'/notifications')).data;assert.ok(again.find(n=>n.id===staff[0].id).read_at);
+ await f.owner.request(f.app+'/notifications/read',{});assert.ok((await f.owner.request(f.app+'/notifications')).data.every(n=>n.read_at));
 });

@@ -276,6 +276,11 @@ export const navigation=[
         "icon": ""
       },
       {
+        "label": "Avaliações",
+        "route": "avaliacoes",
+        "icon": ""
+      },
+      {
         "label": "Configurações de Pagamento",
         "route": "financeiro-config",
         "icon": ""
@@ -861,6 +866,18 @@ export const pageProfiles={
     "description": "Pontos por reserva paga e por amigo indicado, trocados por crédito na arena.",
     "actions": [],
     "icon": "fas fa-star"
+  },
+  "avaliacoes": {
+    "title": "Avaliações",
+    "description": "O que os jogadores dizem da arena na página de reservas. Responda e acompanhe a nota.",
+    "actions": [],
+    "icon": "fas fa-star"
+  },
+  "notificacoes": {
+    "title": "Notificações",
+    "description": "Central de avisos da arena.",
+    "actions": [],
+    "icon": "fas fa-bell"
   },
   "resultados": {
     "title": "Resultados e Indicadores",

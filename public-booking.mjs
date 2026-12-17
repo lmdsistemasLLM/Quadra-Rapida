@@ -40,7 +40,7 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
    b.transaction(()=>{if(b.payments.protectedRecord('agenda',booking.id))b.put('agenda',booking.id,updated);else b.saveRecord('agenda',updated,booking.id);b.audit?.('sistema','hold_expired','agenda',booking.id);});
    done(booking.id);released++;
    const court=b.get('quadras',booking.courtId)?.name||'Quadra';
-   store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('expired-'+booking.id,tenant.id,'','Reserva liberada sem pagamento',`${court} · ${booking.date} · ${booking.start}–${booking.end}`,store.now());
+   store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('expired-'+booking.id,tenant.id,'','Reserva liberada sem pagamento',`${court} · ${when(booking.date,booking.start)}–${booking.end}`,store.now());
   }
   return released;
  }
@@ -312,7 +312,7 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
   b.transaction(()=>{for(const x of chosen)if(!b.get('agenda',idOf(x.i)))b.saveRecord('agenda',{courtId:x.court.id,customerId:link.local_id,date:x.date,start:x.slot.start,end:x.slot.end,tariffId:x.slot.tariffId,kind:'Avulsa',status:'Pendente',materials:x.i===0?materials:[],...(x.slot.promo?{promo:{percent:x.slot.promo.percent}}:{}),...(coupon?{coupon:{code:coupon,order:idOf(0)}}:{}),notes:(notes?'Reserva online · '+notes:'Reserva online')+(x.slot.promo?` · Disponível agora −${x.slot.promo.percent}%`:'')+payNote+(many?` · ${x.i+1}/${chosen.length}`:'')},idOf(x.i));});
   for(const x of chosen)store.db.prepare('INSERT OR IGNORE INTO booking_holds(tenant_id,booking_id,mode,hold_until) VALUES(?,?,?,?)').run(tenant.id,idOf(x.i),mode,holdUntil);
   for(const x of chosen)store.db.prepare("UPDATE waitlist SET status='reservado',booking_id=? WHERE tenant_id=? AND account_id=? AND court_id=? AND date=? AND start=? AND status IN ('aguardando','oferecido')").run(idOf(x.i),tenant.id,account.id,x.court.id,x.date,x.slot.start);
-  for(const x of chosen){store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,idOf(x.i),keyOf(x.i),store.now());store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('booking-'+idOf(x.i),tenant.id,'','Nova reserva online',x.court.name+' · '+x.date+' · '+x.slot.start+'–'+x.slot.end,store.now());}
+  for(const x of chosen){store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,idOf(x.i),keyOf(x.i),store.now());store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('booking-'+idOf(x.i),tenant.id,'','Nova reserva online',x.court.name+' · '+x.date.split('-').reverse().join('/')+' · '+x.slot.start+'–'+x.slot.end,store.now());}
   return answer();
  }
  function owned(account,id){const booking=ownBookings(account,{guests:false}).find(x=>x.id===id);if(!booking)throw fail('Reserva não encontrada.',404);return booking;}
@@ -372,5 +372,11 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
   return {...data,code:id&&b.get('clientes',id)&&data.config.enabled?b.referralCode(id):''};
  }
  function loyaltyRedeem(account){const id=localOf(account);if(!id||!b.get('clientes',id))throw fail('Você ainda não tem pontos nesta arena.',409);b.redeemPoints(id,{id:account.id,name:account.name});return loyaltyView(account);}
- return {loyaltyView,loyaltyRedeem,couponQuote,provider,paymentReady,pixStatus,photo,releaseExpired,sweep,waitlistOf,waitlistJoin,waitlistLeave,splitStart,splitInvite,splitClaim,splitPay,splitPixStatus,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
+ // Já jogou nesta arena? Reserva própria (ou parte paga de uma divisão) não cancelada e com o horário já encerrado.
+ function played(account){
+  const local=localOf(account),ended=x=>x&&!['Cancelado','Estornado'].includes(x.status)&&Date.parse(`${x.date}T${x.end}:00-03:00`)<=Date.now();
+  if(local&&b.rows('agenda').some(x=>x.customerId===local&&ended(x)))return true;
+  return b.rows('cotas-reserva').some(x=>x.accountId===account.id&&x.status==='Recebido'&&ended(b.get('agenda',x.bookingId)));
+ }
+ return {played,loyaltyView,loyaltyRedeem,couponQuote,provider,paymentReady,pixStatus,photo,releaseExpired,sweep,waitlistOf,waitlistJoin,waitlistLeave,splitStart,splitInvite,splitClaim,splitPay,splitPixStatus,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
 }

@@ -19,7 +19,7 @@ export function suggestedRefund(policy,booking,now=Date.now()){
  return {percent,text:`Cancelado com ${p.refundUntilHours} h ou mais de antecedência: sua regra devolve ${percent}%`};
 }
 
-export function createBookingPayments({db,get,rows,put,cash,fail,transaction,audit,policy=()=>null,onlineRefund=null}){
+export function createBookingPayments({db,get,rows,put,cash,fail,transaction,audit,policy=()=>null,onlineRefund=null,onCancelled=null,onPaid=null}){
  const customerName=b=>get('clientes',b.customerId)?.name||'Cliente';
  const describe=b=>`Reserva · ${customerName(b)} · ${get('quadras',b.courtId)?.name||'Quadra'} ${b.date.split('-').reverse().join('/')} ${b.start}`;
  const invoiceOf=id=>db.prepare("SELECT * FROM invoices WHERE source_module='agenda' AND source_id=? ORDER BY created_at DESC LIMIT 1").get(id);
@@ -59,7 +59,7 @@ export function createBookingPayments({db,get,rows,put,cash,fail,transaction,aud
    else if(!CASH_METHODS.includes(method))throw fail('Escolha a forma de pagamento.');
    cash.record(user,{kind:'recebimento',method,amountCents:amount,sourceModule:'agenda',sourceId:id,description:describe(b),changeCents:change});
    const counterPaid=Math.round((cents(b.counterPaid)+amount))/100,paidNow=s.paidCents+amount;
-   const {id:_,createdAt,...data}=b;put('agenda',id,{...data,counterPaid,status:paidNow>=s.valueCents?'Recebido':'Pendente',createdAt});
+   const {id:_,createdAt,...data}=b;put('agenda',id,{...data,counterPaid,status:paidNow>=s.valueCents?'Recebido':'Pendente',createdAt});if(paidNow>=s.valueCents&&b.status!=='Recebido')try{onPaid?.({...data,id,status:'Recebido'});}catch{}
    audit(user.id,'receive','agenda',id);
    return {...summary(id),changeCents:change};
   });
@@ -102,12 +102,13 @@ export function createBookingPayments({db,get,rows,put,cash,fail,transaction,aud
     put('agenda',t.id,{...data,status:'Cancelado',cancel:info,notes:`${t.notes||''}${t.notes?' · ':''}Cancelada por ${user.name||'arena'} em ${stamp}${reason?' · '+reason:''}`.slice(0,1000),createdAt});
     audit(user.id,'cancel','agenda',t.id);
    }
-   return {cancelled:targets.length,refundCents:refunded,creditCents:credited,keptCents:kept};
+   return {cancelled:targets.length,ids:targets.map(x=>x.id),refundCents:refunded,creditCents:credited,keptCents:kept};
   });
   // Parte online: vira pedido de devolução (Reserva Online › Devoluções), concluída com um clique pelo Mercado Pago/PixPDV.
   const messages=[];
   for(const item of online){let done=null;try{done=onlineRefund?onlineRefund(item):null;}catch(error){done={message:error.message};}
    messages.push(done?.message||`Devolva ${brl(item.amountCents)} pago online em Financeiro › Pagamentos Online.`);}
+  for(const t of result.ids||[])try{onCancelled?.(get('agenda',t),reason);}catch{}
   return {...result,onlineRefundCents:online.reduce((n,x)=>n+x.amountCents,0),messages};
  }
  return {summary,preview,receive,cancel,creditBalance};

@@ -1130,3 +1130,57 @@ input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 
 .booking-bar .coupon-on b{display:inline;overflow:visible;white-space:nowrap;font-size:13px}
 @media (max-width:700px){.coupon-on{border-radius:14px;flex-wrap:wrap;font-size:12.5px}}
+
+/* Avaliações (página de reservas) */
+#rating-chip:empty{display:none}
+.stars{display:inline-flex;gap:1px;color:#d5dae3;font-style:normal;letter-spacing:0}
+.stars i{font-style:normal}.stars i.on{color:#f5b301}.stars.lg{font-size:20px}
+.reviews{display:grid;grid-template-columns:240px 1fr;gap:28px;align-items:start}
+.reviews-summary{display:grid;gap:6px;justify-items:start}
+.reviews-summary strong{font-family:var(--display);font-size:48px;line-height:1;color:var(--ink)}
+.reviews-summary small{color:var(--text-3)}
+.reviews-summary ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;width:100%}
+.reviews-summary li{display:grid;grid-template-columns:28px 1fr 24px;gap:8px;align-items:center;font-size:13px;color:var(--text-3)}
+.reviews-summary li i{height:7px;border-radius:9px;background:rgba(4,37,79,.08);position:relative;overflow:hidden}
+.reviews-summary li i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:#f5b301;border-radius:9px}
+.reviews-list{display:grid;gap:14px;min-width:0}
+.review{border-bottom:1px solid rgba(4,37,79,.08);padding-bottom:12px}.review:last-child{border-bottom:0}
+.review header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.review header time{margin-left:auto;font-size:12px;color:var(--text-3)}
+.review p{margin:6px 0 0;white-space:pre-line}
+.review-reply{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(4,37,79,.04);border-left:3px solid var(--brand)}
+.review-reply b{display:flex;gap:6px;align-items:center;font-size:13px}.review-reply p{margin-top:4px}
+.review-form{display:grid;gap:10px;padding:14px;border-radius:16px;background:rgba(4,37,79,.04)}
+.review-form button{justify-self:start}.review-form small,.review-hint{color:var(--text-3);margin:0;display:flex;gap:6px;align-items:center}
+.star-pick{display:inline-flex;flex-direction:row-reverse;justify-content:flex-end;gap:2px;align-self:start;justify-self:start}
+.star-pick label{cursor:pointer;font-size:30px;line-height:1;color:#d5dae3}
+.star-pick input,.star-pick em{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
+.star-pick label:has(input:checked),.star-pick label:has(input:checked)~label,.star-pick label:hover,.star-pick label:hover~label{color:#f5b301}
+.star-pick label:has(input:focus-visible){outline:2px solid var(--brand);border-radius:6px}
+.reviews-more summary{cursor:pointer;font-weight:700;color:var(--brand)}.reviews-more{display:grid;gap:14px}
+@media (max-width:700px){.reviews{grid-template-columns:1fr;gap:18px}}
+
+/* Sininho (jogador) */
+.bell-wrap{position:relative;display:inline-flex}
+.bell-wrap button.bell,.bell-wrap button.bell:hover{--bg:var(--surface,#fff);--fg:var(--ink);box-shadow:inset 0 0 0 1px rgba(4,37,79,.14);width:38px;height:38px;padding:0;border-radius:50%;display:inline-grid;place-items:center;position:relative;transform:none}
+.bell i{font-size:19px;margin:0}
+.bell-count{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
+.bell-count[hidden]{display:none}
+.bell-panel{position:absolute;right:0;top:46px;z-index:80;width:min(360px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:#fff;border-radius:16px;box-shadow:var(--shadow-3);border:1px solid rgba(4,37,79,.08)}
+.bell-panel header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid rgba(4,37,79,.08);position:sticky;top:0;background:#fff}
+.bell-panel button.link,.bell-panel button.link:hover,.bell-panel button.link:focus,.bell-panel button.link:active{--bg:transparent;--fg:var(--brand);background:none;color:var(--brand);box-shadow:none;padding:0;border-radius:6px;font-size:13px;transform:none;transition:none}
+.bell-panel button.link:hover{text-decoration:underline}
+.bell-panel ul{list-style:none;margin:0;padding:0}
+.bell-panel li{padding:10px 14px;border-bottom:1px solid rgba(4,37,79,.06)}.bell-panel li.unread{background:rgba(75,59,255,.05)}
+.bell-panel li.unread b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--brand);margin-right:6px;vertical-align:middle}
+.bell-panel li p{margin:2px 0;font-size:13.5px;color:var(--text-2)}.bell-panel time{font-size:11.5px;color:var(--text-3)}
+.bell-panel .empty{padding:18px 14px;margin:0;color:var(--text-3)}
+@media (max-width:700px){.bell-panel{position:fixed;left:12px;right:12px;top:64px;width:auto}}
+
+/* Moderação de avaliações (/admin) */
+.mod-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.mod-list li{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;padding:12px 14px;border-radius:14px;border:1px solid rgba(4,37,79,.08)}
+.mod-list li.is-flagged{border-color:#f5b301;background:#fffaf0}.mod-list li.is-hidden{opacity:.7;background:#f7f7f7}
+.mod-list p{margin:4px 0 0}.mod-list small{color:var(--text-3)}.mod-stars{color:#f5b301}
+.mod-flag{display:flex;gap:6px;align-items:center;font-size:13px;color:#8a5a00}.mod-reply{font-size:13px;color:var(--text-2)}
+.mod-actions{display:flex;gap:6px;flex-wrap:wrap;flex:none}
+@media (max-width:700px){.mod-list li{flex-direction:column}}
