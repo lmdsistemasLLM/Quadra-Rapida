@@ -131,7 +131,7 @@ function renderView(){
   view.innerHTML=(state.route==='lancamentos'?pageHeader(state.route)+sectionTabs()+listPage(def,{inner:true}):listPage(def));bindList(def);bindTabs();return;
  }
  if(['fluxo-de-caixa','resumo-cobrancas','movimentacoes-financeiras'].includes(state.route)){view.innerHTML=financeView();bindRange();document.querySelector('#export-finance')?.addEventListener('click',()=>exportCsv('lancamentos',all('lancamentos').filter(x=>inRange(x))));return;}
- if(state.route==='resultados'){const draw=()=>{view.innerHTML=results().page();results().bind(draw);};draw();return;}
+ if(state.route==='resultados'){const draw=()=>{view.innerHTML=results().page();results().bind(draw,id=>{const r=get('clientes',id);if(r)openCustomerCard(r);});};draw();return;}
  if(state.route==='relatorios'){view.innerHTML=reports();bindReports();return;}
  if(state.route==='arquivos-gerados'){view.innerHTML=reportFiles();bindReportFiles();return;}
  const setting=settings.find(x=>x.key===state.route);
