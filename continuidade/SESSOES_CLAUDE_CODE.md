@@ -91,6 +91,12 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Promoções: cupons de desconto (código no carrinho da página de reservas, limites por jogador e total), pacotes de crédito (venda pela ficha do cliente; crédito liberado só ao receber) e fidelidade (pontos por real pago e por amigo indicado, troca por crédito pelo jogador ou pelo dono).
 - Corrigido: saldo de créditos na ficha do cliente somava os usos em vez de subtrair.
 
+## 10. Etapa 3 do upgrade: avaliações e central de notificações (17/12)
+
+- Avaliações na página de reservas: só quem já jogou (reserva própria ou parte paga de divisão, com o horário encerrado) avalia de 1 a 5 estrelas com comentário; uma avaliação por jogador, que pode ser atualizada. Nota média e distribuição no topo da página.
+- O dono responde em Configuração › Avaliações e pode pedir revisão; quem oculta é o superadministrador em `/admin` › Avaliações (com motivo). Avaliação oculta sai da página e da nota.
+- Central de notificações: sino com contador no portal do jogador e na gestão. O jogador recebe resposta da arena, pagamento confirmado e reserva cancelada pela arena; o dono recebe reservas online, avaliações, pagamentos e cancelamentos. E-mail ao jogador quando o SMTP estiver configurado. WhatsApp ficou de fora: a integração Meta atual só envia modelos aprovados sem variáveis; precisa de um modelo aprovado por evento. Push fica para depois.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

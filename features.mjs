@@ -4,7 +4,7 @@
 export const FEATURES=[
  {key:'agenda',label:'Agenda e cadastros',description:'Quadras, tarifas, clientes. Sempre ligado.',icon:'calendar-blank',locked:true},
  {key:'reserva-online',label:'Reserva online',description:'Página de reservas para o jogador',icon:'globe',
-  routes:['reserva-online','reserva-online-config','reembolsos'],api:[/^\/api\/portal(\/|$)/]},
+  routes:['reserva-online','reserva-online-config','reembolsos','avaliacoes'],api:[/^\/api\/portal(\/|$)/]},
  {key:'pagamentos-online',label:'Pagamentos online',description:'Mercado Pago e PixPDV na reserva e nas cobranças',icon:'qr-code',
   routes:['pagamentos','financeiro-config','mercadopago'],api:[/^\/api\/(payments|finance|refunds)(\/|$)/,/^\/api\/integrations\/(mercadopago|pixpdv)(\/|$)/]},
  {key:'caixa',label:'Caixa',description:'Abertura, fechamento, sangria e recebimento no balcão',icon:'cash-register',routes:['caixa'],api:[/^\/api\/cash(\/|$)/]},
