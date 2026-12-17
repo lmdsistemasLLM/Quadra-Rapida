@@ -1008,3 +1008,93 @@ input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 .brand-word .w-dark{display:none}
 .on-ink .brand-word .w-light,.shell-side .brand-word .w-light,.auth-side .brand-word .w-light,.hero .brand-word .w-light{display:none}
 .on-ink .brand-word .w-dark,.shell-side .brand-word .w-dark,.auth-side .brand-word .w-dark,.hero .brand-word .w-dark{display:block}
+
+/* Clima por horário, "Disponível agora" e aviso de chuva (página de reservas) */
+.slot{position:relative}
+.slot s{display:block;font-weight:600;opacity:.55;font-size:.85em}
+.slot .wx{display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--text-3);margin-top:2px}
+.slot .wx i{font-size:13px;width:auto!important;height:auto!important;margin:0!important;background:none!important;color:inherit!important;display:inline!important}
+.slot .wx.wet{color:#2563eb}
+.slot[aria-pressed=true] .wx{color:inherit;opacity:.8}
+.slot .promo-tag{position:absolute;top:-7px;right:8px;font-style:normal;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--volt,#cbf23d);color:#0c1222}
+.slot[data-promo]{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--volt,#cbf23d) 80%,#0c1222)}
+.matrix .slot.mini .wx{justify-content:center}
+.now-strip{border-radius:18px;padding:14px 16px;margin-bottom:14px;background:#0c1222;color:#fff}
+.now-strip header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.now-strip header i{color:var(--volt,#cbf23d);font-size:18px}
+.now-strip header small{color:#9aa3b8;font-weight:600}
+.now-strip>div{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.now-chip{flex:0 0 auto;display:grid;justify-items:start;gap:1px;text-align:left;padding:9px 12px;border-radius:14px;background:rgba(255,255,255,.08);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);position:relative;min-width:120px}
+.now-chip:hover{background:rgba(255,255,255,.14)}
+.now-chip b{font-family:var(--display);font-size:17px}
+.now-chip span{font-size:12px;font-weight:700;color:#cfd5e4;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.now-chip small{font-size:12px;font-weight:800;color:var(--volt,#cbf23d)}
+.now-chip small s{color:#9aa3b8;font-weight:600}
+.now-chip em{position:absolute;top:8px;right:9px;font-style:normal;font-size:10.5px;font-weight:800;color:#0c1222;background:var(--volt,#cbf23d);border-radius:999px;padding:1px 6px}
+.wx-alert{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:11px 14px;border-radius:14px;background:#eaf1ff;color:#1e3a8a;font-size:13.5px;font-weight:600}
+.wx-alert i{font-size:19px;flex:0 0 auto}
+
+/* Lista de espera */
+.slot.taken{--bg:transparent;box-shadow:inset 0 0 0 1px rgba(4,37,79,.14);border:1px dashed rgba(4,37,79,.22)}
+.slot.taken small{color:var(--text-3)}
+.slot.taken[aria-pressed=true]{--bg:#eef0ff;--fg:var(--ink);box-shadow:inset 0 0 0 1.5px #4b3bff}
+.slot.taken[aria-pressed=true] small{color:#4b3bff}
+.matrix .slot.mini.taken b{font-size:12.5px}
+.matrix .slot.mini.taken small{color:var(--text-3)}
+.wait-group>span{color:var(--text-3)}
+.slot[data-offer]{box-shadow:inset 0 0 0 2px #4b3bff}
+.slot .offer-note{display:flex;align-items:center;gap:4px;color:#4b3bff!important;font-size:11px}
+.wait-list{display:grid;gap:10px}
+.wait-card{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--surface);border-radius:18px;padding:14px 16px;box-shadow:var(--bezel)}
+.wait-card .date{width:52px;border-radius:12px;background:var(--ink);color:#c9cfdc;display:grid;justify-items:center;padding:6px 0;font-size:10.5px;font-weight:800;text-transform:uppercase}
+.wait-card .date b{font-family:var(--display);font-size:21px;color:var(--accent,var(--volt));line-height:1.1}
+.wait-card .grow{flex:1;min-width:180px}
+.wait-card h3{margin:0 0 3px;font-size:15.5px}
+.wait-card small{display:flex;align-items:center;gap:6px;color:var(--text-3);font-weight:600}
+.wait-card.is-offer{box-shadow:inset 0 0 0 2px #4b3bff,var(--bezel)}
+.wait-card.is-offer small{color:#4b3bff}
+.wait-card .actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Dividir o valor */
+.split-box{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--surface-2);box-shadow:inset 0 0 0 1px rgba(4,37,79,.08);display:grid;gap:8px}
+.split-box header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.split-box header i{font-size:18px;color:#4b3bff}
+.split-box header small{margin-left:auto;font-weight:700;color:var(--text-3)}
+.split-bar{height:8px;border-radius:99px;background:rgba(4,37,79,.1);overflow:hidden}
+.split-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#4b3bff,#7c6bff)}
+.split-note{margin:0;font-size:12.5px;font-weight:600;color:var(--text-2,#3b4256);display:flex;gap:6px;align-items:flex-start}
+.split-note i{margin-top:2px}
+.split-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.split-list li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13.5px}
+.split-list li span{display:flex;align-items:center;gap:6px;flex:1;min-width:110px;font-weight:600}
+.split-list li span i{color:var(--text-3)}
+.split-list li.paid span i{color:var(--ok,#16a34a)}
+.split-list li em{font-style:normal;font-size:12px;font-weight:800;color:var(--ok,#16a34a)}
+.split-list li button{padding:6px 12px}
+.split-share{display:flex;gap:8px;flex-wrap:wrap}
+.split-form{grid-column:1/-1;display:grid;gap:10px;padding:14px;border-radius:12px;background:var(--surface-2);box-shadow:inset 0 0 0 1px rgba(4,37,79,.08)}
+.split-form p{margin:0;font-size:13.5px;font-weight:600}
+.split-pick{display:flex;align-items:center;gap:6px;color:#fff}
+.split-pick i{font-size:18px;color:var(--accent,var(--volt))}
+.split-pick select{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px}
+.split-pick select option{color:#0c1222}
+.invite-card{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:18px 20px;border-radius:22px;background:#0c1222;color:#fff;margin-bottom:6px}
+.invite-card .date{width:62px;border-radius:14px;background:rgba(255,255,255,.08);display:grid;justify-items:center;padding:8px 0;font-size:11px;font-weight:800;text-transform:uppercase;color:#c9cfdc}
+.invite-card .date b{font-family:var(--display);font-size:26px;color:var(--volt,#cbf23d);line-height:1.1}
+.invite-card .grow{flex:1;min-width:220px}
+.invite-card .eyebrow{display:flex;align-items:center;gap:6px;color:var(--volt,#cbf23d);font-size:12.5px;font-weight:800}
+.invite-card h2{margin:4px 0;font-size:20px;color:#fff}
+.invite-card p{margin:0;color:#c9cfdc;font-size:14px}
+.invite-card p b{color:#fff}
+.invite-card .invite-action small{color:#c9cfdc}
+.invite-card .ok-text{display:flex;gap:6px;align-items:center;color:var(--volt,#cbf23d)}
+@media (max-width:520px){.invite-card .invite-action{width:100%}.invite-card .invite-action button{width:100%}}
+
+.ticket:has(.split-box){grid-column:1/-1;max-width:680px}
+.now-chip i,.split-box header i,.split-note i,.split-list i,.wait-card i{width:auto;height:auto;margin:0;background:none}
+.split-box{grid-column:1/-1;margin-top:0}
+.ticket:has(.split-box)::after{display:none}
+.split-list li{min-height:34px}
+@media (max-width:520px){.split-box header small{margin-left:0;width:100%}.split-list li button{margin-left:auto}}
+.booking-bar:has(.split-pick){flex-wrap:wrap;border-radius:26px;row-gap:10px}
+@media (max-width:700px){.booking-bar .split-pick{flex:1 0 100%}.booking-bar .split-pick select{flex:1}}

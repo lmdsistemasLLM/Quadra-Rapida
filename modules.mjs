@@ -72,6 +72,8 @@ modules.find(x=>x.key==='produtos-lanchonete').fields.push(sel('kind','Tipo de p
 modules.find(x=>x.key==='pedidos-lanchonete').fields.push(sel('orderType','Tipo de venda',['Balcão','Comanda','Mesa','Viagem']),f('comanda','Comanda (número ou nome)'),f('person','Nome da pessoa'),f('serviceFee','Taxa de serviço (R$)','money'),f('discount','Desconto (R$)','money'),f('surcharge','Acréscimo (R$)','money'),f('surchargeReason','Motivo do acréscimo'),f('payment','Forma de pagamento','select',{options:['Dinheiro','Pix','Cartão de débito','Cartão de crédito'],emptyLabel:'Não informada'}));
 // Materiais alugados junto da reserva (pela página do jogador): [{materialId,name,quantity,unitValue}].
 modules.find(x=>x.key==='agenda').fields.push(f('materials','Materiais alugados','rentals'));
+// Desconto do "Disponível agora" ({percent}) gravado na reserva online; não aparece no formulário.
+modules.find(x=>x.key==='agenda').fields.push(f('promo','Desconto','json'));
 
 modules.find(x=>x.key==='tarifas').fields.push(f('days','Dias da semana','multi',{options:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']}),sel('duration','Duração',['Todas','30 minutos','1 hora','1h30','2 horas']),sel('modality','Modalidade',['Avulsa','Mensalista','Aula']));
 

@@ -1263,3 +1263,80 @@ footer img.footer-logo{width:auto;height:16px;border-radius:0;vertical-align:-3p
 .charge-paid.open{background:var(--brand-50);color:var(--ink)}.charge-paid.open i{color:var(--brand)}
 .charge-paid.late{background:var(--bad-50);color:#8f1f23}.charge-paid.late i{color:var(--bad)}
 .charge-form .dialog-footer{flex-wrap:wrap}
+
+/* ---------- Formulários de cadastro: grade de 12 colunas, seções, R$, escolhas em botões ---------- */
+#record-form .form-grid.reference-form-fields{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px 18px;align-items:start;padding-top:6px}
+#record-form .form-grid.reference-form-fields>*{grid-column:1/-1;min-width:0;margin:0!important;width:auto!important;max-width:none!important}
+#record-form .form-grid.reference-form-fields>.w-3{grid-column:span 3}
+#record-form .form-grid.reference-form-fields>.w-4{grid-column:span 4}
+#record-form .form-grid.reference-form-fields>.w-6{grid-column:span 6}
+#record-form .form-grid .field{display:flex;flex-direction:column;gap:7px}
+#record-form .form-grid .field>label{margin:0}
+#record-form .form-grid .field :is(input:not([type=radio]):not([type=checkbox]),select,textarea){width:100%!important;max-width:none!important;min-height:44px;border:1px solid var(--line-2);border-radius:10px;background:#fff;padding:0 13px;font:500 14.5px/1.3 var(--body);color:var(--text);transition:border-color .15s,box-shadow .15s}
+#record-form .form-grid .field textarea{padding:11px 13px;min-height:96px}
+#record-form .form-grid .field :is(input,select,textarea):hover{border-color:#b7c3d3}
+#record-form .form-grid .field input::placeholder,#record-form .form-grid .field textarea::placeholder{color:#a3adbb}
+#record-form .ref-select{display:flex;gap:8px}
+#record-form .ref-select select{flex:1;width:auto!important}
+#record-form .ref-create{flex:none;min-height:44px;border-radius:10px}
+#record-form .money-box{display:flex;align-items:stretch}
+#record-form .money-box span{display:grid;place-items:center;padding:0 12px;border:1px solid var(--line-2);border-right:0;border-radius:10px 0 0 10px;background:var(--surface-2);color:var(--text-3);font-weight:800}
+#record-form .money-box input{border-radius:0 10px 10px 0!important;min-width:0}
+/* Escolha única (Ativo/Inativo, Sim/Não): botões lado a lado */
+#record-form .radio-options{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:12px;background:#eef2f7;width:max-content;max-width:100%}
+#record-form .radio-options label{position:relative;display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:9px;font:700 13.5px/1 var(--body)!important;color:var(--text-2)!important;cursor:pointer;transition:background .15s,color .15s}
+#record-form .radio-options label:hover{color:var(--text)!important}
+#record-form .radio-options input{position:absolute;opacity:0;pointer-events:none}
+#record-form .radio-options label:has(input:checked){background:#fff;color:var(--brand)!important;box-shadow:0 1px 3px rgba(4,37,79,.15)}
+#record-form .radio-options label:has(input:focus-visible){outline:3px solid var(--brand-100)}
+/* Várias escolhas (dias da semana, esportes): etiquetas */
+#record-form .multi-options{display:flex;flex-wrap:wrap;gap:8px}
+#record-form .multi-options label{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--line-2);border-radius:999px;background:#fff;font:700 13px/1 var(--body)!important;color:var(--text-2)!important;cursor:pointer}
+#record-form .multi-options input{position:absolute;opacity:0;pointer-events:none}
+#record-form .multi-options label:has(input:checked){border-color:var(--brand);background:var(--brand-50);color:var(--brand)!important}
+#record-form .multi-options label:has(input:checked)::before{content:"✓";font-weight:800}
+#record-form .multi-options label:has(input:focus-visible){outline:3px solid var(--brand-100)}
+#record-form .field-checkbox .checkline,#record-form .court-options .checkline{display:flex;align-items:center;gap:10px;font:600 14px/1.3 var(--body);color:var(--text)}
+#record-form .checkline input{width:18px;height:18px}
+/* Seções (quadra) */
+#record-form .form-section{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:16px 0 2px;border-top:1px solid var(--line);margin-top:6px!important}
+#record-form .form-section:first-child{border-top:0;padding-top:0;margin-top:0!important}
+#record-form .form-section h3{margin:0;font:800 16px/1.2 var(--display);color:var(--text)}
+#record-form .form-section p{margin:2px 0 0;font-size:13px;color:var(--text-3)}
+.fs-ico{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--brand-50);color:var(--brand);font-size:20px;flex:none}
+#record-form .court-form{padding-top:0!important}
+#record-form .court-form>.field-name{grid-column:span 6}
+#record-form .court-form>.field-notes{grid-column:span 6}
+#record-form .court-form>.field-covered,#record-form .court-form>.field-position,#record-form .court-form>.field-status{grid-column:span 4}
+#record-form .court-sports-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 18px}
+#record-form .court-sports-row>.field{margin:0!important;width:auto!important}
+#record-form .court-form>.field-online{grid-column:span 4}
+#record-form .court-options{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
+#record-form .court-form>.field-showNotes{grid-column:span 4}
+#record-form .conditional-group{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px 18px}
+#record-form .conditional-group>.field{grid-column:span 6}
+#record-form .sports-picker summary{min-height:44px;border:1px solid var(--line-2);border-radius:10px;display:flex;align-items:center;padding:0 13px}
+/* Rodapé do formulário */
+.page-editor #record-form .dialog-footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:22px;padding:18px 0 4px;border-top:1px solid var(--line)}
+.page-editor #record-form .dialog-footer button[type=submit]{order:9;min-width:140px;min-height:44px;margin-left:auto;border-radius:10px}
+.page-editor #record-form .form-cancel{min-height:44px;padding:0 18px;border:1px solid var(--line-2);border-radius:10px;background:#fff;color:var(--text-2);font:700 14px/1 var(--body);cursor:pointer}
+.page-editor #record-form .form-cancel:hover{border-color:var(--text-3);color:var(--text)}
+@media(max-width:760px){
+ #record-form .form-grid.reference-form-fields{grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 12px}
+ #record-form .form-grid.reference-form-fields>.w-3{grid-column:span 3}
+ #record-form .form-grid.reference-form-fields>:is(.w-4,.w-6),#record-form .court-form>*{grid-column:1/-1!important}
+ #record-form .court-sports-row{grid-template-columns:1fr}
+ #record-form .conditional-group>.field{grid-column:1/-1}
+ .page-editor #record-form .dialog-footer button[type=submit]{flex:1}
+}
+@media(max-width:420px){#record-form .form-grid.reference-form-fields>.w-3{grid-column:1/-1}}
+.page-editor #record-form .dialog-footer{padding:18px 26px 22px;margin-left:0;margin-right:0}
+#record-form .form-grid .field textarea{height:auto!important;min-height:96px!important;padding:11px 13px!important;resize:vertical}
+@media(max-width:760px){.page-editor #record-form .dialog-footer{padding:16px 14px 18px}}
+#record-form :is(.radio-options,.multi-options) input{position:absolute;inset:0;width:100%!important;height:100%!important;margin:0;opacity:0;pointer-events:auto;cursor:pointer}
+#record-form .court-form>.form-section:first-child{padding-top:22px}
+.ps-sub{margin:20px 0 8px;font-size:14.5px;font-weight:800;color:#0c1222;padding-top:14px;border-top:1px solid rgba(12,18,34,.08)}
+.agenda-wx{display:flex;align-items:center;justify-content:center;gap:3px;margin-top:2px;font-size:11px;font-weight:700;color:#6b7280;white-space:nowrap}
+.agenda-wx i{font-size:13px}
+.agenda-wx em{font-style:normal;color:#2563eb}
+.agenda-wx.wet{color:#2563eb}

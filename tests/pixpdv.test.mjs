@@ -47,7 +47,8 @@ async function fixture(t){
  const player=client();await player.request(portal+'/session');await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password,profile:{document:cpfFor('jogador@example.com'),phone:'11987654321'}});await player.request(portal+'/login',{email:'jogador@example.com',password});
  const engine=await server.platform.engine(tenant);
  const reserve=async()=>{const courts=(await player.request(portal+'/availability?date='+day(3))).data.courts,s=courts[0].slots[0];const r=await player.request(portal+'/bookings',{date:day(3),courtId:courts[0].id,start:s.start,tariffId:s.tariffId,idempotencyKey:randomUUID()});assert.equal(r.status,201,JSON.stringify(r.data));return r.data;};
- return {store,owner,player,app,portal,engine,tenant,calls,setStatus:v=>{pixStatus=v;},reserve,origin,refund,mpRefunds:server.platform.mpRefunds};
+ const newPlayer=async email=>{const c=client();await c.request(portal+'/session');await c.request(portal+'/register',{name:'Amigo '+email.split('@')[0],email,password,profile:{document:cpfFor(email),phone:'11987654322'}});await c.request(portal+'/login',{email,password});return c;};
+ return {store,owner,player,app,portal,engine,tenant,calls,setStatus:v=>{pixStatus=v;},reserve,origin,refund,mpRefunds:server.platform.mpRefunds,newPlayer};
 }
 
 test('PixPDV: credenciais não voltam para a tela, Pix usa o valor do servidor e confirma só pela consulta',async t=>{
@@ -132,4 +133,63 @@ test('PixPDV: devolução integral com um clique; se a conexão cai, só consult
  const id=f.store.refunds.create({tenantId:f.tenant.id,bookingId:partial.id,accountId:account,amountCents:1000,paidCents:Math.round(partial.value*100),percent:10,reason:'parcial'});
  list=(await f.owner.request(f.app+'/refunds')).data;assert.equal(list.find(x=>x.id===id).online,null);
  assert.equal((await f.owner.request(f.app+'/refunds/'+id+'/devolver',{})).status,409);assert.equal(f.refund.calls,2);
+});
+
+test('dividir o valor: cada um paga a sua parte pelo Pix da arena, sem recebimento em dobro',async t=>{
+ const f=await fixture(t),b=f.engine.business;
+ const booking=await f.reserve();
+ assert.equal((await f.player.request(f.portal+'/bookings/'+booking.id+'/split',{shares:1})).status,400,'mínimo de 2 pessoas');
+ const started=await f.player.request(f.portal+'/bookings/'+booking.id+'/split',{shares:3});assert.equal(started.status,200,JSON.stringify(started.data));
+ const split=started.data.split;assert.equal(split.shares,3);assert.deepEqual(split.list.map(x=>x.cents),[3334,3333,3333]);assert.ok(split.link.includes('?dividir='+split.token));
+ assert.equal((await f.player.request(f.portal+'/bookings/'+booking.id+'/split',{shares:2})).status,409,'não divide duas vezes');
+ assert.equal((await f.player.request(f.portal+'/bookings/'+booking.id+'/checkout',{})).status,409,'reserva dividida não gera cobrança integral');
+ assert.equal(f.store.db.prepare('SELECT mode FROM booking_holds WHERE booking_id=?').get(booking.id).mode,'dividido','prazo de pagar agora deixa de valer');
+ // Amigo abre o convite, pega uma parte e paga.
+ const friend=await f.newPlayer('amigo@example.com');
+ const invite=(await friend.request(f.portal+'/split/'+split.token)).data;assert.equal(invite.shareCents,3333);assert.equal(invite.free,2);assert.equal(invite.mine,null);
+ const claimed=(await friend.request(f.portal+'/split/'+split.token+'/claim',{})).data;assert.equal(claimed.mine.cents,3333);
+ assert.equal((await friend.request(f.portal+'/split/'+split.token+'/claim',{})).data.mine.id,claimed.mine.id,'pegar de novo devolve a mesma parte');
+ const other=split.list[2].id;assert.equal((await friend.request(f.portal+'/bookings/'+booking.id+'/split/pay',{shareId:other})).status,403,'não paga parte de outra pessoa');
+ const charge=(await friend.request(f.portal+'/bookings/'+booking.id+'/split/pay',{shareId:claimed.mine.id})).data;assert.equal(charge.provider,'pixpdv');assert.equal(charge.amountCents,3333);
+ f.setStatus({status:'APPROVED',valor:33.33,endToEndId:'E-A'});
+ const paidFriend=(await friend.request(f.portal+'/bookings/'+booking.id+'/split/pix',{shareId:claimed.mine.id})).data;assert.equal(paidFriend.share.status,'Recebido');
+ assert.equal(b.get('lancamentos','recebimento-'+claimed.mine.id).value,33.33);assert.equal(b.get('agenda',booking.id).status,'Pendente');assert.equal(b.get('agenda',booking.id).splitPaid,33.33);
+ assert.ok((await friend.request(f.portal+'/bookings')).data.some(x=>x.id===booking.id&&x.guest),'reserva aparece para o amigo como convidado');
+ // Responsável paga a própria parte e a parte que ninguém pegou.
+ for(const [share,valor] of [[split.list[0].id,33.34],[other,33.33]]){f.setStatus({status:'CREATED'});const c=(await f.player.request(f.portal+'/bookings/'+booking.id+'/split/pay',{shareId:share})).data;assert.equal(c.amountCents,Math.round(valor*100),JSON.stringify(c));f.setStatus({status:'APPROVED',valor,endToEndId:'E-'+share.slice(-1)});const r=(await f.player.request(f.portal+'/bookings/'+booking.id+'/split/pix',{shareId:share}));assert.equal(r.data.share.status,'Recebido',JSON.stringify(r.data));}
+ assert.equal(b.get('agenda',booking.id).status,'Recebido','todas as partes pagas quitam a reserva');
+ assert.equal(b.get('lancamentos','recebimento-'+booking.id),undefined,'sem receita em dobro da reserva');
+ const revenue=b.rows('lancamentos').filter(x=>x.kind==='Receita'&&x.status==='Recebido'&&x.sourceModule==='cotas-reserva').reduce((n,x)=>n+Math.round(x.value*100),0);assert.equal(revenue,10000);
+ const mine=(await f.player.request(f.portal+'/bookings')).data.find(x=>x.id===booking.id);assert.equal(mine.split.status,'quitada');assert.equal(mine.split.dueCents,0);
+});
+
+test('dividir o valor: sem pagamento no prazo a reserva cai, quem pagou recebe de volta e o horário vai para a lista de espera',async t=>{
+ const f=await fixture(t),b=f.engine.business;
+ const booking=await f.reserve();const split=(await f.player.request(f.portal+'/bookings/'+booking.id+'/split',{shares:2})).data.split;
+ const friend=await f.newPlayer('amiga@example.com'),waiting=await f.newPlayer('fila@example.com');
+ const mine=(await friend.request(f.portal+'/split/'+split.token+'/claim',{})).data.mine;
+ await friend.request(f.portal+'/bookings/'+booking.id+'/split/pay',{shareId:mine.id});f.setStatus({status:'APPROVED',valor:50,endToEndId:'E-F'});
+ assert.equal((await friend.request(f.portal+'/bookings/'+booking.id+'/split/pix',{shareId:mine.id})).data.share.status,'Recebido');
+ // Outra pessoa entra na lista de espera deste horário.
+ const court=(await waiting.request(f.portal+'/availability?date='+booking.date)).data.courts[0];
+ assert.ok(court.taken.some(x=>x.start===booking.start),'horário ocupado aparece para a lista de espera');
+ const joined=await waiting.request(f.portal+'/waitlist',{date:booking.date,courtId:court.id,start:booking.start});assert.equal(joined.status,201,JSON.stringify(joined.data));assert.equal(joined.data[0].position,1);
+ // Passa o prazo das partes: o responsável é avisado; passa o prazo extra: a reserva é cancelada.
+ const past=m=>new Date(Date.now()-m*60000).toISOString();
+ f.store.db.prepare('UPDATE booking_splits SET deadline=?,final_deadline=? WHERE booking_id=?').run(past(30),new Date(Date.now()+60*60000).toISOString(),booking.id);
+ await f.player.request(f.portal+'/bookings');
+ assert.ok(f.store.db.prepare("SELECT 1 FROM notifications WHERE id=?").get('split-owner-'+booking.id),'responsável avisado do que falta');
+ assert.equal((await friend.request(f.portal+'/bookings/'+booking.id+'/split/pay',{shareId:split.list[0].id})).status,403,'depois do prazo só o responsável paga');
+ f.store.db.prepare('UPDATE booking_splits SET final_deadline=? WHERE booking_id=?').run(past(10),booking.id);
+ const wait=(await waiting.request(f.portal+'/waitlist')).data;
+ assert.equal(b.get('agenda',booking.id).status,'Cancelado');assert.equal(b.get('agenda',booking.id).cancel.reason,'Divisão não completada no prazo');
+ const refund=f.store.refunds.forBooking(mine.id);assert.equal(refund.amount_cents,5000);assert.equal(refund.status,'pendente');
+ const listed=(await f.owner.request(f.app+'/refunds')).data.find(r=>r.booking_id===mine.id);assert.equal(listed.booking.id,booking.id,'reembolso da parte aponta para a reserva');assert.equal(listed.online.channel,'pixpdv','devolução com um clique pela PixPDV');
+ assert.ok(f.store.db.prepare("SELECT 1 FROM notifications WHERE account_id<>'' AND id LIKE 'split-cancel-%'").get(),'jogadores avisados');
+ assert.equal(wait[0].status,'oferecido','primeiro da fila é avisado');assert.ok(Date.parse(wait[0].expiresAt)>Date.now());
+ // O horário fica guardado para quem foi avisado.
+ assert.ok(!(await f.player.request(f.portal+'/availability?date='+booking.date)).data.courts[0].slots.some(x=>x.start===booking.start),'guardado para a fila');
+ const offered=(await waiting.request(f.portal+'/availability?date='+booking.date)).data.courts[0].slots.find(x=>x.start===booking.start);assert.ok(offered?.offer);
+ const r=await waiting.request(f.portal+'/bookings',{date:booking.date,courtId:court.id,start:offered.start,tariffId:offered.tariffId,idempotencyKey:randomUUID()});assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.deepEqual((await waiting.request(f.portal+'/waitlist')).data,[],'sai da fila ao reservar');
 });

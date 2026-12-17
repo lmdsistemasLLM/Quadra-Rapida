@@ -397,7 +397,7 @@ export const pageProfiles={
         "primary": false
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-box"
   },
   "tarifas": {
     "title": "Lista de Tarifas",
@@ -431,13 +431,13 @@ export const pageProfiles={
         "primary": false
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-tags"
   },
   "socios": {
     "title": "Sócios",
     "description": "",
     "actions": [],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-id-badge"
   },
   "cobrancas-socios": {
     "title": "Cobranças de sócios",
@@ -493,7 +493,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-file-invoice-dollar"
   },
   "escolinha": {
     "title": "Gestão de Aulas",
@@ -518,7 +518,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-folder-open"
   },
   "fornecedores-lanchonete": {
     "title": "Fornecedores",
@@ -537,7 +537,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-truck"
   },
   "grupos-complementos": {
     "title": "Grupos de Complementos",
@@ -596,7 +596,7 @@ export const pageProfiles={
         "primary": false
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-burger"
   },
   "estoque-lanchonete": {
     "title": "Estoque",
@@ -615,7 +615,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-boxes-stacked"
   },
   "mesas-lanchonete": {
     "title": "Lista de Mesas / Comandas",
@@ -634,7 +634,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-chair"
   },
   "pedidos-lanchonete": {
     "title": "Lista de Pedidos",
@@ -659,7 +659,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-receipt"
   },
   "fluxo-de-caixa": {
     "title": "Fluxo de Caixa",
@@ -684,7 +684,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-building-columns"
   },
   "categorias-financeiro": {
     "title": "Categorias",
@@ -703,7 +703,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-folder-tree"
   },
   "contatos-financeiro": {
     "title": "Contatos",
@@ -722,7 +722,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-address-book"
   },
   "lancamentos": {
     "title": "Lançamentos",
@@ -753,7 +753,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-file-invoice-dollar"
   },
   "resumo-cobrancas": {
     "title": "Resumo de Cobranças",
@@ -765,7 +765,7 @@ export const pageProfiles={
     "title": "Movimentações Financeiras",
     "description": "",
     "actions": [],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-right-left"
   },
   "relatorios": {
     "title": "Gerar Relatorios",
@@ -784,7 +784,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-file-arrow-down"
   },
   "usuarios": {
     "title": "Lista de Usuários",
@@ -809,7 +809,7 @@ export const pageProfiles={
     "title": "Horários",
     "description": "",
     "actions": [],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-clock"
   },
   "meus-dados": {
     "title": "Meus Dados",
@@ -821,13 +821,13 @@ export const pageProfiles={
     "title": "Preferências",
     "description": "Como a agenda e os relatórios se comportam.",
     "actions": [],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-sliders"
   },
   "reserva-online": {
     "title": "Reserva Online",
     "description": "",
     "actions": [],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-globe"
   },
   "espacos-centro": {
     "title": "Espaços do Centro",
@@ -846,7 +846,7 @@ export const pageProfiles={
         "primary": true
       }
     ],
-    "icon": "fas fa-cog"
+    "icon": "fas fa-map-location-dot"
   },
   "financeiro-config": {
     "title": "Configurações Financeiras",

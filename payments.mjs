@@ -2,7 +2,7 @@ import {createHmac,randomUUID,timingSafeEqual,createHash} from 'node:crypto';
 
 const failure=(message,status=400)=>Object.assign(new Error(message),{status});
 const cents=value=>Math.round(Number(value)*100);
-const sources=new Set(['agenda','cobrancas-agenda','cobrancas-avulso','cobrancas-socios','mensalidades-aulas','cobrancas-aulas','pedidos-lanchonete']);
+const sources=new Set(['agenda','cotas-reserva','cobrancas-agenda','cobrancas-avulso','cobrancas-socios','mensalidades-aulas','cobrancas-aulas','pedidos-lanchonete']);
 const paymentIdPattern=/^[0-9]{1,30}$/;
 
 export function migratePayments(db){
@@ -132,6 +132,8 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
    }
    const record=get(module,id),canonicalRecord=get(source.module,source.id);
    if(!canonicalRecord||!['Pendente','Aberto'].includes(record.status)||!['Pendente','Aberto'].includes(canonicalRecord.status))throw failure('Somente registros pendentes podem gerar cobrança.',409);
+   if(source.module==='agenda'&&canonicalRecord.split)throw failure('O valor desta reserva foi dividido: cada jogador paga a sua parte pela página de reservas.',409);
+   if(source.module==='cotas-reserva'&&['Cancelado','Estornado'].includes(get('agenda',canonicalRecord.bookingId)?.status))throw failure('A reserva foi cancelada.',409);
    if(source.module==='agenda'&&rows('cobrancas-agenda').some(row=>row.bookingId===source.id&&row.status==='Recebido'))throw failure('A reserva já está recebida.',409);
    const amount=cents(record.value);
    if(!Number.isSafeInteger(amount)||amount<=0||amount>100000000)throw failure('Valor de cobrança inválido.');
@@ -186,11 +188,11 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
    let state=invoice.status;
    if(['approved','refunded','charged_back'].includes(payment.status)){
     if(alreadyPaid.length){state='review';event(invoice.id,String(paymentId),'overpayment','Outro pagamento desta cobrança já foi conciliado. Revisão manual necessária.');}
-    else if(get(invoice.billing_module,invoice.billing_id)?.status==='Cancelado'||get(invoice.source_module,invoice.source_id)?.status==='Cancelado'){
+    else if(get(invoice.billing_module,invoice.billing_id)?.status==='Cancelado'||get(invoice.source_module,invoice.source_id)?.status==='Cancelado'||(invoice.source_module==='cotas-reserva'&&['Cancelado','Estornado'].includes(get('agenda',get('cotas-reserva',invoice.source_id)?.bookingId)?.status))){
      // Pagamento já conhecido (ex.: reserva paga e depois cancelada, agora devolvida): só acompanha o estorno, sem novo alerta.
      const known=old&&['approved','refunded','charged_back'].includes(old.status);
      if(known&&refunded>0)state=refunded===invoice.amount_cents?'refunded':'partially_refunded';
-     else{state='review';event(invoice.id,String(paymentId),'cancelled_origin_payment','Pagamento vinculado a registro cancelado. Revisão manual necessária; a reserva não foi reativada.');if(!known&&invoice.source_module==='agenda')onLatePayment({bookingId:invoice.source_id,amountCents:invoice.amount_cents,provider:'mercadopago'});}
+     else{state='review';event(invoice.id,String(paymentId),'cancelled_origin_payment','Pagamento vinculado a registro cancelado. Revisão manual necessária; a reserva não foi reativada.');if(!known&&['agenda','cotas-reserva'].includes(invoice.source_module))onLatePayment({bookingId:invoice.source_id,amountCents:invoice.amount_cents,provider:'mercadopago'});}
     }
     else{
      const record=get(invoice.billing_module,invoice.billing_id);if(!record)throw failure('Registro de origem não encontrado.',409);
@@ -222,7 +224,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
  const history=()=>db.prepare('SELECT id,invoice_id AS invoiceId,payment_id AS paymentId,event_type AS type,detail,created_at AS createdAt,snapshot FROM payment_events ORDER BY created_at DESC LIMIT 200').all();
  // Devolução pelo Mercado Pago. Quem decide é a arena (botão com confirmação); o resultado só vale depois de consultado na API.
  const refundTarget=bookingId=>{
-  const invoice=db.prepare("SELECT * FROM invoices WHERE source_module='agenda' AND source_id=?").get(String(bookingId));
+  const invoice=db.prepare("SELECT * FROM invoices WHERE source_module IN ('agenda','cotas-reserva') AND source_id=?").get(String(bookingId));
   if(!invoice||(invoice.provider||'mercadopago')!=='mercadopago')return null;
   const paid=db.prepare("SELECT * FROM provider_payments WHERE invoice_id=? AND status IN ('approved','refunded') ORDER BY approved_at LIMIT 1").get(invoice.id);
   return paid?{invoiceId:invoice.id,paymentId:paid.id,method:paid.method,amountCents:paid.amount_cents,refundedCents:paid.refunded_cents,environment:invoice.environment}:null;

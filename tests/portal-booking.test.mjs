@@ -6,15 +6,17 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createPlatform} from '../platform.mjs';
-import {cancellationFor} from '../portal-policy.mjs';
+import {cancellationFor,lastMinuteFor} from '../portal-policy.mjs';
+import {createWeather} from '../weather.mjs';
+import {DatabaseSync} from 'node:sqlite';
 import {cpfFor} from './cpf-teste.mjs';
 
 const password='Senha-Teste-2026';
 const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});};
 const profile={document:'11222333000181',phone:'11988887777',cep:'01310100',street:'Rua A',number:'1',complement:'',district:'Centro',city:'são paulo',state:'SP',courts:[{name:'Q1',sport:'Beach Tennis',floor:'Areia'},{name:'Q2',sport:'Beach Tennis',floor:'Areia'}],hours:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map(d=>({day:d,start:'07:00',end:'22:00'})),hourlyPrice:'100',planId:''};
-async function fixture(t){
+async function fixture(t,{weatherFetch}={}){
  const directory=await mkdtemp(join(tmpdir(),'quadra-portal-'));
- const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',requireEmailVerification:false,fetchImpl:async()=>{throw new Error('offline');},smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'x'})})});
+ const server=await createPlatform({dataDirectory:directory,publicUrl:'https://arena.example',secureCookies:false,mode:'test',requireEmailVerification:false,fetchImpl:async()=>{throw new Error('offline');},...(weatherFetch?{weatherFetch}:{}),smtpFactory:()=>({verify:async()=>true,sendMail:async()=>({messageId:'x'})})});
  server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
  t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100});});
  const client=()=>{let cookie='',csrf='';return {async request(path,body,method=body?'POST':'GET'){const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',cookie,'X-CSRF-Token':csrf,origin},body:body?JSON.stringify(body):undefined});const set=response.headers.get('set-cookie');if(set)cookie=set.split(';')[0];const data=await response.json();if(data?.csrf)csrf=data.csrf;return {status:response.status,data};},raw:path=>fetch(origin+path,{headers:{cookie}})};};
@@ -27,7 +29,7 @@ async function fixture(t){
  await save({});
  const player=client();await player.request(portal+'/session');assert.equal((await player.request(portal+'/register',{name:'Jogador',email:'jogador@example.com',password,profile:{document:cpfFor('jogador@example.com'),phone:'11987654321'}})).status,201);assert.equal((await player.request(portal+'/login',{email:'jogador@example.com',password})).status,200);
  const engine=await server.platform.engine(tenant);
- return {store,owner,player,app,portal,save,engine,tenant};
+ return {store,owner,player,app,portal,save,engine,tenant,newClient:client};
 }
 const pick=async(f,date,n)=>{const courts=(await f.player.request(f.portal+'/availability?date='+date)).data.courts;return courts[0].slots.slice(0,n).map(s=>({date,courtId:courts[0].id,start:s.start,tariffId:s.tariffId}));};
 
@@ -170,4 +172,63 @@ test('importação de clientes e reserva online pelo CPF não duplicam o cliente
  assert.equal((await other.request(f.portal+'/register',{name:'Sem documento',email:'sem@example.com',password,profile:{phone:'11987654321'}})).status,400);
  assert.equal((await other.request(f.portal+'/register',{name:'Repetido',email:'rep@example.com',password,profile:{document:cpf,phone:'11987654321'}})).status,409);
  assert.ok([401,403].includes((await f.player.request(f.app+'/customers/import',{records})).status),'jogador não importa clientes');
+});
+
+test('Disponível agora: desconto só hoje, dentro da janela, e o valor da reserva respeita o desconto',async t=>{
+ const at=Date.parse('2026-12-17T13:00:00Z'); // 10:00 em São Paulo
+ const cfg={lastMinute:{enabled:true,percent:30,hoursBefore:3}};
+ assert.equal(lastMinuteFor(cfg,'2026-12-17','12:00',at),30);
+ assert.equal(lastMinuteFor(cfg,'2026-12-17','14:00',at),0,'fora da janela');
+ assert.equal(lastMinuteFor(cfg,'2026-12-18','11:00',at),0,'só vale para hoje');
+ assert.equal(lastMinuteFor({lastMinute:{...cfg.lastMinute,enabled:false}},'2026-12-17','12:00',at),0,'desligado');
+ const f=await fixture(t);
+ assert.equal((await f.owner.request(f.app+'/portal',{...(await f.owner.request(f.app+'/portal')).data,lastMinute:{enabled:true,percent:90,hoursBefore:3}},'PUT')).status,400,'desconto acima do limite');
+ await f.save({lastMinute:{enabled:true,percent:30,hoursBefore:12}});
+ const later=(await f.player.request(f.portal+'/availability?date='+day(2))).data.courts[0].slots;assert.ok(later.every(s=>!s.promo&&s.amountCents===10000),'outras datas: preço cheio');
+ const today=(await f.player.request(f.portal+'/availability?date='+day(0))).data.courts[0].slots.filter(s=>s.promo);
+ for(const s of today){assert.equal(s.promo.percent,30);assert.equal(s.promo.fullCents,10000);assert.equal(s.amountCents,7000);}
+ if(today.length){const s=today[0],booking=(await f.player.request(f.portal+'/bookings',{date:day(0),courtId:(await f.player.request(f.portal+'/availability?date='+day(0))).data.courts[0].id,start:s.start,tariffId:s.tariffId,idempotencyKey:randomUUID()})).data;
+  const row=f.engine.business.get('agenda',booking.id);assert.equal(row.value,70);assert.equal(row.promo.percent,30);assert.match(row.notes,/Disponível agora −30%/);}
+});
+
+test('clima: previsão por horário com cache, aviso de chuva e desligável pela arena',async t=>{
+ const date=day(1),calls=[];
+ const weatherFetch=async url=>{calls.push(String(url));const body=String(url).includes('geocoding')?{results:[{name:'São Paulo',admin1:'São Paulo',latitude:-23.55,longitude:-46.63},{name:'São Paulo',admin1:'Minas Gerais',latitude:-1,longitude:-1}]}:{hourly:{time:Array.from({length:24},(_,h)=>`${date}T${String(h).padStart(2,'0')}:00`),temperature_2m:Array.from({length:24},(_,h)=>20+h/2),precipitation_probability:Array.from({length:24},(_,h)=>h>=18&&h<=19?80:5),weather_code:Array.from({length:24},(_,h)=>h>=18&&h<=19?61:0)}};return {ok:true,json:async()=>body};};
+ const f=await fixture(t,{weatherFetch});
+ const wx=(await f.player.request(f.portal+'/weather?date='+date)).data;
+ assert.equal(wx.enabled,true);assert.equal(wx.hours['18:00'].rain,80);assert.equal(wx.hours['18:00'].text,'Chuva');assert.equal(wx.hours['10:00'].text,'Céu limpo');
+ assert.ok(calls[0].includes('countryCode=BR'));assert.ok(calls[1].includes('latitude=-23.55'),'escolhe a cidade do estado certo');
+ await f.player.request(f.portal+'/weather?date='+date);assert.equal(calls.length,2,'segunda consulta sai do cache');
+ assert.equal((await f.player.request(f.portal+'/weather?date='+day(30))).data.hours,null,'além de 15 dias não há previsão');
+ await f.save({weather:false});assert.deepEqual((await f.player.request(f.portal+'/weather?date='+date)).data,{enabled:false});
+ const w=createWeather({db:new DatabaseSync(':memory:'),fetchImpl:async()=>{throw new Error('x');}});
+ const forecast={hours:{'18:00':{temp:22,rain:80,code:61,text:'Chuva',icon:'cloud-rain',wetCode:true},'19:00':{temp:21,rain:40,code:3,text:'Nublado',icon:'cloud',wetCode:false},'10:00':{temp:25,rain:10,code:0,text:'Céu limpo',icon:'sun',wetCode:false}}};
+ assert.equal(w.slot(forecast,'18:00','19:00').wet,true);assert.equal(w.slot(forecast,'10:00','11:00').wet,false);assert.equal(w.slot(forecast,'18:30','19:30').rain,80);
+ assert.equal(await w.day({city:'X',state:'SP',date}),null,'sem internet a página segue sem clima');
+});
+
+test('lista de espera: avisa o primeiro, guarda o horário pelo prazo e passa para o próximo',async t=>{
+ const f=await fixture(t),date=day(4);
+ const [slot]=await pick(f,date,1);const booking=(await f.player.request(f.portal+'/bookings',{...slot,idempotencyKey:randomUUID()})).data;
+ const make=async email=>{const c=(await (async()=>{const x=f.newClient();await x.request(f.portal+'/session');await x.request(f.portal+'/register',{name:'Fila '+email,email,password,profile:{document:cpfFor(email),phone:'11987654300'}});await x.request(f.portal+'/login',{email,password});return x;})());return c;};
+ const a=await make('a@example.com'),c=await make('c@example.com');
+ const [free]=(await pick(f,date,3)).filter(x=>x.start!==slot.start);
+ assert.equal((await a.request(f.portal+'/waitlist',{date,courtId:free.courtId,start:free.start})).status,409,'horário livre: reserve direto');
+ assert.equal((await a.request(f.portal+'/waitlist',{date,courtId:slot.courtId,start:slot.start})).status,201);
+ assert.equal((await a.request(f.portal+'/waitlist',{date,courtId:slot.courtId,start:slot.start})).status,409,'não entra duas vezes');
+ const second=(await c.request(f.portal+'/waitlist',{date,courtId:slot.courtId,start:slot.start})).data;assert.equal(second[0].position,2);
+ await f.save({waitlist:{enabled:true,minutes:30}});
+ assert.equal((await f.player.request(f.portal+'/bookings/'+booking.id+'/cancel',{})).status,200);
+ const offer=(await a.request(f.portal+'/waitlist')).data[0];assert.equal(offer.status,'oferecido');
+ const minutesLeft=(Date.parse(offer.expiresAt)-Date.now())/60000;assert.ok(minutesLeft>28&&minutesLeft<=30,'prazo da arena');
+ assert.ok(f.store.db.prepare("SELECT 1 FROM notifications WHERE account_id<>'' AND title LIKE 'Vagou%'").get(),'aviso na central do jogador');
+ assert.ok(!(await c.request(f.portal+'/availability?date='+date)).data.courts[0].slots.some(x=>x.start===slot.start),'guardado para o primeiro');
+ // Primeiro não reservou no prazo: passa para o próximo.
+ f.store.db.prepare("UPDATE waitlist SET expires_at=? WHERE status='oferecido'").run(new Date(Date.now()-1000).toISOString());
+ assert.equal((await c.request(f.portal+'/waitlist')).data[0].status,'oferecido');
+ assert.deepEqual((await a.request(f.portal+'/waitlist')).data,[],'quem perdeu o prazo sai da fila');
+ // Desistir libera para todos.
+ const id=(await c.request(f.portal+'/waitlist')).data[0].id;assert.deepEqual((await c.request(f.portal+'/waitlist/'+id+'/leave',{})).data,[]);
+ assert.ok((await a.request(f.portal+'/availability?date='+date)).data.courts[0].slots.some(x=>x.start===slot.start));
+ await f.save({waitlist:{enabled:false,minutes:30}});assert.equal((await a.request(f.portal+'/waitlist',{date,courtId:slot.courtId,start:slot.start})).status,409,'desligada pela arena');
 });
