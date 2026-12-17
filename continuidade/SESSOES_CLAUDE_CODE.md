@@ -83,6 +83,14 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Avisos ao jogador ficam em `notifications` com `account_id` do jogador (base da central de notificações da Etapa 3) e vão por e-mail só com o SMTP da plataforma configurado.
 - Verificação: 114 testes, `review:arena` 22/22, prints em 1366 e 375 px com Pix e clima simulados.
 
+## 9. Etapa 2 do upgrade: painel do dono (17/12)
+
+- Quadra: capacidade e iluminação (taxa por hora a partir do horário da luz, somada no portal e na agenda).
+- Agenda: visão semanal por quadra, bloqueios de horário (manutenção, evento, torneio; somem da página de reservas e recusam reserva), cores por situação, remarcar reserva mantendo valor e pagamentos (avisa o jogador), botão de mensagem pelo WhatsApp.
+- Relatórios › Resultados e Indicadores: financeiro por dia/semana/mês, planilha (CSV para Excel) e PDF; ocupação por dia × hora, horários ociosos, ticket médio, clientes recorrentes, cancelamentos.
+- Promoções: cupons de desconto (código no carrinho da página de reservas, limites por jogador e total), pacotes de crédito (venda pela ficha do cliente; crédito liberado só ao receber) e fidelidade (pontos por real pago e por amigo indicado, troca por crédito pelo jogador ou pelo dono).
+- Corrigido: saldo de créditos na ficha do cliente somava os usos em vez de subtrair.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

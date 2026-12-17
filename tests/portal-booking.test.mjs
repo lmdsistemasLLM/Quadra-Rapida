@@ -264,3 +264,62 @@ test('iluminação: taxa por hora somada depois do horário da luz, no portal e 
  const at=s=>c.slots.find(x=>x.start===s);assert.equal(at('17:00').amountCents,10000);assert.equal(at('18:00').amountCents,11000,'meia hora de luz');assert.equal(at('19:00').amountCents,12000);
  const s=at('19:00'),booking=(await f.player.request(f.portal+'/bookings',{date,courtId:id,start:s.start,tariffId:s.tariffId,idempotencyKey:randomUUID()})).data;assert.equal(booking.value,120);
 });
+
+test('cupom: desconto no portal, limite por jogador e de usos, cancelado libera o uso',async t=>{
+ const f=await fixture(t);
+ const bad=await f.owner.request(f.app+'/records/cupons',{code:'x',kind:'Percentual',amount:10,status:'Ativo'});assert.equal(bad.status,400);
+ assert.equal((await f.owner.request(f.app+'/records/cupons',{code:'off',kind:'Percentual',amount:150,status:'Ativo'})).status,400,'percentual até 100');
+ const c=await f.owner.request(f.app+'/records/cupons',{code:'Verao 10',kind:'Percentual',amount:10,maxUses:2,perPlayer:'Uma vez',status:'Ativo'});assert.equal(c.status,201,JSON.stringify(c.data));assert.equal(c.data.code,'VERAO10');
+ assert.equal((await f.owner.request(f.app+'/records/cupons',{code:'verao10',kind:'Valor fixo',amount:5,status:'Ativo'})).status,409,'código único');
+ const avail=(await f.player.request(f.portal+'/availability?date='+day(3))).data;assert.equal(avail.coupons,true);
+ const slots=await pick(f,day(3),2);
+ const quote=await f.player.request(f.portal+'/coupon',{code:'verao10',items:slots});assert.equal(quote.status,200,JSON.stringify(quote.data));assert.equal(quote.data.discountCents,2000);assert.equal(quote.data.totalCents,18000);
+ assert.equal((await f.player.request(f.portal+'/coupon',{code:'NADA',items:slots})).status,409);
+ const made=await f.player.request(f.portal+'/bookings',{items:slots,coupon:'verao10',idempotencyKey:randomUUID()});assert.equal(made.status,201,JSON.stringify(made.data));
+ const b=f.engine.business;const saved=made.data.map(x=>b.get('agenda',x.id));assert.deepEqual(saved.map(x=>x.value),[90,90]);assert.equal(saved[0].coupon.discount,10);assert.equal(saved[0].coupon.order,saved[1].coupon.order,'um pedido = um uso');
+ const again=await f.player.request(f.portal+'/bookings',{...(await pick(f,day(4),1))[0],coupon:'VERAO10',idempotencyKey:randomUUID()});assert.equal(again.status,409);assert.match(again.data.error,/já usou/);
+ // Outro jogador usa (2º uso) e o terceiro esbarra no limite; cancelamento devolve o uso.
+ const p2=f.newClient();await p2.request(f.portal+'/session');await p2.request(f.portal+'/register',{name:'Dois',email:'dois@example.com',password,profile:{document:cpfFor('dois@example.com'),phone:'11987654300'}});await p2.request(f.portal+'/login',{email:'dois@example.com',password});
+ const [s2]=await pick(f,day(5),1);const second=await p2.request(f.portal+'/bookings',{...s2,coupon:'VERAO10',idempotencyKey:randomUUID()});assert.equal(second.status,201,JSON.stringify(second.data));
+ const p3=f.newClient();await p3.request(f.portal+'/session');await p3.request(f.portal+'/register',{name:'Tres',email:'tres@example.com',password,profile:{document:cpfFor('tres@example.com'),phone:'11987654301'}});await p3.request(f.portal+'/login',{email:'tres@example.com',password});
+ const [s3]=await pick(f,day(6),1);assert.match((await p3.request(f.portal+'/bookings',{...s3,coupon:'VERAO10',idempotencyKey:randomUUID()})).data.error,/limite/);
+ assert.equal((await p2.request(f.portal+'/bookings/'+second.data.id+'/cancel',{})).status,200);
+ assert.equal((await p3.request(f.portal+'/bookings',{...s3,coupon:'VERAO10',idempotencyKey:randomUUID()})).status,201,'uso liberado após cancelamento');
+});
+
+test('pacote de crédito: crédito só depois de receber, retirado se estornar a cobrança',async t=>{
+ const f=await fixture(t),b=f.engine.business;
+ const pkg=(await f.owner.request(f.app+'/records/pacotes',{name:'10 horas',value:500,credit:600,status:'Ativo'})).data;
+ const cli=(await f.owner.request(f.app+'/records/clientes',{name:'Cliente Pacote',kind:'Pessoa física',status:'Ativo'})).data;
+ const sale=await f.owner.request(f.app+'/records/cobrancas-avulso',{customerId:cli.id,packageId:pkg.id,name:'Pacote 10 horas',dueDate:day(0),status:'Pendente',packageCredit:99999});
+ assert.equal(sale.status,201,JSON.stringify(sale.data));assert.equal(sale.data.value,500);assert.equal(sale.data.packageCredit,600,'crédito vem do pacote, não do formulário');
+ const balance=()=>b.rows('creditos').filter(x=>x.customerId===cli.id).reduce((n,x)=>n+(x.kind==='Uso'?-1:1)*x.value,0);
+ assert.equal(balance(),0,'nada antes de receber');
+ assert.equal((await f.owner.request(f.app+'/cash/open',{opening:0})).status,200);
+ const got=await f.owner.request(f.app+'/records/cobrancas-avulso/'+sale.data.id+'/receive',{method:'Pix'});assert.equal(got.status,200,JSON.stringify(got.data));
+ assert.equal(balance(),600);
+ const {id,createdAt,...data}=b.get('cobrancas-avulso',sale.data.id);b.saveRecord('cobrancas-avulso',{...data,status:'Cancelado'},id);
+ assert.equal(balance(),0,'cancelar retira o crédito');
+});
+
+test('fidelidade: pontos por reserva paga, indicação e troca por crédito',async t=>{
+ const f=await fixture(t),b=f.engine.business;
+ assert.equal((await f.owner.request(f.app+'/settings/fidelidade',{enabled:'Sim',perReal:'1',redeemPoints:'150',redeemValue:'20',referralPoints:'100',since:''},'PUT')).status,200);
+ assert.equal((await f.owner.request(f.app+'/settings/fidelidade',{enabled:'Sim',perReal:'abc',redeemPoints:'150',redeemValue:'20',referralPoints:'100'},'PUT')).status,400);
+ const first=(await f.player.request(f.portal+'/loyalty')).data;assert.equal(first.config.enabled,true);assert.equal(first.balance,0);
+ const [slot]=await pick(f,day(2),1);const made=(await f.player.request(f.portal+'/bookings',{...slot,idempotencyKey:randomUUID()})).data;
+ const mine=(await f.player.request(f.portal+'/loyalty')).data;assert.equal(mine.balance,0,'pendente não pontua');assert.match(mine.code,/^[A-Z2-9]{6}$/);
+ const bk=b.get('agenda',made.id);{const {id,createdAt,...data}=bk;b.saveRecord('agenda',{...data,status:'Recebido'},id);}
+ assert.equal((await f.player.request(f.portal+'/loyalty')).data.balance,100);
+ // Amigo novo pelo link: ganha a indicação quando a primeira reserva dele é paga.
+ const friend=f.newClient();await friend.request(f.portal+'/session');await friend.request(f.portal+'/register',{name:'Amigo Novo',email:'amigo@example.com',password,profile:{document:cpfFor('amigo@example.com'),phone:'11987654399'}});await friend.request(f.portal+'/login',{email:'amigo@example.com',password});
+ const [fs]=await pick(f,day(3),1);const fb=(await friend.request(f.portal+'/bookings',{...fs,ref:mine.code,idempotencyKey:randomUUID()})).data;
+ assert.equal((await f.player.request(f.portal+'/loyalty')).data.referred[0].ok,false);
+ {const {id,createdAt,...data}=b.get('agenda',fb.id);b.saveRecord('agenda',{...data,status:'Recebido'},id);}
+ const after=(await f.player.request(f.portal+'/loyalty')).data;assert.equal(after.balance,200);assert.equal(after.referral,100);assert.equal(after.canRedeem,true);
+ const red=await f.player.request(f.portal+'/loyalty/redeem',{});assert.equal(red.status,200,JSON.stringify(red.data));assert.equal(red.data.balance,50);assert.equal(red.data.spent,150);
+ const credit=b.rows('creditos').find(x=>x.points===150);assert.equal(credit.value,20);assert.equal(credit.kind,'Entrada');
+ assert.equal((await f.player.request(f.portal+'/loyalty/redeem',{})).status,409,'sem saldo para nova troca');
+ // Gestão vê o mesmo saldo.
+ assert.equal((await f.owner.request(f.app+'/loyalty/'+bk.customerId)).data.balance,50);
+});
