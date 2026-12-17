@@ -35,16 +35,20 @@ export function createBookingPayments({db,get,rows,put,cash,fail,transaction,aud
   const b=get('agenda',id);if(!b)throw fail('Reserva não encontrada.',404);
   const movements=cash.forSource('agenda',id),on=online(id);
   const counter=movements.reduce((n,m)=>n+m.signedCents,0),received=movements.filter(m=>m.kind==='recebimento').reduce((n,m)=>n+m.amountCents,0);
-  const value=cents(b.value),legacy=b.status==='Recebido'&&!received&&!on.cents?value:0;
-  const paid=CLOSED.includes(b.status)?Math.max(0,counter)+on.cents+legacy:received+on.cents+legacy;
+  // Valor dividido entre os jogadores: partes pagas online (cotas-reserva) contam como pago.
+  const shares=rows('cotas-reserva').filter(x=>x.bookingId===id),splitPaid=shares.filter(x=>['Recebido','Estornado'].includes(x.status)).reduce((n,x)=>n+cents(x.value),0);
+  const value=cents(b.value),legacy=b.status==='Recebido'&&!received&&!on.cents&&!splitPaid?value:0;
+  const paid=(CLOSED.includes(b.status)?Math.max(0,counter)+on.cents+legacy:received+on.cents+legacy)+splitPaid;
+  const splitPending=shares.map(x=>db.prepare("SELECT expires_at FROM invoices WHERE source_module='cotas-reserva' AND source_id=? AND status='pending'").get(x.id)?.expires_at).filter(t=>t&&Date.parse(t)>Date.now()).sort()[0]||null;
   return {bookingId:id,status:b.status,valueCents:value,paidCents:paid,dueCents:CLOSED.includes(b.status)?0:Math.max(0,value-paid),onlineCents:on.cents,onlineProvider:on.provider,onlinePaidAt:on.paidAt||null,pendingOnlineUntil:on.pending,counterCents:Math.max(0,counter),legacyCents:legacy,
-   movements,creditCents:creditBalance(b.customerId),cancel:b.cancel||null,suggestion:suggestedRefund(policy(),b),cashOpen:!!cash.current(),cashRequired:cash.enabled()};
+   movements,creditCents:creditBalance(b.customerId),cancel:b.cancel||null,suggestion:suggestedRefund(policy(),b),cashOpen:!!cash.current(),cashRequired:cash.enabled(),split:shares.length?{shares:shares.length,paidCents:splitPaid,paid:shares.filter(x=>x.status==='Recebido').map(x=>({id:x.id,name:x.payerName||x.name,cents:cents(x.value),customerId:x.customerId||'',accountId:x.accountId||''}))}:null,pendingSplitUntil:splitPending};
  }
  function receive(id,input,user){
   return transaction(()=>{
    const b=get('agenda',id),s=summary(id);
    if(CLOSED.includes(b.status))throw fail('A reserva está cancelada.',409);
    if(s.pendingOnlineUntil)throw fail(`Esta reserva tem um link de pagamento online aberto até ${new Date(s.pendingOnlineUntil).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'})}. Espere ele vencer antes de receber no balcão, para o cliente não pagar duas vezes.`,409);
+   if(s.pendingSplitUntil)throw fail('Um jogador está pagando a parte dele online agora. Espere alguns minutos antes de receber no balcão.',409);
    if(!s.dueCents)throw fail('Esta reserva já está paga.',409);
    const method=String(input.method||''),amount=toCents(input.amount);
    if(!Number.isInteger(amount)||amount<1)throw fail('Informe o valor a receber.');
@@ -87,6 +91,13 @@ export function createBookingPayments({db,get,rows,put,cash,fail,transaction,aud
      const value=back(money+s.onlineCents);if(value>0){put('creditos','cancelamento-'+t.id,{customerId:t.customerId,date:today(),value:value/100,kind:'Entrada',notes:'Crédito de '+describe(t)+' cancelada'+(reason?' · '+reason:'')});info.creditCents+=value;credited+=value;}
      kept+=money+s.onlineCents-value;
     }else kept+=money+s.onlineCents;
+    // Partes pagas pelos jogadores (divisão): cada pagador recebe a devolução online ou o crédito na própria ficha.
+    for(const share of s.split?.paid||[]){
+     if(action==='devolver'){const v=back(share.cents);if(v>0){info.onlineRefundCents+=v;online.push({bookingId:share.id,accountId:share.accountId,amountCents:v,paidCents:share.cents,percent,reason:reason||'Reserva cancelada pela arena'});}kept+=share.cents-v;}
+     else if(action==='credito'&&share.customerId){const v=back(share.cents);if(v>0){put('creditos','cancelamento-'+share.id,{customerId:share.customerId,date:today(),value:v/100,kind:'Entrada',notes:'Crédito da parte paga em '+describe(t)+' cancelada'+(reason?' · '+reason:'')});info.creditCents+=v;credited+=v;}kept+=share.cents-v;}
+     else kept+=share.cents;
+    }
+    for(const share of rows('cotas-reserva').filter(x=>x.bookingId===t.id&&x.status==='Pendente')){const {id:sid,createdAt:sc,...rest}=share;put('cotas-reserva',sid,{...rest,status:'Cancelado',createdAt:sc});}
     const {id:_,createdAt,...data}=t;
     put('agenda',t.id,{...data,status:'Cancelado',cancel:info,notes:`${t.notes||''}${t.notes?' · ':''}Cancelada por ${user.name||'arena'} em ${stamp}${reason?' · '+reason:''}`.slice(0,1000),createdAt});
     audit(user.id,'cancel','agenda',t.id);

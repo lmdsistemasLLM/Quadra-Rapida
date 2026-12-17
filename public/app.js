@@ -418,10 +418,10 @@ function calendar(){
  const bookings=all('agenda').filter(x=>x.date===date&&x.status!=='Cancelado'),hours=openingHours(all('horarios'),date);
  const occupied=new Map(visible.map(c=>[c.id,0]));
  const start=minutes(hours.start),end=minutes(hours.end),rows=[];
- if(!hours.closed)for(let min=start;min<end;min+=30){rows.push(`<tr><td>${format(min)}</td>${visible.map(c=>{
+ if(!hours.closed)for(let min=start;min<end;min+=30){rows.push(`<tr><td${min%60===0?` data-wx="${date}|${format(min)}"`:''}>${format(min)}</td>${visible.map(c=>{
   if(occupied.get(c.id)>min)return'';
   const b=bookings.find(x=>x.courtId===c.id&&minutes(x.start)<min+30&&minutes(x.end)>min);
-  if(b){const span=Math.ceil((Math.min(end,minutes(b.end))-min)/30);occupied.set(c.id,min+span*30);return `<td rowspan="${span}"><button class="booking ${b.status==='Recebido'?'paid':b.counterPaid>0?'partial':''}" data-kind="${esc(b.kind)}" data-booking="${esc(b.id)}"><strong>${esc(get('clientes',b.customerId)?.name||'Reserva')}</strong>${esc(b.start)} – ${esc(b.end)}<br>${money(b.value)}</button></td>`;}
+  if(b){const span=Math.ceil((Math.min(end,minutes(b.end))-min)/30);occupied.set(c.id,min+span*30);return `<td rowspan="${span}"><button class="booking ${b.status==='Recebido'?'paid':b.counterPaid>0||b.splitPaid>0?'partial':''}" data-kind="${esc(b.kind)}" data-booking="${esc(b.id)}"><strong>${esc(get('clientes',b.customerId)?.name||'Reserva')}</strong>${esc(b.start)} – ${esc(b.end)}<br>${money(b.value)}</button></td>`;}
   const linked=new Set();for(const block of all('bloqueios-quadras')){if(block.primaryCourtId===c.id)linked.add(block.secondaryCourtId);if(block.secondaryCourtId===c.id)linked.add(block.primaryCourtId);}
   const blocked=bookings.some(x=>linked.has(x.courtId)&&minutes(x.start)<min+30&&minutes(x.end)>min);
   return `<td>${blocked?'<span class="blocked-slot">INDISPONÍVEL</span>':`<button class="slot" data-date="${date}" data-court="${esc(c.id)}" data-time="${format(min)}" aria-label="Reservar ${esc(c.name)} às ${format(min)}">HORÁRIO DISPONÍVEL</button>`}</td>`;
@@ -430,7 +430,17 @@ function calendar(){
  };
  return agendaModes()+`<div class="calendar-tools">${canEdit()?'<button class="legacy-button" id="new-booking">NOVA AGENDA</button>':''}<button class="legacy-button icon" data-day="-1" aria-label="Período anterior">«</button><button class="legacy-button" id="calendar-today">HOJE</button><button class="legacy-button icon" data-day="1" aria-label="Próximo período">»</button><input type="date" id="calendar-date" aria-label="Data inicial da agenda" value="${esc(state.date)}"><label class="calendar-range">ATÉ <input type="date" id="calendar-end" aria-label="Data final da agenda" value="${esc(days.at(-1))}" min="${esc(state.date)}"></label><select id="calendar-span" aria-label="Dias a visualizar">${[1,3,5,7,14,31].map(n=>`<option value="${n}" ${n===span?'selected':''}>${n===1?'1 DIA':n+' DIAS'}</option>`).join('')}${[1,3,5,7,14,31].includes(span)?'':`<option selected>${span} DIAS</option>`}</select><button id="toggle-legends" aria-expanded="${!state.legendsHidden}">LEGENDAS ${icon(state.legendsHidden?'fas fa-plus-square':'fas fa-minus-square')}</button></div><section class="reference-legends" ${state.legendsHidden?'hidden':''}><h2>LEGENDA DO STATUS DO PAGAMENTO</h2><div class="payment-legends">${[['Pago','paid'],['Pago Parcial','partial'],['Não Pago','unpaid'],['Reposição','replacement'],['Isento','exempt'],['Crédito','credit']].map(([label,key])=>`<span class="pay-legend" data-pay="${key}"><i class="pay-dot"></i>${label}</span>`).join('')}<span class="pay-legend">${icon('fas fa-r')} Reserva Online</span><span class="pay-legend">${icon('fas fa-arrows-rotate')} Recorrência</span></div><h2>TIPO DA LOCAÇÃO</h2><div class="type-legends">${[['Avulso','Avulsa'],['Mensalista','Mensalista'],['Escolinha','Aula'],['Evento','Evento'],['Day Use','Day Use']].map(([label,kind])=>`<span data-kind="${kind}">${label}</span>`).join('')}</div></section><div class="calendar-sticky-toggle"><label>Cabeçalho Acompanha a Página <input id="sticky-calendar" type="checkbox" ${state.stickyCalendar?'checked':''}></label></div>${!courts.length?'<div class="reference-empty"><div><strong>Ainda não existem quadras cadastradas!</strong><br><a href="#quadras/cadastrar">Cadastre</a> agora mesmo a primeira.</div></div>':days.map(date=>(span>1?`<h3 class="calendar-day-title">${esc(new Date(date+'T12:00:00Z').toLocaleDateString('pt-BR',{timeZone:'UTC',weekday:'long',day:'2-digit',month:'2-digit'}))}</h3>`:'')+dayTable(date)).join('')}`;
 }
+// Previsão do tempo na coluna de horários (Open-Meteo pela cidade de Meus Dados). Só informa; sem internet, a agenda segue igual.
+async function agendaWeather(){
+ const cells=[...document.querySelectorAll('td[data-wx]')];if(!cells.length)return;
+ for(const date of [...new Set(cells.map(c=>c.dataset.wx.split('|')[0]))]){
+  let wx;try{wx=await api('/weather?date='+date);}catch{continue;}if(!wx?.hours)continue;
+  for(const td of cells.filter(c=>c.dataset.wx.startsWith(date+'|'))){const h=wx.hours[td.dataset.wx.split('|')[1]];if(!h||td.querySelector('.agenda-wx'))continue;
+   td.insertAdjacentHTML('beforeend',`<span class="agenda-wx${h.rain>=50?' wet':''}" title="${esc(h.text)} · ${h.temp}° · chuva ${h.rain}%"><i class="ph-light ph-${esc(h.icon)}" aria-hidden="true"></i>${h.temp}°${h.rain>=20?` <em>${h.rain}%</em>`:''}</span>`);}
+ }
+}
 function bindCalendar(){
+ void agendaWeather();
  document.querySelectorAll('[data-agenda-mode]').forEach(b=>b.onclick=()=>{state.agendaMode=b.dataset.agendaMode;try{localStorage.setItem('qr-agenda-mode',state.agendaMode);}catch{}renderView();});
  if(state.agendaMode==='mes'){
   document.querySelectorAll('[data-month]').forEach(b=>b.onclick=()=>{const d=new Date(state.date.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+Number(b.dataset.month));state.date=d.toISOString().slice(0,10);renderView();});

@@ -28,6 +28,10 @@ export async function createPlatformStore({dataDirectory,publicUrl='',localUrl=(
  CREATE TABLE IF NOT EXISTS public_bookings(tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,booking_id TEXT NOT NULL,idempotency_key TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(tenant_id,booking_id),UNIQUE(tenant_id,account_id,idempotency_key));
  CREATE TABLE IF NOT EXISTS platform_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,title TEXT NOT NULL,content TEXT NOT NULL,read_at TEXT,created_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS waitlist(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,account_id TEXT NOT NULL,court_id TEXT NOT NULL,date TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,status TEXT NOT NULL,offered_at TEXT,expires_at TEXT,booking_id TEXT,created_at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS waitlist_open ON waitlist(tenant_id,status,date);
+ CREATE TABLE IF NOT EXISTS booking_splits(tenant_id TEXT NOT NULL,booking_id TEXT NOT NULL,account_id TEXT NOT NULL,token TEXT NOT NULL UNIQUE,shares INTEGER NOT NULL,deadline TEXT NOT NULL,final_deadline TEXT NOT NULL,status TEXT NOT NULL,reminded_at TEXT,owner_notified_at TEXT,created_at TEXT NOT NULL,PRIMARY KEY(tenant_id,booking_id));
+ CREATE TABLE IF NOT EXISTS split_shares(tenant_id TEXT NOT NULL,share_id TEXT NOT NULL,booking_id TEXT NOT NULL,account_id TEXT NOT NULL,claimed_at TEXT NOT NULL,PRIMARY KEY(tenant_id,share_id));
  CREATE TABLE IF NOT EXISTS referrals(code TEXT PRIMARY KEY,tenant_id TEXT NOT NULL UNIQUE,referred_by TEXT);
  `);
  const now=()=>new Date().toISOString(),transaction=fn=>{db.exec('BEGIN IMMEDIATE');try{const value=fn();db.exec('COMMIT');return value;}catch(error){db.exec('ROLLBACK');throw error;}};

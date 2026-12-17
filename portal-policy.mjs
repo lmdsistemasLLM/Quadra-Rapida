@@ -13,13 +13,17 @@ export const paymentModes=['escolha','online','local'];
 export const holdOptions=[10,15,20,30,45,60];
 export const portalDefaults={theme:'escuro',accent:'#4fb3ff',welcome:'',rules:'',instagram:'',whatsapp:'',showAddress:true,showPhone:true,daysAhead:90,maxSlots:4,logo:'',cover:'',template:'classico',page:'claro',
  payment:{mode:'escolha',holdMinutes:20,provider:'mercadopago'},
- cancel:{allowed:true,untilHours:24,refund:'integral',refundPercent:50,refundUntilHours:24,text:''}};
+ cancel:{allowed:true,untilHours:24,refund:'integral',refundPercent:50,refundUntilHours:24,text:''},
+ // Recursos do jogador: previsão do tempo e "Disponível agora" (desconto em horário vago que começa em breve, no mesmo dia).
+ // Lista de espera: minutos para o avisado confirmar. Dividir o valor: prazo das partes (horas antes do jogo), prazo extra do responsável
+ // e o que acontece com o que já foi pago se a reserva cair (reembolso ou crédito na arena).
+ weather:true,lastMinute:{enabled:false,percent:20,hoursBefore:3},waitlist:{enabled:true,minutes:30},split:{enabled:true,hoursBefore:2,ownerMinutes:60,maxShares:10,onCancel:'reembolso'}};
 const hex=v=>/^#[a-f0-9]{6}$/i.test(String(v||''));
 const int=(v,min,max,fallback)=>{const n=Number(v);return Number.isInteger(n)&&n>=min&&n<=max?n:fallback;};
 const bool=(v,fallback)=>v===undefined?fallback:v===true||v==='true'||v==='on';
 
 // Completa as configurações gravadas com os valores padrão (páginas antigas não têm os campos novos).
-export function withPortalDefaults(data={}){return {...portalDefaults,...data,payment:{...portalDefaults.payment,...(data.payment||{})},cancel:{...portalDefaults.cancel,...(data.cancel||{})}};}
+export function withPortalDefaults(data={}){return {...portalDefaults,...data,payment:{...portalDefaults.payment,...(data.payment||{})},cancel:{...portalDefaults.cancel,...(data.cancel||{})},lastMinute:{...portalDefaults.lastMinute,...(data.lastMinute||{})},waitlist:{...portalDefaults.waitlist,...(data.waitlist||{})},split:{...portalDefaults.split,...(data.split||{})}};}
 
 export function normalizePortalExtras(input,previous={}){
  const old=withPortalDefaults(previous),src=input||{},cancelIn=src.cancel&&typeof src.cancel==='object'?src.cancel:{};
@@ -40,7 +44,19 @@ export function normalizePortalExtras(input,previous={}){
  const provider=payIn.provider===undefined?old.payment.provider:String(payIn.provider);if(!['mercadopago','pixpdv'].includes(provider))throw fail('Recebedor inválido.');
  const daysAhead=int(src.daysAhead??old.daysAhead,1,90,null);if(daysAhead===null)throw fail('Antecedência máxima entre 1 e 90 dias.');
  const maxSlots=int(src.maxSlots??old.maxSlots,1,8,null);if(maxSlots===null)throw fail('Horários por reserva entre 1 e 8.');
- return {theme,accent,template,page,payment:{mode,holdMinutes,provider},instagram,whatsapp,daysAhead,maxSlots,cancel,welcome:textField(src.welcome??old.welcome,400,false),rules:textField(src.rules??old.rules,2000,false),showAddress:bool(src.showAddress,old.showAddress),showPhone:bool(src.showPhone,old.showPhone),logo:old.logo,cover:old.cover};
+ const lmIn=src.lastMinute&&typeof src.lastMinute==='object'?src.lastMinute:{};
+ const lastMinute={enabled:bool(lmIn.enabled,old.lastMinute.enabled),percent:int(lmIn.percent??old.lastMinute.percent,5,70,null),hoursBefore:int(lmIn.hoursBefore??old.lastMinute.hoursBefore,1,12,null)};
+ if(lastMinute.percent===null)throw fail('O desconto do "Disponível agora" deve ficar entre 5% e 70%.');
+ if(lastMinute.hoursBefore===null)throw fail('O "Disponível agora" vale para horários que começam em 1 a 12 horas.');
+ const wlIn=src.waitlist&&typeof src.waitlist==='object'?src.waitlist:{};
+ const waitlist={enabled:bool(wlIn.enabled,old.waitlist.enabled),minutes:int(wlIn.minutes??old.waitlist.minutes,10,120,null)};if(waitlist.minutes===null)throw fail('O prazo da lista de espera deve ficar entre 10 e 120 minutos.');
+ const spIn=src.split&&typeof src.split==='object'?src.split:{};
+ const split={enabled:bool(spIn.enabled,old.split.enabled),hoursBefore:int(spIn.hoursBefore??old.split.hoursBefore,1,48,null),ownerMinutes:int(spIn.ownerMinutes??old.split.ownerMinutes,15,240,null),maxShares:int(spIn.maxShares??old.split.maxShares,2,20,null),onCancel:spIn.onCancel===undefined?old.split.onCancel:String(spIn.onCancel)};
+ if(split.hoursBefore===null)throw fail('O prazo para pagar as partes deve ficar entre 1 e 48 horas antes do jogo.');
+ if(split.ownerMinutes===null)throw fail('O prazo extra do responsável deve ficar entre 15 e 240 minutos.');
+ if(split.maxShares===null)throw fail('Divisão entre 2 e 20 pessoas.');
+ if(!['reembolso','credito'].includes(split.onCancel))throw fail('Escolha reembolso ou crédito para a divisão não paga.');
+ return {weather:bool(src.weather,old.weather),lastMinute,waitlist,split,theme,accent,template,page,payment:{mode,holdMinutes,provider},instagram,whatsapp,daysAhead,maxSlots,cancel,welcome:textField(src.welcome??old.welcome,400,false),rules:textField(src.rules??old.rules,2000,false),showAddress:bool(src.showAddress,old.showAddress),showPhone:bool(src.showPhone,old.showPhone),logo:old.logo,cover:old.cover};
 }
 
 // Imagens pequenas guardadas como data URL (a CSP só permite imagens da própria origem ou data:).
@@ -93,4 +109,11 @@ export function createRefunds(db){
   get:(tenantId,id)=>db.prepare('SELECT * FROM refund_requests WHERE id=? AND tenant_id=?').get(id,tenantId),
   resolve:(tenantId,id,status,actorId,note)=>{if(!['reembolsado','recusado'].includes(status))throw fail('Situação inválida.');const row=db.prepare('SELECT * FROM refund_requests WHERE id=? AND tenant_id=?').get(id,tenantId);if(!row)throw fail('Solicitação não encontrada.',404);if(row.status==='processando')throw fail('A devolução pelo Mercado Pago está em andamento. Aguarde a confirmação.',409);if(!['pendente','verificar'].includes(row.status))throw fail('Esta solicitação já foi resolvida.',409);db.prepare('UPDATE refund_requests SET status=?,note=?,resolved_at=?,resolved_by=? WHERE id=?').run(status,String(note||'').trim().slice(0,300),new Date().toISOString(),actorId,id);return db.prepare('SELECT * FROM refund_requests WHERE id=?').get(id);},
  };
+}
+
+// "Disponível agora": percentual de desconto de um horário vago de hoje que começa dentro da janela da arena (0 = sem desconto).
+export function lastMinuteFor(config,date,start,now=Date.now()){
+ const lm=withPortalDefaults(config).lastMinute;if(!lm.enabled)return 0;
+ const today=new Date(now).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});if(date!==today)return 0;
+ const hours=(Date.parse(`${date}T${start}:00-03:00`)-now)/3600000;return hours>0&&hours<=lm.hoursBefore?lm.percent:0;
 }

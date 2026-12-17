@@ -73,6 +73,16 @@ Pedido: "hoje só paga online e nada off", controle de caixa e módulos que o ad
 - Várias pessoas na mesma comanda/mesa: botão "Pessoa" no PDV escolhe de quem são os próximos itens (cada linha guarda `person`); em "Pagar parte", "Tudo de: João" seleciona os itens da pessoa. Taxa, desconto e acréscimo proporcionais arredondados ao centavo.
 - Lista de pedidos: busca (cliente, comanda, mesa, nome, produto), De/Até, tipo e situação; "alterar" num pedido aberto abre direto no PDV; comandas sem grade de números automáticos; colunas Comanda/Mesa e Itens.
 
+## 8. Etapa 1 do upgrade: diferenciais do jogador (17/12)
+
+Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favoritos nem login Google). Tudo pode ser ligado/desligado em Reserva Online › Recursos para o jogador.
+- **Clima** (`weather.mjs`): Open-Meteo pela cidade/UF de Meus Dados, cache no banco mestre (cidade 30 dias, previsão 1 h). Chip por horário na página do jogador, aviso de chuva para quadras descobertas e temperatura na coluna de horários da agenda. Nunca cancela reserva. Rotas `/reservar/{arena}/api/weather` e `/app/{arena}/api/weather`.
+- **Disponível agora**: desconto (5–70%) para horários livres de hoje que começam dentro da janela (1–12 h). A reserva grava `promo.percent` e o servidor recalcula o valor com o desconto.
+- **Lista de espera** (tabela `waitlist`): jogador entra na fila de horário ocupado; quando vaga (cancelamento, prazo de pagamento, divisão não paga), o primeiro é avisado e o horário fica guardado para ele pelo prazo da arena (padrão 30 min); depois passa para o próximo. Varredura a cada minuto e a cada consulta.
+- **Dividir o valor** (`booking_splits`, `split_shares`, registros `cotas-reserva` no banco da arena): partes iguais, link `?dividir=` para os amigos, cada parte paga pela conta da arena (Mercado Pago ou PixPDV, confirmada só pela API). Prazo das partes (horas antes do jogo), prazo extra do responsável; sem pagamento a reserva é cancelada, quem pagou recebe reembolso (Reembolsos a fazer, um clique) ou crédito, e o horário vai para a lista de espera. Cada parte paga vira lançamento próprio (`recebimento-cota-…`), sem receita em dobro; o painel Receber da agenda mostra as partes.
+- Avisos ao jogador ficam em `notifications` com `account_id` do jogador (base da central de notificações da Etapa 3) e vão por e-mail só com o SMTP da plataforma configurado.
+- Verificação: 114 testes, `review:arena` 22/22, prints em 1366 e 375 px com Pix e clima simulados.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

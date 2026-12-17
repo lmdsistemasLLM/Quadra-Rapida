@@ -89,13 +89,22 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  // Pedido (sale=true): produto sem controle de estoque não mexe no saldo; "vender sem estoque" do PDV permite ficar negativo.
  const adjustStock=(id,amount,sale=false)=>{const p=get('produtos-lanchonete',id);if(!p)throw fail('Produto não encontrado.');if(sale&&p.stockControl==='Não')return;const stock=Number(p.stock||0)+amount;if(stock<0&&!(sale&&amount<0&&pdvConfig().allowNegativeStock))throw fail('Estoque insuficiente para '+p.name+'.',409);put('produtos-lanchonete',id,{...p,stock});};
  const syncLedger=(key,id,data)=>{
-  if(!['agenda','pedidos-lanchonete','cobrancas-avulso','cobrancas-socios','cobrancas-agenda','mensalidades-aulas','cobrancas-aulas'].includes(key))return;
+  if(!['agenda','pedidos-lanchonete','cobrancas-avulso','cobrancas-socios','cobrancas-agenda','mensalidades-aulas','cobrancas-aulas','cotas-reserva'].includes(key))return;
   const ledgerId='recebimento-'+id;
   if(data.status==='Recebido'){
    // Booking charges and the booking itself must not generate duplicate receipts.
    if(key==='agenda'&&data.receivedChargeId)return;
    // Recebida no balcão: cada parte recebida já virou lançamento próprio (caixa-...).
    if(key==='agenda'&&data.counterPaid>0)return;
+   // Valor dividido entre os jogadores: cada parte paga já é um lançamento próprio (recebimento-cota-...).
+   if(key==='agenda'&&data.splitPaid>0)return;
+   if(key==='cotas-reserva'){
+    const booking=get('agenda',data.bookingId);
+    if(booking&&!['Cancelado','Estornado'].includes(booking.status)){
+     const paid=rows('cotas-reserva').filter(x=>x.bookingId===booking.id&&(x.id===id||x.status==='Recebido')).reduce((n,x)=>n+Math.round(Number(x.value)*100),0)+Math.round(Number(booking.counterPaid||0)*100);
+     put('agenda',booking.id,{...booking,splitPaid:paid/100,status:paid>=Math.round(Number(booking.value)*100)?'Recebido':booking.status});
+    }
+   }
    if(key==='cobrancas-agenda'){
     const booking=get('agenda',data.bookingId);
     if(booking.status==='Cancelado')throw fail('A reserva está cancelada.',409);
@@ -184,7 +193,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(hours.closed)throw fail('O centro está fechado neste dia.');
    if(minutes(d.start)%30||minutes(d.end)%30||minutes(d.start)<minutes(hours.start)||minutes(d.end)>minutes(hours.end))throw fail('A reserva deve respeitar o horário de funcionamento e os intervalos de 30 minutos.');
    const court=get('quadras',d.courtId);if(court.status!=='Ativo')throw fail('A quadra está inativa.');
-   if(d.tariffId){const rate=get('tarifas',d.tariffId);if(rate.courtId!==d.courtId)throw fail('A tarifa não pertence à quadra selecionada.');if(rate.status!=='Ativo'||minutes(d.start)<minutes(rate.start)||minutes(d.end)>minutes(rate.end))throw fail('A tarifa não está disponível neste horário.');d.value=money(rate.value*(minutes(d.end)-minutes(d.start))/60+(d.materials||[]).reduce((n,x)=>n+x.unitValue*x.quantity,0));}
+   if(d.tariffId){const rate=get('tarifas',d.tariffId);if(rate.courtId!==d.courtId)throw fail('A tarifa não pertence à quadra selecionada.');if(rate.status!=='Ativo'||minutes(d.start)<minutes(rate.start)||minutes(d.end)>minutes(rate.end))throw fail('A tarifa não está disponível neste horário.');const pct=Number.isInteger(d.promo?.percent)&&d.promo.percent>0&&d.promo.percent<=70?d.promo.percent:0;d.value=money(rate.value*(minutes(d.end)-minutes(d.start))/60*(100-pct)/100+(d.materials||[]).reduce((n,x)=>n+x.unitValue*x.quantity,0));}
    // Estoque de materiais: soma o que já está alugado em reservas que se sobrepõem no mesmo dia (quantidade 0 = sem limite).
    if(d.status!=='Cancelado')for(const item of d.materials||[]){const material=get('materiais',item.materialId),stock=Number(material?.quantity)||0;if(!stock)continue;
     const used=rows('agenda').filter(x=>x.id!==old?.id&&x.status!=='Cancelado'&&x.date===d.date&&minutes(d.start)<minutes(x.end)&&minutes(d.end)>minutes(x.start)).reduce((n,x)=>n+((x.materials||[]).find(m=>m.materialId===item.materialId)?.quantity||0),0);
@@ -252,6 +261,12 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(d.status!==old.status&&!(old.counterPaid>0&&['Pendente','Recebido'].includes(d.status)))throw fail('Use os botões Receber e Cancelar reserva da agenda para mudar o pagamento desta reserva.',409);
    for(const k of ['counterPaid','cancel'])if(old[k]!=null)d[k]=old[k];
    if(old.counterPaid>0&&!['Cancelado','Estornado'].includes(old.status)){if(d.value<old.counterPaid)throw fail(`Já foram recebidos R$ ${old.counterPaid.toFixed(2).replace('.',',')} desta reserva. O valor não pode ficar menor.`,409);d.status=d.value<=old.counterPaid?'Recebido':'Pendente';}
+  }
+  // Reserva com o valor dividido: quadra, data, horário e valor ficam fixos (as partes já foram calculadas e podem estar pagas).
+  if(key==='agenda'&&old?.split){
+   d.split=old.split;if(old.splitPaid!=null)d.splitPaid=old.splitPaid;
+   for(const field of ['courtId','date','start','end','value'])if(JSON.stringify(d[field])!==JSON.stringify(old[field]))throw fail('O valor desta reserva foi dividido entre os jogadores. Para mudar quadra, horário ou valor, cancele e faça uma nova reserva.',409);
+   if(d.status!==old.status)throw fail('Use o botão Cancelar reserva da agenda: ele trata as partes já pagas pelos jogadores.',409);
   }
   if(key==='agenda'&&old?.status==='Recebido'&&!(old.counterPaid>0)){
    for(const field of ['courtId','customerId','date','start','end','value','status'])if(d[field]!==old[field])throw fail('A reserva já foi recebida. Alterações financeiras exigem estorno, indisponível nesta versão.',409);
