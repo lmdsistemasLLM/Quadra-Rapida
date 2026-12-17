@@ -35,6 +35,7 @@ export const modules=[
 ];
 export const settings=[
  {key:'meus-dados',title:'Meus Dados',fields:[req('name','Nome do centro esportivo'),f('document','CPF / CNPJ'),f('email','E-mail','email'),f('phone','Telefone / WhatsApp'),f('zip','CEP'),f('address','Endereço'),f('number','Número'),f('complement','Complemento'),f('district','Bairro'),f('state','Estado (UF)','select',{options:['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'],emptyLabel:'Selecione a UF'}),f('city','Cidade')]},
+ {key:'fidelidade',title:'Fidelidade e Indicação',fields:[sel('enabled','Programa de pontos',['Não','Sim']),f('perReal','Pontos por R$ 1 pago em reservas','number'),f('redeemPoints','Pontos para trocar','number'),f('redeemValue','Crédito na troca (R$)','money'),f('referralPoints','Pontos por indicação (amigo novo que paga a 1ª reserva)','number'),f('since','Contar reservas a partir de (vazio = todas)','date')]},
  {key:'reserva-online',title:'Reserva Online',fields:[sel('status','Reservas públicas',['Desativadas']),f('notice','Mensagem para clientes','textarea')]}
 ];
 
@@ -50,7 +51,9 @@ const sports=['Futebol de Campo','Futebol Society','Futsal','Futebol de Areia','
 const court=modules.find(x=>x.key==='quadras');
 court.fields.find(x=>x.key==='sport').options=sports;
 court.fields.push(f('sports','Esportes','multi',{options:sports}),sel('showNotes','Exibir campo de observação na reserva',['Não','Sim']),f('notesTitle','Título do campo de observação'),sel('notesRequired','Observação obrigatória',['Não','Sim']),f('onlineStartLimit','Limitar início das reservas online','checkbox'),f('fullDay','Permitir reserva por período integral','checkbox'),money('fullDayValue','Valor do período integral (R$)'),f('ignoreDailyLimit','Ignorar limite de horas por dia','checkbox'));
-for(const key of ['covered','online','showNotes','notesRequired'])court.fields.find(x=>x.key===key).presentation='radio';
+// Estrutura: capacidade e iluminação (taxa por hora a partir de um horário, somada ao preço da tarifa).
+court.fields.push(f('capacity','Capacidade (jogadores)','number'),sel('lighting','Tem iluminação',['Não','Sim']),f('lightFrom','Luz acesa a partir de','time'),f('lightFee','Taxa de iluminação por hora (R$)','money'));
+for(const key of ['covered','online','showNotes','notesRequired','lighting'])court.fields.find(x=>x.key===key).presentation='radio';
 court.fields.find(x=>x.key==='status').presentation='radio';
 const customer=modules.find(x=>x.key==='clientes');customer.fields.push(active);customer.fields.find(x=>x.key==='kind').presentation='radio';
 for(const key of ['fornecedores-lanchonete','contatos-financeiro'])modules.find(x=>x.key===key).fields.push(active);
@@ -74,6 +77,16 @@ modules.find(x=>x.key==='pedidos-lanchonete').fields.push(sel('orderType','Tipo 
 modules.find(x=>x.key==='agenda').fields.push(f('materials','Materiais alugados','rentals'));
 // Desconto do "Disponível agora" ({percent}) gravado na reserva online; não aparece no formulário.
 modules.find(x=>x.key==='agenda').fields.push(f('promo','Desconto','json'));
+// Bloqueios de horário: manutenção, evento ou torneio. Quadra vazia = todas as quadras. "Até" vazio = só um dia.
+modules.push(m('bloqueios-agenda','Bloqueios de Horário','Agenda',[ref('courtId','Quadra (vazio = todas)','quadras',false),req('name','Descrição'),sel('kind','Motivo',['Manutenção','Evento','Torneio','Outro']),date('date','De'),f('until','Até (opcional)','date'),req('start','Início','time'),req('end','Fim','time'),notes],['date','until','start','end','courtId','kind','name']));
+
+// Cupons de desconto (página de reservas) e pacotes de crédito (vendidos no balcão).
+modules.push(m('cupons','Cupons de Desconto','Promoções',[req('code','Código'),sel('kind','Tipo de desconto',['Percentual','Valor fixo']),req('amount','Desconto (% ou R$)','number'),f('minValue','Valor mínimo da reserva (R$)','money'),f('validFrom','Válido de','date'),f('validUntil','Válido até','date'),f('maxUses','Limite de usos (0 = sem limite)','number'),sel('perPlayer','Uso por jogador',['Uma vez','Sem limite']),ref('courtId','Só para a quadra (vazio = todas)','quadras',false),active,notes],['code','kind','amount','validUntil','maxUses','status']));
+modules.push(m('pacotes','Pacotes de Crédito','Promoções',[req('name','Nome do pacote'),money('value','Preço (R$)'),money('credit','Crédito que o cliente recebe (R$)'),active,notes],['name','value','credit','status']));
+modules.find(x=>x.key==='agenda').fields.push(f('coupon','Cupom','json'));
+modules.find(x=>x.key==='cobrancas-avulso').fields.push(f('packageId','Pacote','ref',{ref:'pacotes',required:false}),f('packageCredit','Crédito do pacote','json'));
+modules.find(x=>x.key==='clientes').fields.push(f('referredBy','Indicado por','json'),f('refCode','Código de indicação','json'));
+modules.find(x=>x.key==='creditos').fields.push(f('points','Pontos trocados','json'));
 
 modules.find(x=>x.key==='tarifas').fields.push(f('days','Dias da semana','multi',{options:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']}),sel('duration','Duração',['Todas','30 minutos','1 hora','1h30','2 horas']),sel('modality','Modalidade',['Avulsa','Mensalista','Aula']));
 
@@ -91,4 +104,11 @@ export function summarizeReport(rows){
  const groups=new Map();
  for(const row of rows){const status=row.status||'Ativo';const group=groups.get(status)||{status,count:0,value:0};group.count++;group.value=Math.round((group.value+Number(row.value||0))*100)/100;groups.set(status,group);}
  return [...groups.values()].sort((a,b)=>a.status.localeCompare(b.status,'pt-BR'));
+}
+
+// Taxa de iluminação em centavos para um horário (minutos desde 00:00): só a parte depois do horário em que a luz acende.
+export function lightingCents(court,start,end){
+ if(court?.lighting!=='Sim'||!(Number(court.lightFee)>0)||!/^\d{2}:\d{2}$/.test(court.lightFrom||''))return 0;
+ const from=Number(court.lightFrom.slice(0,2))*60+Number(court.lightFrom.slice(3)),lit=Math.max(0,end-Math.max(start,from));
+ return Math.round(Number(court.lightFee)*100*lit/60);
 }

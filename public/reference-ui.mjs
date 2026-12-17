@@ -61,6 +61,11 @@ export const navigation=[
             "label": "Cobranças Agenda",
             "route": "cobrancas-agenda",
             "icon": ""
+          },
+          {
+            "label": "Bloqueios de Horário",
+            "route": "bloqueios-agenda",
+            "icon": ""
           }
         ]
       }
@@ -202,10 +207,37 @@ export const navigation=[
     ]
   },
   {
+    "label": "Promoções",
+    "route": "javascript:void(0)",
+    "icon": "fa fa-tags",
+    "children": [
+      {
+        "label": "Cupons de Desconto",
+        "route": "cupons",
+        "icon": ""
+      },
+      {
+        "label": "Pacotes de Crédito",
+        "route": "pacotes",
+        "icon": ""
+      },
+      {
+        "label": "Fidelidade e Indicação",
+        "route": "fidelidade",
+        "icon": ""
+      }
+    ]
+  },
+  {
     "label": "Relatórios",
     "route": "javascript:void(0)",
     "icon": "fa fa-bar-chart",
     "children": [
+      {
+        "label": "Resultados e Indicadores",
+        "route": "resultados",
+        "icon": ""
+      },
       {
         "label": "Gerar Relatório",
         "route": "relatorios",
@@ -469,6 +501,25 @@ export const pageProfiles={
     "description": "",
     "actions": [],
     "icon": "fas fa-calendar-days"
+  },
+  "bloqueios-agenda": {
+    "title": "Bloqueios de Horário",
+    "description": "Manutenção, eventos e torneios: o horário some da agenda e da página de reservas.",
+    "actions": [
+      {
+        "label": "Cadastrar",
+        "icon": "fas fa-plus-circle",
+        "route": "bloqueios-agenda/cadastrar",
+        "primary": false
+      },
+      {
+        "label": "Listar",
+        "icon": "fas fa-list",
+        "route": "bloqueios-agenda/listar",
+        "primary": true
+      }
+    ],
+    "icon": "fas fa-ban"
   },
   "cobrancas-agenda": {
     "title": "Cobranças Agenda",
@@ -766,6 +817,56 @@ export const pageProfiles={
     "description": "",
     "actions": [],
     "icon": "fas fa-right-left"
+  },
+  "cupons": {
+    "title": "Cupons de Desconto",
+    "description": "Códigos que o jogador digita na página de reservas para ganhar desconto.",
+    "actions": [
+      {
+        "label": "Cadastrar",
+        "icon": "fas fa-plus-circle",
+        "route": "cupons/cadastrar",
+        "primary": false
+      },
+      {
+        "label": "Listar",
+        "icon": "fas fa-list",
+        "route": "cupons/listar",
+        "primary": true
+      }
+    ],
+    "icon": "fas fa-tags"
+  },
+  "pacotes": {
+    "title": "Pacotes de Crédito",
+    "description": "Venda crédito antecipado com bônus (ex.: pague R$ 500 e ganhe R$ 550). O crédito é liberado quando a cobrança é recebida.",
+    "actions": [
+      {
+        "label": "Cadastrar",
+        "icon": "fas fa-plus-circle",
+        "route": "pacotes/cadastrar",
+        "primary": false
+      },
+      {
+        "label": "Listar",
+        "icon": "fas fa-list",
+        "route": "pacotes/listar",
+        "primary": true
+      }
+    ],
+    "icon": "fas fa-box-open"
+  },
+  "fidelidade": {
+    "title": "Fidelidade e Indicação",
+    "description": "Pontos por reserva paga e por amigo indicado, trocados por crédito na arena.",
+    "actions": [],
+    "icon": "fas fa-star"
+  },
+  "resultados": {
+    "title": "Resultados e Indicadores",
+    "description": "Financeiro por dia, semana ou mês, ocupação, horários ociosos, ticket médio e clientes recorrentes.",
+    "actions": [],
+    "icon": "fas fa-chart-pie"
   },
   "relatorios": {
     "title": "Gerar Relatorios",

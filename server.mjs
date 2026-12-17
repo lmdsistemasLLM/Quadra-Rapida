@@ -5,8 +5,9 @@ import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from 'node
 import {readFile,mkdir} from 'node:fs/promises';
 import path,{dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {modules,moduleMap,settings,openingHours,summarizeReport} from './modules.mjs';
+import {modules,moduleMap,settings,openingHours,summarizeReport,lightingCents} from './modules.mjs';
 import {findCity} from './geo.mjs';
+import {loyaltyConfig,loyaltyOf,normalizeLoyalty} from './loyalty.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
 import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
@@ -43,7 +44,7 @@ function normalizeCompany(data,old={}){
  if(data.city){if(!data.state)throw fail('Escolha a UF da cidade.');const city=findCity(data.state,data.city);if(!city)throw fail(`Cidade não encontrada em ${data.state}. Confira o nome do município.`);data.city=city.name;}
  return data;
 }
-export async function createApp({databasePath=join(root,'data','quadrafacil.sqlite'),secureCookies=process.env.NODE_ENV==='production',operationalMode=process.env.QF_MODE==='operational',paymentOptions={},managedAuth=null,managedUsers=null,features=()=>({}),cancelPolicy=()=>null,onlineRefund=null}={}){
+export async function createApp({databasePath=join(root,'data','quadrafacil.sqlite'),secureCookies=process.env.NODE_ENV==='production',operationalMode=process.env.QF_MODE==='operational',paymentOptions={},managedAuth=null,managedUsers=null,features=()=>({}),cancelPolicy=()=>null,onlineRefund=null,onReschedule=null}={}){
  if(databasePath!==':memory:')await mkdir(dirname(databasePath),{recursive:true});
  const db=new DatabaseSync(databasePath);db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
  db.exec(`CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,module TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT);CREATE INDEX IF NOT EXISTS records_module ON records(module,deleted_at);CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL);CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,time TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,module TEXT NOT NULL,record_id TEXT NOT NULL);`);
@@ -89,6 +90,10 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  // Pedido (sale=true): produto sem controle de estoque não mexe no saldo; "vender sem estoque" do PDV permite ficar negativo.
  const adjustStock=(id,amount,sale=false)=>{const p=get('produtos-lanchonete',id);if(!p)throw fail('Produto não encontrado.');if(sale&&p.stockControl==='Não')return;const stock=Number(p.stock||0)+amount;if(stock<0&&!(sale&&amount<0&&pdvConfig().allowNegativeStock))throw fail('Estoque insuficiente para '+p.name+'.',409);put('produtos-lanchonete',id,{...p,stock});};
  const syncLedger=(key,id,data)=>{
+  // Pacote de crédito: recebido = crédito liberado ao cliente; cancelado/estornado depois = crédito retirado.
+  if(key==='cobrancas-avulso'&&Number(data.packageCredit)>0&&data.customerId){const cid='pacote-'+id,rid='pacote-estorno-'+id,day=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+   if(data.status==='Recebido'){if(!get('creditos',cid))put('creditos',cid,{customerId:data.customerId,date:day,value:money(data.packageCredit),kind:'Entrada',notes:('Pacote: '+(data.name||'')).slice(0,1000)});}
+   else if(get('creditos',cid)&&!get('creditos',rid))put('creditos',rid,{customerId:data.customerId,date:day,value:money(data.packageCredit),kind:'Uso',notes:('Pacote cancelado: '+(data.name||'')).slice(0,1000)});}
   if(!['agenda','pedidos-lanchonete','cobrancas-avulso','cobrancas-socios','cobrancas-agenda','mensalidades-aulas','cobrancas-aulas','cotas-reserva'].includes(key))return;
   const ledgerId='recebimento-'+id;
   if(data.status==='Recebido'){
@@ -119,6 +124,59 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(key==='cobrancas-agenda'){const booking=get('agenda',data.bookingId);if(booking?.receivedChargeId===id){const{receivedChargeId,...rest}=booking;put('agenda',booking.id,{...rest,status:'Pendente'});}}
   }
  };
+ // Fidelidade: saldo de pontos do cliente e troca por crédito (atômica, saldo conferido dentro da transação).
+ const loyaltySettings=()=>loyaltyConfig(JSON.parse(db.prepare("SELECT data FROM settings WHERE key='fidelidade'").get()?.data||'{}'));
+ const loyaltyData=()=>({agenda:rows('agenda'),clientes:rows('clientes'),creditos:rows('creditos')});
+ const loyalty=customerId=>{const cfg=loyaltySettings();return {config:cfg,...loyaltyOf(loyaltyData(),cfg,customerId)};};
+ const redeemPoints=(customerId,user)=>transaction(()=>{
+  const c=get('clientes',customerId);if(!c)throw fail('Cliente não encontrado.',404);
+  const l=loyalty(customerId);if(!l.config.enabled)throw fail('O programa de pontos está desligado.',409);
+  if(l.balance<l.config.redeemPoints)throw fail(`São precisos ${l.config.redeemPoints} pontos; o saldo é ${l.balance}.`,409);
+  const id='resgate-'+randomUUID();put('creditos',id,{customerId,date:new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}),value:money(l.config.redeemValue),kind:'Entrada',points:l.config.redeemPoints,notes:`Troca de ${l.config.redeemPoints} pontos (${user?.name||'cliente'})`});
+  audit(user?.id||'sistema','loyalty_redeem','creditos',id);return loyalty(customerId);
+ });
+ // Código curto de indicação do cliente (gerado uma vez).
+ const referralCode=customerId=>{const c=get('clientes',customerId);if(!c)throw fail('Cliente não encontrado.',404);if(typeof c.refCode==='string'&&c.refCode)return c.refCode;
+  const taken=new Set(rows('clientes').map(x=>x.refCode).filter(x=>typeof x==='string')),abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code;do{code=Array.from(randomBytes(6),x=>abc[x%abc.length]).join('');}while(taken.has(code));
+  const {id,createdAt,...data}=c;put('clientes',customerId,{...data,refCode:code,createdAt});return code;};
+ // Cupom pode ser usado agora? Devolve o motivo em texto ou '' se pode. Usos = pedidos distintos não cancelados.
+ const couponProblem=(c,{customerId,courtId,order,value,ignore})=>{
+  if(!c||c.status!=='Ativo')return 'Cupom inválido ou encerrado.';
+  const day=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+  if(c.validFrom&&day<c.validFrom)return 'Este cupom ainda não está valendo.';
+  if(c.validUntil&&day>c.validUntil)return 'Este cupom venceu.';
+  if(c.courtId&&courtId&&c.courtId!==courtId)return 'Este cupom não vale para esta quadra.';
+  if(Number(c.minValue)>0&&value!=null&&Number(value)<Number(c.minValue))return `Cupom válido para reservas a partir de R$ ${Number(c.minValue).toFixed(2).replace('.',',')}.`;
+  const used=rows('agenda').filter(x=>x.id!==ignore&&x.coupon?.code===c.code&&!['Cancelado','Estornado'].includes(x.status)&&(!order||(x.coupon.order||x.id)!==order));
+  if(Number(c.maxUses)>0&&new Set(used.map(x=>x.coupon.order||x.id)).size>=Number(c.maxUses))return 'Este cupom já atingiu o limite de usos.';
+  if(c.perPlayer!=='Sem limite'&&customerId&&used.some(x=>x.customerId===customerId))return 'Você já usou este cupom.';
+  return '';
+ };
+ // Bloqueio de horário (manutenção/evento) que cobre a quadra nessa data e faixa de horário; null se livre.
+ const blockAt=(courtId,date,start,end)=>rows('bloqueios-agenda').find(x=>(!x.courtId||x.courtId===courtId)&&date>=x.date&&date<=(x.until||x.date)&&minutes(start)<minutes(x.end)&&minutes(end)>minutes(x.start))||null;
+ // Remarcar: muda data, quadra e horário mantendo valor, pagamentos e divisão. Mesmas regras de conflito da agenda.
+ function reschedule(id,input,user){
+  return transaction(()=>{
+   const b=get('agenda',id);if(!b)throw fail('Reserva não encontrada.',404);if(['Cancelado','Estornado'].includes(b.status))throw fail('A reserva está cancelada.',409);
+   const date=String(input.date||''),courtId=String(input.courtId||b.courtId),start=String(input.start||'');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw fail('Escolha a nova data.');
+   const length=minutes(b.end)-minutes(b.start),endMin=minutes(start)+length;if(endMin>24*60)throw fail('O horário passa da meia-noite.');
+   const end=String(Math.floor(endMin/60)).padStart(2,'0')+':'+String(endMin%60).padStart(2,'0');
+   if(date===b.date&&courtId===b.courtId&&start===b.start)throw fail('Escolha uma data, quadra ou horário diferente.');
+   const hours=openingHours(rows('horarios'),date);if(hours.closed)throw fail('O centro está fechado neste dia.');
+   if(minutes(start)%30||minutes(start)<minutes(hours.start)||endMin>minutes(hours.end))throw fail('O novo horário deve respeitar o funcionamento e os intervalos de 30 minutos.');
+   const court=get('quadras',courtId);if(!court||court.status!=='Ativo')throw fail('A quadra está inativa.');
+   const linked=new Set([courtId]);for(const x of rows('bloqueios-quadras')){if(x.primaryCourtId===courtId)linked.add(x.secondaryCourtId);if(x.secondaryCourtId===courtId)linked.add(x.primaryCourtId);}
+   if(rows('agenda').some(x=>x.id!==id&&!['Cancelado','Estornado'].includes(x.status)&&linked.has(x.courtId)&&x.date===date&&minutes(start)<minutes(x.end)&&endMin>minutes(x.start)))throw fail('Já existe uma reserva para esta quadra nesse horário.',409);
+   const blocked=blockAt(courtId,date,start,end);if(blocked)throw fail(`Horário bloqueado: ${blocked.kind} · ${blocked.name}.`,409);
+   const from=`${b.date.split('-').reverse().join('/')} ${b.start} (${get('quadras',b.courtId)?.name||'Quadra'})`,stamp=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+   const {id:_,createdAt,...data}=b,tariff=courtId===b.courtId?data.tariffId:'';
+   put('agenda',id,{...data,courtId,date,start,end,tariffId:tariff,rescheduled:[...(b.rescheduled||[]),{from:{date:b.date,start:b.start,courtId:b.courtId},at:new Date().toISOString(),by:user.name||''}].slice(-10),notes:`${b.notes||''}${b.notes?' · ':''}Remarcada de ${from} por ${user.name||'arena'} em ${stamp}`.slice(0,1000),createdAt});
+   audit(user.id,'reschedule','agenda',id);
+   const moved=get('agenda',id);try{onReschedule?.({booking:moved,from:{date:b.date,start:b.start,courtId:b.courtId,court:get('quadras',b.courtId)?.name||''},court:court.name});}catch{}
+   return moved;
+  });
+ }
  const pdvConfig=()=>normalizePdvConfig(JSON.parse(db.prepare("SELECT data FROM settings WHERE key='pdv-config'").get()?.data||'{}'));
  const validate=(key,input,old,ctx={})=>{
   const def=moduleMap[key];if(!def)throw fail('Módulo não encontrado.',404);
@@ -193,7 +251,15 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(hours.closed)throw fail('O centro está fechado neste dia.');
    if(minutes(d.start)%30||minutes(d.end)%30||minutes(d.start)<minutes(hours.start)||minutes(d.end)>minutes(hours.end))throw fail('A reserva deve respeitar o horário de funcionamento e os intervalos de 30 minutos.');
    const court=get('quadras',d.courtId);if(court.status!=='Ativo')throw fail('A quadra está inativa.');
-   if(d.tariffId){const rate=get('tarifas',d.tariffId);if(rate.courtId!==d.courtId)throw fail('A tarifa não pertence à quadra selecionada.');if(rate.status!=='Ativo'||minutes(d.start)<minutes(rate.start)||minutes(d.end)>minutes(rate.end))throw fail('A tarifa não está disponível neste horário.');const pct=Number.isInteger(d.promo?.percent)&&d.promo.percent>0&&d.promo.percent<=70?d.promo.percent:0;d.value=money(rate.value*(minutes(d.end)-minutes(d.start))/60*(100-pct)/100+(d.materials||[]).reduce((n,x)=>n+x.unitValue*x.quantity,0));}
+   if(d.tariffId){const rate=get('tarifas',d.tariffId);if(rate.courtId!==d.courtId)throw fail('A tarifa não pertence à quadra selecionada.');if(rate.status!=='Ativo'||minutes(d.start)<minutes(rate.start)||minutes(d.end)>minutes(rate.end))throw fail('A tarifa não está disponível neste horário.');const pct=Number.isInteger(d.promo?.percent)&&d.promo.percent>0&&d.promo.percent<=70?d.promo.percent:0;d.value=money(rate.value*(minutes(d.end)-minutes(d.start))/60*(100-pct)/100+lightingCents(court,minutes(d.start),minutes(d.end))/100+(d.materials||[]).reduce((n,x)=>n+x.unitValue*x.quantity,0));}
+   // Cupom: só em reservas com tarifa (valor calculado pelo sistema). Regras checadas quando o cupom entra na reserva.
+   if(d.coupon&&typeof d.coupon==='object'&&!Array.isArray(d.coupon)&&d.coupon.code&&d.status!=='Cancelado'){
+    if(!d.tariffId)throw fail('Cupom vale só para reservas com tarifa.');
+    const code=String(d.coupon.code).toUpperCase().trim(),fresh=old?.coupon?.code!==code,c=rows('cupons').find(x=>x.code===code),order=String(d.coupon.order||old?.coupon?.order||'').slice(0,80);
+    if(fresh){const err=couponProblem(c,{customerId:d.customerId,courtId:d.courtId,order,value:d.value,ignore:old?.id});if(err)throw fail(err,409);}
+    const kind=fresh?c.kind:old.coupon.kind,amount=Number(fresh?c.amount:old.coupon.amount),off=money(Math.min(d.value,kind==='Percentual'?d.value*amount/100:amount));
+    d.coupon={code,order,kind,amount,discount:off};d.value=money(d.value-off);
+   }else if(!d.coupon?.code)d.coupon=null;
    // Estoque de materiais: soma o que já está alugado em reservas que se sobrepõem no mesmo dia (quantidade 0 = sem limite).
    if(d.status!=='Cancelado')for(const item of d.materials||[]){const material=get('materiais',item.materialId),stock=Number(material?.quantity)||0;if(!stock)continue;
     const used=rows('agenda').filter(x=>x.id!==old?.id&&x.status!=='Cancelado'&&x.date===d.date&&minutes(d.start)<minutes(x.end)&&minutes(d.end)>minutes(x.start)).reduce((n,x)=>n+((x.materials||[]).find(m=>m.materialId===item.materialId)?.quantity||0),0);
@@ -203,6 +269,31 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(block.secondaryCourtId===d.courtId)linked.add(block.primaryCourtId);
    }
    if(d.status!=='Cancelado'&&rows('agenda').some(x=>x.id!==old?.id&&x.status!=='Cancelado'&&linked.has(x.courtId)&&x.date===d.date&&minutes(d.start)<minutes(x.end)&&minutes(d.end)>minutes(x.start)))throw fail('Já existe uma reserva para esta quadra nesse horário.',409);
+   const blocked=d.status!=='Cancelado'&&blockAt(d.courtId,d.date,d.start,d.end);if(blocked)throw fail(`Horário bloqueado: ${blocked.kind} · ${blocked.name}.`,409);
+  }
+  if(key==='cobrancas-avulso'){
+   if(d.packageId&&!(old&&old.packageId===d.packageId)){const pkg=get('pacotes',d.packageId);if(!pkg||pkg.status!=='Ativo')throw fail('Pacote inativo ou inexistente.');d.packageCredit=money(pkg.credit);if(!Number(input.value))d.value=money(pkg.value);}
+   else d.packageCredit=d.packageId?old.packageCredit:0;
+  }
+  if(key==='cupons'){
+   d.code=String(d.code).toUpperCase().replace(/\s+/g,'');if(!/^[A-Z0-9_-]{3,30}$/.test(d.code))throw fail('Código do cupom: 3 a 30 letras, números, - ou _.');
+   if(rows('cupons').some(x=>x.id!==old?.id&&x.code===d.code))throw fail('Já existe um cupom com este código.',409);
+   if(!(Number(d.amount)>0)||(d.kind==='Percentual'&&Number(d.amount)>100))throw fail(d.kind==='Percentual'?'Desconto: de 1 a 100%.':'Informe o valor do desconto.');
+   if(!Number.isInteger(Number(d.maxUses))||Number(d.maxUses)<0)throw fail('Limite de usos inválido.');
+   if(d.validFrom&&d.validUntil&&d.validUntil<d.validFrom)throw fail('A validade final não pode ser antes da inicial.');
+  }
+  if(key==='quadras'){
+   if(d.capacity!=null&&d.capacity!==''&&Number(d.capacity)!==0&&(!Number.isInteger(Number(d.capacity))||Number(d.capacity)<1||Number(d.capacity)>200))throw fail('Capacidade: informe quantos jogadores cabem (1 a 200).');
+   if(d.lighting==='Sim'&&Number(d.lightFee)>0&&!d.lightFrom)throw fail('Informe a partir de que horas a luz é cobrada.');
+   if(d.lighting!=='Sim'){d.lightFee=0;d.lightFrom='';}
+  }
+  if(key==='bloqueios-agenda'){
+   if(minutes(d.start)>=minutes(d.end))throw fail('O início do bloqueio deve ser antes do fim.');
+   if(d.until&&d.until<d.date)throw fail('A data final não pode ser antes da inicial.');
+   if(d.until&&(Date.parse(d.until)-Date.parse(d.date))/86400000>366)throw fail('Bloqueie no máximo um ano de cada vez.');
+   if(d.courtId&&!get('quadras',d.courtId))throw fail('Quadra não encontrada.');
+   const clash=rows('agenda').filter(x=>!['Cancelado','Estornado'].includes(x.status)&&x.date>=d.date&&x.date<=(d.until||d.date)&&(!d.courtId||x.courtId===d.courtId)&&minutes(d.start)<minutes(x.end)&&minutes(d.end)>minutes(x.start));
+   if(clash.length)throw fail(`Existem ${clash.length} ${clash.length===1?'reserva':'reservas'} neste período (${clash.slice(0,3).map(x=>x.date.split('-').reverse().join('/')+' '+x.start).join(', ')}${clash.length>3?'…':''}). Remarque ou cancele antes de bloquear.`,409);
   }
   if(key==='escolinha'&&d.capacity&&!Number.isInteger(d.capacity))throw fail('Vagas devem ser inteiras.');
   if(key==='matriculas'&&d.status==='Ativo'){
@@ -391,10 +482,14 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(path==='/api/finance/verify'&&req.method==='POST'){if(user.role!=='Administrador')throw fail('Apenas administradores podem validar a integração.',403);json(res,200,await payments.verifyConnection(user.id));return;}
     if(path==='/api/payments/checkout'&&req.method==='POST'){const input=await readBody(req);json(res,201,await payments.createCheckout(input.module,input.recordId,user.id));return;}
     if(path==='/api/payments/reconcile'&&req.method==='POST'){const input=await readBody(req);json(res,200,await payments.reconcile(input.paymentId,user.id));return;}
+    const loyal=path.match(/^\/api\/loyalty\/([a-zA-Z0-9-]{1,80})(\/redeem)?$/);
+    if(loyal){if(!loyal[2]&&req.method==='GET'){if(!get('clientes',loyal[1]))throw fail('Cliente não encontrado.',404);json(res,200,loyalty(loyal[1]));return;}
+     if(loyal[2]&&req.method==='POST'){if(user.role==='Consulta')throw fail('Sem permissão.',403);json(res,200,redeemPoints(loyal[1],user));return;}}
     if(path.startsWith('/api/settings/')&&req.method==='PUT'){
      if(user.role!=='Administrador')throw fail('Apenas administradores podem alterar configurações.',403);
      const key=path.split('/')[3],def=settings.find(x=>x.key===key);if(!def)throw fail('Configuração não encontrada.',404);
      const input=await readBody(req),data={};for(const field of def.fields){const value=String(input[field.key]||'').slice(0,5000);if(field.options&&!(value===''&&field.emptyLabel)&&!field.options.includes(value))throw fail('Opção inválida para '+field.label+'.');data[field.key]=value.trim();}
+     if(key==='fidelidade')try{normalizeLoyalty(data);}catch(e){throw fail(e.message);}
      if(key==='meus-dados')normalizeCompany(data,JSON.parse(db.prepare("SELECT data FROM settings WHERE key='meus-dados'").get()?.data||'{}'));
      db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run(key,JSON.stringify(data));json(res,200,{ok:true});return;
     }
@@ -442,11 +537,11 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      const input=await readBody(req),result=transaction(()=>cash[action[1]](user,input));audit(user.id,'cash_'+action[1],'caixa',result.id);json(res,200,result);return;
     }
     // Reserva: pagamento (resumo e receber no balcão) e cancelamento com devolução/crédito.
-    const bookingAction=path.match(/^\/api\/agenda\/([a-zA-Z0-9-]+)\/(payment|receive|cancel)$/);
+    const bookingAction=path.match(/^\/api\/agenda\/([a-zA-Z0-9-]+)\/(payment|receive|cancel|reschedule)$/);
     if(bookingAction){const[,bookingId,action]=bookingAction;
      if(action==='payment'&&req.method==='GET'){json(res,200,bookings.preview(bookingId));return;}
      if(req.method!=='POST')throw fail('Método inválido.',405);
-     const input=await readBody(req);json(res,200,action==='receive'?bookings.receive(bookingId,input,user):bookings.cancel(bookingId,input,user));return;
+     const input=await readBody(req);json(res,200,action==='reschedule'?reschedule(bookingId,input,user):action==='receive'?bookings.receive(bookingId,input,user):bookings.cancel(bookingId,input,user));return;
     }
     // PDV: pagar só uma parte do pedido aberto (alguém paga o que consumiu). A parte vira um pedido recebido.
     const splitAction=path.match(/^\/api\/pedidos-lanchonete\/([a-zA-Z0-9-]+)\/pagar-parte$/);
@@ -548,7 +643,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);
@@ -559,7 +654,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  });
  let closed=false;const closeResources=()=>{if(!closed){closed=true;db.close();}};
  server.on('close',closeResources);
- server.business={db,rows,get,put,photos,pix,cash,bookings,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),payments,close:closeResources,
+ server.business={db,rows,get,put,photos,pix,cash,bookings,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),couponProblem,loyalty,redeemPoints,referralCode,payments,close:closeResources,
   provisionUser:({id,name,email,role})=>{db.prepare('INSERT INTO users(id,name,email,password,role,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,role=excluded.role').run(id,name,email,'managed',role,new Date().toISOString());return publicUsers().find(x=>x.id===id);}};return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

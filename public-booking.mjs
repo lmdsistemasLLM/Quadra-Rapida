@@ -1,6 +1,6 @@
 import {documentoValido,formatarDocumento,normalizarDocumento} from './document.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {openingHours} from './modules.mjs';
+import {lightingCents,openingHours} from './modules.mjs';
 import {fail} from './platform-security.mjs';
 import {cancellationFor,lastMinuteFor} from './portal-policy.mjs';
 const dayNames=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
@@ -50,13 +50,13 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
   const hours=openingHours(b.rows('horarios'),date),weekday=dayNames[new Date(date+'T12:00:00Z').getUTCDay()];
   if(hours.closed)return [];
   const current=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
-  const bookings=b.rows('agenda').filter(x=>x.date===date&&x.status!=='Cancelado'),blocks=b.rows('bloqueios-quadras');
+  const bookings=b.rows('agenda').filter(x=>x.date===date&&x.status!=='Cancelado'),blocks=b.rows('bloqueios-quadras');const stops=b.rows('bloqueios-agenda').filter(x=>date>=x.date&&date<=(x.until||x.date));
   return b.rows('quadras').filter(c=>c.status==='Ativo'&&c.online==='Sim').map(court=>{
    const linked=new Set([court.id]);for(const block of blocks){if(block.primaryCourtId===court.id)linked.add(block.secondaryCourtId);if(block.secondaryCourtId===court.id)linked.add(block.primaryCourtId);}
    const rates=b.rows('tarifas').filter(rate=>rate.status==='Ativo'&&rate.courtId===court.id&&rate.kind==='Avulsa'&&(!rate.modality||rate.modality==='Avulsa')&&(!rate.days?.length||rate.days.includes(weekday))&&(!rate.duration||rate.duration==='Todas'||{'30 minutos':30,'1 hora':60,'1h30':90,'2 horas':120}[rate.duration]===config.duration));
    const length=config.duration||60,step=length%60===0?60:30,first=step===60?Math.ceil(minutes(hours.start)/60)*60:minutes(hours.start);
-   const slots=[],taken=[];for(let start=first;start+length<=minutes(hours.end);start+=step){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start))){if(rate)taken.push({start:clock(start),end:clock(end)});continue;}if(rate){const full=Math.round(rate.value*(end-start)/60*100),pct=lastMinuteFor(config,date,clock(start));slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:pct?Math.round(full*(100-pct)/100):full,...(pct?{promo:{percent:pct,fullCents:full}}:{})});}}
-   return {id:court.id,photos:b.photos?.list('quadras',court.id)||[],name:court.name,sport:court.sport,covered:court.covered,notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots,taken};
+   const slots=[],taken=[];for(let start=first;start+length<=minutes(hours.end);start+=step){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;if(stops.some(x=>(!x.courtId||x.courtId===court.id)&&start<minutes(x.end)&&end>minutes(x.start)))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start))){if(rate)taken.push({start:clock(start),end:clock(end)});continue;}if(rate){const base=Math.round(rate.value*(end-start)/60*100),light=lightingCents(court,start,end),full=base+light,pct=lastMinuteFor(config,date,clock(start));slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:pct?Math.round(base*(100-pct)/100)+light:full,...(light?{lightCents:light}:{}),...(pct?{promo:{percent:pct,fullCents:full}}:{})});}}
+   return {id:court.id,photos:b.photos?.list('quadras',court.id)||[],name:court.name,sport:court.sport,covered:court.covered,capacity:Number(court.capacity)||null,lighting:court.lighting==='Sim',notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots,taken};
   });
  }
  const overlaps=(a,c)=>minutes(a.start)<minutes(c.end)&&minutes(c.start)<minutes(a.end);
@@ -247,12 +247,16 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
   const free=b.rows('clientes').filter(c=>!taken.has(c.id)&&!String(c.id).startsWith('portal-'));
   return (doc&&free.find(c=>c.document&&normalizarDocumento(c.document)===doc))||(mail&&free.find(c=>String(c.email||'').toLowerCase()===mail))||null;
  }
- function linkCustomer(account){
+ function linkCustomer(account,ref=''){
   let localId='portal-'+account.id;
   if(!b.get('clientes',localId)){
    const found=existingCustomer(account);
    if(found){localId=found.id;const fields=customerFields(account),missing=Object.fromEntries(Object.entries(fields).filter(([k,v])=>k!=='kind'&&v&&!String(found[k]??'').trim()));if(Object.keys(missing).length)b.saveRecord('clientes',{...found,...missing},found.id);}
-   else b.saveRecord('clientes',{...customerFields(account),status:'Ativo'},localId);
+   else{
+    // Indicação: só conta para cliente novo nesta arena, indicado pelo código de outro cliente.
+    const code=String(ref||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12),by=code?b.rows('clientes').find(c=>c.refCode===code):null;
+    b.saveRecord('clientes',{...customerFields(account),status:'Ativo',...(by?{referredBy:by.id}:{})},localId);
+   }
   }
   store.db.prepare('INSERT OR IGNORE INTO customer_links VALUES(?,?,?)').run(tenant.id,account.id,localId);return {local_id:localId};
  }
@@ -303,8 +307,9 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
   const holdUntil=mode==='online'?new Date(Date.now()+pay.holdMinutes*60000).toISOString():null;
   const payNote=mode==='online'?' · Pagamento online pendente':' · Pagamento na arena';
   let link=store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id);
-  if(!link)link=linkCustomer(account);
-  b.transaction(()=>{for(const x of chosen)if(!b.get('agenda',idOf(x.i)))b.saveRecord('agenda',{courtId:x.court.id,customerId:link.local_id,date:x.date,start:x.slot.start,end:x.slot.end,tariffId:x.slot.tariffId,kind:'Avulsa',status:'Pendente',materials:x.i===0?materials:[],...(x.slot.promo?{promo:{percent:x.slot.promo.percent}}:{}),notes:(notes?'Reserva online · '+notes:'Reserva online')+(x.slot.promo?` · Disponível agora −${x.slot.promo.percent}%`:'')+payNote+(many?` · ${x.i+1}/${chosen.length}`:'')},idOf(x.i));});
+  if(!link)link=linkCustomer(account,input.ref);
+  const coupon=typeof input.coupon==='string'?input.coupon.toUpperCase().replace(/\s+/g,'').slice(0,30):'';
+  b.transaction(()=>{for(const x of chosen)if(!b.get('agenda',idOf(x.i)))b.saveRecord('agenda',{courtId:x.court.id,customerId:link.local_id,date:x.date,start:x.slot.start,end:x.slot.end,tariffId:x.slot.tariffId,kind:'Avulsa',status:'Pendente',materials:x.i===0?materials:[],...(x.slot.promo?{promo:{percent:x.slot.promo.percent}}:{}),...(coupon?{coupon:{code:coupon,order:idOf(0)}}:{}),notes:(notes?'Reserva online · '+notes:'Reserva online')+(x.slot.promo?` · Disponível agora −${x.slot.promo.percent}%`:'')+payNote+(many?` · ${x.i+1}/${chosen.length}`:'')},idOf(x.i));});
   for(const x of chosen)store.db.prepare('INSERT OR IGNORE INTO booking_holds(tenant_id,booking_id,mode,hold_until) VALUES(?,?,?,?)').run(tenant.id,idOf(x.i),mode,holdUntil);
   for(const x of chosen)store.db.prepare("UPDATE waitlist SET status='reservado',booking_id=? WHERE tenant_id=? AND account_id=? AND court_id=? AND date=? AND start=? AND status IN ('aguardando','oferecido')").run(idOf(x.i),tenant.id,account.id,x.court.id,x.date,x.slot.start);
   for(const x of chosen){store.db.prepare('INSERT OR IGNORE INTO public_bookings VALUES(?,?,?,?,?)').run(tenant.id,account.id,idOf(x.i),keyOf(x.i),store.now());store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run('booking-'+idOf(x.i),tenant.id,'','Nova reserva online',x.court.name+' · '+x.date+' · '+x.slot.start+'–'+x.slot.end,store.now());}
@@ -349,5 +354,23 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
  }
  // Só fotos de quadras e materiais que aparecem na página de reservas.
  function photo(id){const row=b.photos?.file(id);if(!row||!['quadras','materiais'].includes(row.module))return null;const r=b.get(row.module,row.record_id);if(!r)return null;if(row.module==='quadras'&&(r.status!=='Ativo'||r.online!=='Sim'))return null;if(row.module==='materiais'&&(r.status==='Inativo'||r.online==='Não'))return null;return row;}
- return {provider,paymentReady,pixStatus,photo,releaseExpired,sweep,waitlistOf,waitlistJoin,waitlistLeave,splitStart,splitInvite,splitClaim,splitPay,splitPixStatus,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
+ // Prévia do cupom no carrinho: mesma regra do servidor; o valor final é recalculado ao reservar.
+ function couponQuote(account,input={}){
+  const code=String(input.code||'').toUpperCase().replace(/\s+/g,'').slice(0,30);if(!code)throw fail('Digite o código do cupom.');
+  const items=Array.isArray(input.items)?input.items.slice(0,20):[];if(!items.length)throw fail('Escolha um horário antes de aplicar o cupom.');
+  const c=b.rows('cupons').find(x=>x.code===code),link=account?store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id):null;
+  const byDate=new Map();let discount=0,total=0;
+  for(const item of items){if(!byDate.has(item?.date))byDate.set(item?.date,availability(item?.date,account));const court=byDate.get(item.date).find(x=>x.id===item.courtId),slot=court?.slots.find(x=>x.start===item.start&&x.tariffId===item.tariffId);if(!slot)throw fail('Horário indisponível. Atualize a agenda.',409);
+   const err=b.couponProblem(c,{customerId:link?.local_id,courtId:court.id,order:'',value:slot.amountCents/100});if(err)throw fail(err,409);
+   const off=Math.min(slot.amountCents,c.kind==='Percentual'?Math.round(slot.amountCents*Number(c.amount)/100):Math.round(Number(c.amount)*100));discount+=off;total+=slot.amountCents;}
+  return {code,label:c.kind==='Percentual'?`${Number(c.amount)}% de desconto`:`${brl(Math.round(Number(c.amount)*100))} de desconto por horário`,discountCents:discount,totalCents:total-discount};
+ }
+ // Pontos e indicação do jogador nesta arena.
+ const localOf=account=>store.db.prepare('SELECT local_id FROM customer_links WHERE tenant_id=? AND account_id=?').get(tenant.id,account.id)?.local_id;
+ function loyaltyView(account){
+  const id=localOf(account),data=id&&b.get('clientes',id)?b.loyalty(id):{config:b.loyalty('').config,earned:0,referral:0,spent:0,balance:0,referred:[],canRedeem:false};
+  return {...data,code:id&&b.get('clientes',id)&&data.config.enabled?b.referralCode(id):''};
+ }
+ function loyaltyRedeem(account){const id=localOf(account);if(!id||!b.get('clientes',id))throw fail('Você ainda não tem pontos nesta arena.',409);b.redeemPoints(id,{id:account.id,name:account.name});return loyaltyView(account);}
+ return {loyaltyView,loyaltyRedeem,couponQuote,provider,paymentReady,pixStatus,photo,releaseExpired,sweep,waitlistOf,waitlistJoin,waitlistLeave,splitStart,splitInvite,splitClaim,splitPay,splitPixStatus,availability,rentals,profile,saveProfile,ownBookings,reserve,cancel,checkout,reconcile};
 }

@@ -1098,3 +1098,35 @@ input.switch:focus-visible{outline:3px solid var(--brand-50);outline-offset:2px}
 @media (max-width:520px){.split-box header small{margin-left:0;width:100%}.split-list li button{margin-left:auto}}
 .booking-bar:has(.split-pick){flex-wrap:wrap;border-radius:26px;row-gap:10px}
 @media (max-width:700px){.booking-bar .split-pick{flex:1 0 100%}.booking-bar .split-pick select{flex:1}}
+
+/* Cupom no carrinho */
+.booking-bar .total s{font-size:.6em;color:#9aa3b8;margin-right:6px;font-weight:600}
+.booking-bar:has(.coupon-box){flex-wrap:wrap;border-radius:26px;row-gap:10px}
+.coupon-box{flex:1 0 100%;order:5;color:#fff;font-size:13px}
+.coupon-box summary{cursor:pointer;display:inline-flex;gap:6px;align-items:center;color:var(--accent,var(--volt));font-weight:700;list-style:none}
+.coupon-box summary::-webkit-details-marker{display:none}
+.coupon-form{display:inline-flex;gap:6px;margin-left:10px;vertical-align:middle}
+.coupon-form input{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:7px 10px;width:140px;text-transform:uppercase;font:inherit;font-size:13px}
+.booking-bar .coupon-form button{width:auto;padding:7px 14px;font-size:13px}
+.coupon-on{display:inline-flex;gap:6px;align-items:center;background:rgba(203,242,61,.14);border:1px solid rgba(203,242,61,.4);border-radius:999px;padding:5px 6px 5px 12px}
+.booking-bar .coupon-on button{width:auto;--bg:transparent;--fg:#fff;box-shadow:none;padding:2px 6px}
+.coupon-error{display:block;color:#ffb4b4!important;margin-top:6px}
+@media (max-width:700px){.coupon-form{display:flex;margin:8px 0 0}.coupon-form input{flex:1;width:auto}}
+
+/* Pontos e indicação (jogador) */
+.points-card{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.points-main{display:grid;gap:8px}
+.points-main strong{font-family:var(--display);font-size:40px;line-height:1;color:var(--ink)}
+.points-main strong small{display:inline;font-size:15px;color:var(--text-3);font-weight:600}
+.points-bar{height:10px;border-radius:999px;background:rgba(4,37,79,.08);overflow:hidden}
+.points-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--accent,var(--volt)));border-radius:999px}
+.points-main p{margin:0}.points-main>small,.points-ref small{color:var(--text-3)}
+.points-main button{justify-self:start}
+.points-ref{display:grid;gap:10px;padding:16px;border-radius:16px;background:rgba(4,37,79,.04)}
+.points-ref h3{display:flex;gap:6px;align-items:center;margin:0;font-size:16px}.points-ref p{margin:0}
+.ref-link{display:flex;gap:6px}.ref-link input{flex:1;min-width:0;font-size:13px}
+.points-ref .button{justify-self:start}
+@media (max-width:700px){.points-card{grid-template-columns:1fr}.points-main strong{font-size:32px}}
+
+.booking-bar .coupon-on b{display:inline;overflow:visible;white-space:nowrap;font-size:13px}
+@media (max-width:700px){.coupon-on{border-radius:14px;flex-wrap:wrap;font-size:12.5px}}

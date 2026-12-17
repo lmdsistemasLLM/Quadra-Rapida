@@ -15,7 +15,8 @@ export const FEATURES=[
  {key:'socios',label:'Sócios',description:'Sócios e cobranças mensais',icon:'users-three',routes:['socios','cobrancas-socios','planos-socios'],records:['socios','cobrancas-socios','planos-socios'],api:[/^\/api\/memberships(\/|$)/]},
  {key:'financeiro',label:'Financeiro completo',description:'Lançamentos, contas bancárias, cobranças avulsas',icon:'chart-line-up',
   routes:['fluxo-de-caixa','resumo-cobrancas','movimentacoes-financeiras','lancamentos','contas-bancarias','categorias-financeiro','contatos-financeiro','cobrancas-avulso','transacoes-financeiras'],records:['lancamentos','contas-bancarias','categorias-financeiro','contatos-financeiro','cobrancas-avulso']},
- {key:'relatorios',label:'Relatórios',description:'Relatórios em planilha',icon:'file-text',group:'Relatórios',routes:['relatorios','arquivos-gerados'],api:[/^\/api\/reports(\/|$)/]},
+ {key:'promocoes',label:'Promoções',description:'Cupons, pacotes de crédito, pontos e indicação',icon:'ticket',group:'Promoções',routes:['cupons','pacotes','fidelidade'],records:['cupons','pacotes'],api:[/^\/api\/loyalty(\/|$)/]},
+ {key:'relatorios',label:'Relatórios',description:'Relatórios em planilha',icon:'file-text',group:'Relatórios',routes:['resultados','relatorios','arquivos-gerados'],api:[/^\/api\/reports(\/|$)/]},
  {key:'importar-clientes',label:'Importar clientes',description:'Trazer clientes de outros sistemas',icon:'identification-card',api:[/^\/api\/customers\/import$/]},
 ];
 export const featureMap=Object.fromEntries(FEATURES.map(x=>[x.key,x]));
