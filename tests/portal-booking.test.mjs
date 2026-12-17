@@ -232,3 +232,35 @@ test('lista de espera: avisa o primeiro, guarda o horário pelo prazo e passa pa
  assert.ok((await a.request(f.portal+'/availability?date='+date)).data.courts[0].slots.some(x=>x.start===slot.start));
  await f.save({waitlist:{enabled:false,minutes:30}});assert.equal((await a.request(f.portal+'/waitlist',{date,courtId:slot.courtId,start:slot.start})).status,409,'desligada pela arena');
 });
+
+test('bloqueios de horário e remarcação pela arena',async t=>{
+ const f=await fixture(t),date=day(5);
+ const courts=(await f.player.request(f.portal+'/availability?date='+date)).data.courts,[q1,q2]=courts;
+ const block=await f.owner.request(f.app+'/records/bloqueios-agenda',{courtId:q1.id,name:'Troca da areia',kind:'Manutenção',date,start:'10:00',end:'12:00'});assert.equal(block.status,201,JSON.stringify(block.data));
+ const after=(await f.player.request(f.portal+'/availability?date='+date)).data.courts;
+ assert.ok(!after[0].slots.some(s=>['10:00','11:00'].includes(s.start)),'some da página de reservas');assert.ok(!after[0].taken.some(s=>s.start==='10:00'),'bloqueio não entra na lista de espera');
+ assert.ok(after[1].slots.some(s=>s.start==='10:00'),'outra quadra segue livre');
+ const cli=(await f.owner.request(f.app+'/records/clientes',{name:'Cliente Balcão',kind:'Pessoa física',status:'Ativo'})).data;
+ const over=await f.owner.request(f.app+'/records/agenda',{courtId:q1.id,customerId:cli.id,date,start:'10:30',end:'11:30',kind:'Avulsa',status:'Pendente',value:100});assert.equal(over.status,409,JSON.stringify(over.data));assert.match(over.data.error,/bloqueado/);
+ // Bloqueio por cima de reserva existente é recusado.
+ const [slot]=await pick(f,day(6),1);const booking=(await f.player.request(f.portal+'/bookings',{...slot,idempotencyKey:randomUUID()})).data;
+ const clash=await f.owner.request(f.app+'/records/bloqueios-agenda',{name:'Torneio',kind:'Torneio',date:day(6),until:day(7),start:'06:00',end:'23:00'});assert.equal(clash.status,409);assert.match(clash.data.error,/1 reserva/);
+ // Remarcar: mantém valor, muda data/quadra/horário e avisa o jogador.
+ const moved=await f.owner.request(f.app+'/agenda/'+booking.id+'/reschedule',{date:day(7),courtId:q2.id,start:'15:00'});assert.equal(moved.status,200,JSON.stringify(moved.data));
+ assert.equal(moved.data.date,day(7));assert.equal(moved.data.courtId,q2.id);assert.equal(moved.data.start,'15:00');assert.equal(moved.data.end,'16:00');assert.equal(moved.data.value,100);assert.equal(moved.data.rescheduled.length,1);
+ assert.ok(f.store.db.prepare("SELECT 1 FROM notifications WHERE account_id<>'' AND title='Sua reserva foi remarcada'").get(),'jogador avisado');
+ assert.ok((await f.player.request(f.portal+'/availability?date='+day(6))).data.courts[0].slots.some(s=>s.start===slot.start),'horário antigo liberado');
+ const [other]=await pick(f,day(8),1);await f.player.request(f.portal+'/bookings',{...other,idempotencyKey:randomUUID()});
+ assert.equal((await f.owner.request(f.app+'/agenda/'+booking.id+'/reschedule',{date:day(8),courtId:other.courtId,start:other.start})).status,409,'não remarca em cima de outra reserva');
+ assert.equal((await f.owner.request(f.app+'/agenda/'+booking.id+'/reschedule',{date,courtId:q1.id,start:'11:00'})).status,409,'nem em horário bloqueado');
+});
+
+test('iluminação: taxa por hora somada depois do horário da luz, no portal e na reserva',async t=>{
+ const f=await fixture(t),date=day(9),b=f.engine.business;
+ const court=b.rows('quadras')[0];const {id,createdAt,...data}=court;
+ assert.equal((await f.owner.request(f.app+'/records/quadras/'+id,{...data,lighting:'Sim',lightFee:20,lightFrom:''},'PUT')).status,400,'exige horário da luz');
+ assert.equal((await f.owner.request(f.app+'/records/quadras/'+id,{...data,lighting:'Sim',lightFee:20,lightFrom:'18:30',capacity:4},'PUT')).status,200);
+ const c=(await f.player.request(f.portal+'/availability?date='+date)).data.courts.find(x=>x.id===id);assert.equal(c.lighting,true);assert.equal(c.capacity,4);
+ const at=s=>c.slots.find(x=>x.start===s);assert.equal(at('17:00').amountCents,10000);assert.equal(at('18:00').amountCents,11000,'meia hora de luz');assert.equal(at('19:00').amountCents,12000);
+ const s=at('19:00'),booking=(await f.player.request(f.portal+'/bookings',{date,courtId:id,start:s.start,tariffId:s.tariffId,idempotencyKey:randomUUID()})).data;assert.equal(booking.value,120);
+});

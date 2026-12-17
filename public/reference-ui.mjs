@@ -61,6 +61,11 @@ export const navigation=[
             "label": "Cobranças Agenda",
             "route": "cobrancas-agenda",
             "icon": ""
+          },
+          {
+            "label": "Bloqueios de Horário",
+            "route": "bloqueios-agenda",
+            "icon": ""
           }
         ]
       }
@@ -469,6 +474,12 @@ export const pageProfiles={
     "description": "",
     "actions": [],
     "icon": "fas fa-calendar-days"
+  },
+  "bloqueios-agenda": {
+    "title": "Bloqueios de Horário",
+    "description": "Manutenção, eventos e torneios: o horário some da agenda e da página de reservas.",
+    "actions": [],
+    "icon": "fas fa-ban"
   },
   "cobrancas-agenda": {
     "title": "Cobranças Agenda",

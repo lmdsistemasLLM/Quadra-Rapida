@@ -1,6 +1,6 @@
 import {documentoValido,formatarDocumento,normalizarDocumento} from './document.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {openingHours} from './modules.mjs';
+import {lightingCents,openingHours} from './modules.mjs';
 import {fail} from './platform-security.mjs';
 import {cancellationFor,lastMinuteFor} from './portal-policy.mjs';
 const dayNames=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
@@ -50,13 +50,13 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
   const hours=openingHours(b.rows('horarios'),date),weekday=dayNames[new Date(date+'T12:00:00Z').getUTCDay()];
   if(hours.closed)return [];
   const current=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
-  const bookings=b.rows('agenda').filter(x=>x.date===date&&x.status!=='Cancelado'),blocks=b.rows('bloqueios-quadras');
+  const bookings=b.rows('agenda').filter(x=>x.date===date&&x.status!=='Cancelado'),blocks=b.rows('bloqueios-quadras');const stops=b.rows('bloqueios-agenda').filter(x=>date>=x.date&&date<=(x.until||x.date));
   return b.rows('quadras').filter(c=>c.status==='Ativo'&&c.online==='Sim').map(court=>{
    const linked=new Set([court.id]);for(const block of blocks){if(block.primaryCourtId===court.id)linked.add(block.secondaryCourtId);if(block.secondaryCourtId===court.id)linked.add(block.primaryCourtId);}
    const rates=b.rows('tarifas').filter(rate=>rate.status==='Ativo'&&rate.courtId===court.id&&rate.kind==='Avulsa'&&(!rate.modality||rate.modality==='Avulsa')&&(!rate.days?.length||rate.days.includes(weekday))&&(!rate.duration||rate.duration==='Todas'||{'30 minutos':30,'1 hora':60,'1h30':90,'2 horas':120}[rate.duration]===config.duration));
    const length=config.duration||60,step=length%60===0?60:30,first=step===60?Math.ceil(minutes(hours.start)/60)*60:minutes(hours.start);
-   const slots=[],taken=[];for(let start=first;start+length<=minutes(hours.end);start+=step){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start))){if(rate)taken.push({start:clock(start),end:clock(end)});continue;}if(rate){const full=Math.round(rate.value*(end-start)/60*100),pct=lastMinuteFor(config,date,clock(start));slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:pct?Math.round(full*(100-pct)/100):full,...(pct?{promo:{percent:pct,fullCents:full}}:{})});}}
-   return {id:court.id,photos:b.photos?.list('quadras',court.id)||[],name:court.name,sport:court.sport,covered:court.covered,notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots,taken};
+   const slots=[],taken=[];for(let start=first;start+length<=minutes(hours.end);start+=step){const end=start+(config.duration||60);if(date===today()&&start<=minutes(current))continue;if(stops.some(x=>(!x.courtId||x.courtId===court.id)&&start<minutes(x.end)&&end>minutes(x.start)))continue;const rate=rates.filter(row=>start>=minutes(row.start)&&end<=minutes(row.end)&&Number(row.value)>0).sort((a,b)=>a.id.localeCompare(b.id))[0];if(bookings.some(row=>linked.has(row.courtId)&&start<minutes(row.end)&&end>minutes(row.start))){if(rate)taken.push({start:clock(start),end:clock(end)});continue;}if(rate){const base=Math.round(rate.value*(end-start)/60*100),light=lightingCents(court,start,end),full=base+light,pct=lastMinuteFor(config,date,clock(start));slots.push({start:clock(start),end:clock(end),tariffId:rate.id,amountCents:pct?Math.round(base*(100-pct)/100)+light:full,...(light?{lightCents:light}:{}),...(pct?{promo:{percent:pct,fullCents:full}}:{})});}}
+   return {id:court.id,photos:b.photos?.list('quadras',court.id)||[],name:court.name,sport:court.sport,covered:court.covered,capacity:Number(court.capacity)||null,lighting:court.lighting==='Sim',notes:court.notes||'',showNotes:court.showNotes==='Sim',notesTitle:court.notesTitle||'Observações',notesRequired:court.notesRequired==='Sim',linked:[...linked],slots,taken};
   });
  }
  const overlaps=(a,c)=>minutes(a.start)<minutes(c.end)&&minutes(c.start)<minutes(a.end);
