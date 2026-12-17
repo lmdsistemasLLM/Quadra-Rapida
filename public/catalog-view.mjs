@@ -125,7 +125,7 @@ ${p.groups.length?p.groups.map((id,i)=>{const g=get('grupos-complementos',id);if
   // A foto carrega depois: atualiza a prévia quando aparecer.
   if(photoBox)new MutationObserver(preview).observe(photoBox,{childList:true,subtree:true});
  }
- function productPage(row){return pageHeader('produtos-lanchonete',row.id?'Alterar produto':'Cadastro de Produto')+'<div id="cv-product" class="cv-page"></div>';}
+ function productPage(row){return pageHeader('produtos-lanchonete',row.id?'Editar produto':'Novo produto')+'<div id="cv-product" class="cv-page"></div>';}
  return{
   render(view,route,mode,id){
    if(!canEdit()){view.innerHTML=pageHeader(route)+'<div class="notice">Seu acesso permite apenas consulta.</div>';return;}
