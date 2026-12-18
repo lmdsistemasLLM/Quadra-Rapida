@@ -670,7 +670,7 @@ body:not(.is-portal) .portal{--accent:var(--volt)}
  .court-item .num{position:absolute;right:12px;top:12px;width:32px;height:32px}
  .hour-row{grid-template-columns:1fr 1fr}.hour-row .toggle{grid-column:1/-1}
  .wizard-card{padding:20px 16px;border-radius:var(--r-lg)}
- .card{padding:18px}
+ .card{padding:18px}.card.access-card{padding:0}.access-card .pitch{padding:24px 20px}.access-card .forms{padding:22px 20px}
  .summary div{grid-template-columns:1fr;gap:2px}
  .kv{grid-template-columns:1fr}
  .scoreboard{grid-template-columns:repeat(2,minmax(0,1fr))}
