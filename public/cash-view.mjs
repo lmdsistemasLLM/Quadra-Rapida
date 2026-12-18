@@ -8,7 +8,7 @@ const num=v=>{const n=Number(String(v??'').replace(/[R$\s]/g,'').replace(/\.(?=\
 const CHARGE_KIND={'cobrancas-socios':['users-three','Mensalidade de sócio'],'cobrancas-avulso':['receipt','Cobrança avulsa'],'mensalidades-aulas':['graduation-cap','Mensalidade de aulas'],'cobrancas-aulas':['graduation-cap','Cobrança de aulas']};
 const short=m=>({'Cartão de débito':'Débito','Cartão de crédito':'Crédito'})[m]||m;
 
-export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,canEdit,pageHeader}){
+export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,canEdit,pageHeader,printUI}){
  const brl=c=>money((Number(c)||0)/100);
  const when=iso=>iso?new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
  const hour=iso=>iso?new Date(iso).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}):'';
@@ -24,12 +24,18 @@ export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,ca
   if(!dialog.open)dialog.showModal();return dialog;
  }
  const head=(icon,title,sub,tone='',chip='')=>`<div class="cx-head"><span class="cx-ico ${tone}">${ph(icon)}</span><div class="cx-head-text"><h2>${title}</h2>${sub?`<p>${sub}</p>`:''}</div>${chip}<button type="button" class="cx-x" data-close aria-label="Fechar">${ph('x')}</button></div>`;
+ // Recibos e fechamento: o HTML simples (p, hr, tabela de duas colunas) vira um documento de impressão.
+ // Com robô, sai direto na térmica; sem robô, abre a impressão do navegador.
  function printHtml(title,body){
-  const co=state.settings?.['meus-dados']||{};
-  const html=`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:80mm auto;margin:4mm}body{font:12px/1.4 monospace;width:72mm;margin:0 auto;color:#000}h1{font-size:14px;text-align:center;margin:0}p{margin:2px 0;text-align:center}table{width:100%;border-collapse:collapse;margin:6px 0}td{padding:2px 0;vertical-align:top}td+td{text-align:right;white-space:nowrap;padding-left:6px}hr{border:0;border-top:1px dashed #000}.t td{font-weight:bold}</style></head><body><h1>${esc(co.name||'')}</h1>${co.document?`<p>${esc(co.document)}</p>`:''}<p>${esc(new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))}</p><p><b>${esc(title)}</b></p><hr>${body}</body></html>`;
-  const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';document.body.append(frame);
-  frame.contentDocument.open();frame.contentDocument.write(html);frame.contentDocument.close();
-  setTimeout(()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch{toast('Não foi possível abrir a impressão.',true);}setTimeout(()=>frame.remove(),60000);},150);
+  const co=state.settings?.['meus-dados']||{},lines=[{t:'center',v:co.name||'',b:true},...(co.document?[{t:'center',v:co.document}]:[]),{t:'center',v:new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})},{t:'center',v:title,b:true},{t:'rule'}];
+  const root=new DOMParser().parseFromString(`<div>${body}</div>`,'text/html').body.firstChild,text=n=>n.textContent.replace(/\s+/g,' ').trim();
+  for(const n of root.children){
+   if(n.tagName==='HR'){lines.push({t:'rule'});continue;}
+   if(n.tagName==='TABLE'){for(const tr of n.querySelectorAll('tr')){const td=tr.querySelectorAll('td');lines.push(td.length>1?{t:'pair',l:text(td[0]),r:text(td[1]),...(tr.classList.contains('t')?{b:true}:{})}:{t:'text',v:text(tr)});}continue;}
+   const v=text(n);if(v)lines.push({t:'center',v,...(n.querySelector('b')?{b:true}:{})});
+  }
+  const doc={title,lines:lines.filter(x=>x.t!=='center'||x.v)};
+  if(printUI)printUI.printDoc(doc);else import('/print-view.mjs').then(m=>m.browserPrint(doc));
  }
 
  // ---------- Abrir caixa (também chamado pela agenda e pelo PDV) ----------

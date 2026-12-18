@@ -44,7 +44,7 @@ function normalizeCompany(data,old={}){
  if(data.city){if(!data.state)throw fail('Escolha a UF da cidade.');const city=findCity(data.state,data.city);if(!city)throw fail(`Cidade não encontrada em ${data.state}. Confira o nome do município.`);data.city=city.name;}
  return data;
 }
-export async function createApp({databasePath=join(root,'data','quadrafacil.sqlite'),secureCookies=process.env.NODE_ENV==='production',operationalMode=process.env.QF_MODE==='operational',paymentOptions={},managedAuth=null,managedUsers=null,features=()=>({}),cancelPolicy=()=>null,onlineRefund=null,onReschedule=null,onBookingEvent=null}={}){
+export async function createApp({databasePath=join(root,'data','quadrafacil.sqlite'),secureCookies=process.env.NODE_ENV==='production',operationalMode=process.env.QF_MODE==='operational',paymentOptions={},managedAuth=null,managedUsers=null,features=()=>({}),cancelPolicy=()=>null,onlineRefund=null,onReschedule=null,onBookingEvent=null,onOrderItems=null}={}){
  if(databasePath!==':memory:')await mkdir(dirname(databasePath),{recursive:true});
  const db=new DatabaseSync(databasePath);db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
  db.exec(`CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,module TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT);CREATE INDEX IF NOT EXISTS records_module ON records(module,deleted_at);CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL);CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,time TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,module TEXT NOT NULL,record_id TEXT NOT NULL);`);
@@ -379,6 +379,12 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   put(key,id,{...d,createdAt:old?.createdAt});if(!onlineLocked)syncLedger(key,id,d);
   if(key==='agenda'&&ctx?.user&&old&&!['Cancelado','Estornado'].includes(old.status)&&d.status==='Cancelado')try{onBookingEvent?.('cancelled',{...d,id},{});}catch{}
   if(key==='pedidos-lanchonete')for(const tableId of new Set([d.tableId,old?.tableId].filter(Boolean)))syncTable(tableId);
+  // Itens novos com setor de preparo (cozinha, bar) viram via de preparo. Parte paga separada não imprime de novo.
+  if(key==='pedidos-lanchonete'&&d.status!=='Cancelado'&&!ctx.splitFrom){
+   const before=x=>old&&old.status!=='Cancelado'?(old.items.find(y=>y.id===x.id)?.quantity||0):0;
+   const added=d.items.map(x=>({...x,quantity:x.quantity-before(x),sector:get('produtos-lanchonete',x.productId)?.sector||'Nenhum'})).filter(x=>x.quantity>0&&x.sector!=='Nenhum');
+   if(added.length)try{onOrderItems?.({...d,id,tableName:d.tableId?get('mesas-lanchonete',d.tableId)?.name||'':''},added,ctx.user?.name||'');}catch{}
+  }
   return{id,...d};
  };
  // Pagar parte: tira as quantidades escolhidas do pedido aberto e grava um pedido "Recebido" com elas.
@@ -645,7 +651,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);
