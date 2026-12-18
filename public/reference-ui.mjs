@@ -281,6 +281,11 @@ export const navigation=[
         "icon": ""
       },
       {
+        "label": "Impressão",
+        "route": "impressao",
+        "icon": ""
+      },
+      {
         "label": "Configurações de Pagamento",
         "route": "financeiro-config",
         "icon": ""
@@ -866,6 +871,12 @@ export const pageProfiles={
     "description": "Pontos por reserva paga e por amigo indicado, trocados por crédito na arena.",
     "actions": [],
     "icon": "fas fa-star"
+  },
+  "impressao": {
+    "title": "Impressão",
+    "description": "Robô de impressão, impressora de cada destino (balcão, cozinha, bar) e últimas vias impressas.",
+    "actions": [],
+    "icon": "fas fa-print"
   },
   "avaliacoes": {
     "title": "Avaliações",

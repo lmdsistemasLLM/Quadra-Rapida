@@ -10,6 +10,7 @@ import {customerCard} from '/customer-card.mjs';
 import {createImportUI} from '/import-view.mjs';
 import {createCatalogUI} from '/catalog-view.mjs';
 import {createCashUI} from '/cash-view.mjs';
+import {createPrintUI} from '/print-view.mjs';
 import {hiddenRoute} from '/features.mjs';
 import {createResultsUI} from '/results-view.mjs';
 import {loyaltyConfig,loyaltyOf,loyaltyRanking} from '/loyalty.mjs';
@@ -78,12 +79,12 @@ function render(){
  if(state.restoreDraft?.modal)edit(state.restoreDraft.key,{},'dialog');
 }
 setInterval(()=>{const node=document.querySelector('#clock-time');if(node)node.textContent=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}).replaceAll(':',' : ');},1000);
-let pdvUI,importUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after)})).page(),bind:()=>pdvUI.bind()};
+let pdvUI,importUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after),printUI})).page(),bind:()=>pdvUI.bind()};
 // Pedido aberto: "alterar" abre direto no PDV com o pedido carregado.
 let pdvPending='';
 const openInPdv=id=>{pdvPending=id;if(state.route==='pedidos-lanchonete'&&state.view==='pdv')renderView();else go('pedidos-lanchonete/pdv');};
 let resultsUI;const results=()=>resultsUI||=createResultsUI({state,esc,money,icon,pageHeader,today,arenaName:state.settings?.['meus-dados']?.name||''});
-const cash=()=>cashUI||=createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,canEdit,pageHeader});
+const cash=()=>cashUI||=createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,canEdit,pageHeader,printUI});
 function pageHeader(key,title,actions){
  const profile=pageProfiles[key]||{};const list=actions??(['cadastrar','editar'].includes(state.view)?profile.createActions:null)??profile.actions??[];
  return `<header class="page-header-card"><div class="page-header-info"><span class="page-header-icon">${icon(profile.icon)}</span><div class="page-header-text"><h1>${esc(title||profile.title||moduleMap[key]?.title||routeLabel(key))}</h1>${profile.description?`<p>${esc(profile.description)}</p>`:''}</div></div><div class="page-header-actions">${list.filter(a=>canEdit()||!['Cadastrar','Importação','Abrir PDV'].includes(a.label)).map(a=>`<a class="page-header-btn ${a.primary?'page-header-btn-primary':''}" href="#${esc(a.route)}" data-page-action="${esc(a.label)}">${icon(a.icon)}${esc(a.label)}</a>`).join('')}</div></header>`;
@@ -561,5 +562,6 @@ document.addEventListener('click',e=>{if(!e.target.closest('.navitem')&&window.m
 // Se outro diálogo já abriu no lugar (ex.: abrir o caixa e voltar para a reserva), não apaga o novo conteúdo.
 dialog.addEventListener('close',()=>{if(dialog.open)return;dialog.innerHTML='';dialog.className='';});
 const financeUI=createFinanceUI({state,api,refresh,toast,esc,money,icon,dialog,go,all,get,pageHeader,canEdit});
-const tenantUI=createTenantUI({api,esc,toast,pageHeader,state,financeUI});
+const printUI=createPrintUI({api,esc,toast,pageHeader,state});
+const tenantUI=createTenantUI({api,esc,toast,pageHeader,state,financeUI,printUI});
 try{const session=await api('/session');state.managed=!!session.managed;state.user=session.user;state.csrf=session.csrf;state.operationalMode=session.operationalMode;if(state.user){if(state.managed){const info=await api('/tenant').catch(()=>({}));state.demo=info.demo||null;state.features=info.features||{};}await refresh();render();}else if(tenantPrefix)location.replace('/entrar');else login(session.needsSetup);}catch(e){if(tenantPrefix&&e.status===401)location.replace('/entrar');else{app.innerHTML='<div class="loading">'+esc(e.message)+'<p><a href="/conta">Minhas empresas e assinatura</a></p></div>';toast(e.message,true);}}

@@ -16,6 +16,9 @@ import {LICENSE_SYNC_PATH} from './license-control.mjs';
 import {DEMO_INPUT,topUpDemo,seedDemoContent,demoPortal,demoImage} from './demo-arena.mjs';
 import {newLeadMail} from './mail-templates.mjs';
 import {createReviews} from './reviews.mjs';
+import {createPrinting} from './printing.mjs';
+import {prepDoc,orderLabel,sectorRoute,testDoc,PRINT_ROUTES} from './print-doc.mjs';
+import {makeZip} from './zip.mjs';
 import {FEATURES,blockedFeature,featureOn} from './features.mjs';
 import {fail,readJSON,json,secureHeaders,assertOrigin} from './platform-security.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -31,6 +34,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
  const localUrl=()=>{const address=server?.address();return address&&typeof address==='object'&&['127.0.0.1','::1'].includes(address.address)?`http://${address.address==='::1'?'[::1]':address.address}:${address.port}`:'';};
  const store=await createPlatformStore({dataDirectory,publicUrl,localUrl,encryptionKey,fetchImpl,smtpFactory,secureCookies,requireEmailVerification,licenseSyncToken,allowManualAccess:mode==='test'}),{db,integrations,licenses}=store;
  const reviews=createReviews(store.db,()=>store.now());
+ const printing=createPrinting(store.db,()=>store.now());
  const engines=new Map(),trusted=new WeakMap(),onboarding=createOnboarding({db});
  // Clima: cidade da arena (Meus Dados da gestão; sem ela, a do cadastro inicial) e previsão do Open-Meteo.
  const weather=createWeather({db,fetchImpl:weatherFetch});
@@ -60,6 +64,9 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
   if(r.changes&&a?.email&&!t?.is_demo)try{playerMail(a.email,`${t.name}: ${title}`,`${text}\n\n${String(publicUrl||'').replace(/\/$/,'')}/reservar/${t.slug}`);}catch{}};
  const staffAlert=(scope,id,title,text)=>db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run(id,scope,'',title,text,store.now());
  // Pagamento confirmado e cancelamento feito pela arena: avisa quem reservou online e quem tem parte da divisão.
+ // Itens novos de um pedido viram uma via por setor (cozinha, bar). Sem robô configurado, nada entra na fila.
+ const orderPrint=scope=>(order,added,by)=>{const t=store.tenant(scope);if(!t)return;const label=orderLabel(order,order.tableName),at=store.now();
+  for(const sector of [...new Set(added.map(x=>x.sector))]){const items=added.filter(x=>x.sector===sector);printing.enqueue(scope,{key:`preparo-${order.id}-${sector}-${at}-${items.map(x=>x.id+':'+x.quantity).join(',')}`,route:sectorRoute(sector),by,doc:prepDoc({arena:t.name,sector,label,items,by,at})});}};
  const bookingEvent=scope=>(type,booking,extra={})=>{
   const day=d=>String(d||'').split('-').reverse().slice(0,2).join('/');
   if(type==='paid'&&extra.module==='cotas-reserva'){if(booking.accountId)tellPlayer(scope,'paid-'+booking.id,booking.accountId,'Pagamento confirmado',`Recebemos ${Number(booking.value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} da sua parte: ${booking.name||'reserva'}.`);return;}
@@ -79,7 +86,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
  const refundExpense=(e,row)=>{const booking=refundBooking(e,row.booking_id),court=e.business.get('quadras',booking?.courtId)?.name||'Quadra';e.business.saveRecord('lancamentos',{name:`Reembolso de reserva · ${court} · ${booking?.date||''} ${booking?.start||''}`.trim(),kind:'Despesa',value:row.amount_cents/100,date:new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}),status:'Recebido',notes:`Reembolso de ${row.percent}% solicitado pelo cliente${row.note?' · '+row.note:''}`},'refund-'+row.id);};
  const mpRefunds=createMpRefunds({store,engine:t=>engine(t),expense:refundExpense});
  const paymentOptions=scope=>({fetchImpl,onLatePayment:latePayment(scope),pixConfig:()=>({...integrations.get(scope,'pixpdv'),publicUrl}),config:()=>integrations.paymentConfig(scope,scope==='platform'?'/api/platform/webhooks/mercadopago':'/app/'+store.tenant(scope).slug+'/api/webhooks/mercadopago',scope==='platform'?'/conta?checkout=return':'/reservar/'+store.tenant(scope).slug+'?checkout=return')});
- async function engine(t){if(!engines.has(t.id)){const task=createApp({databasePath:join(dataDirectory,'tenants',t.id+'.sqlite'),operationalMode:mode==='production',paymentOptions:paymentOptions(t.id),managedAuth:async req=>trusted.get(req),managedUsers:()=>store.listMembers(t).filter(member=>member.active),features:()=>store.features(t.id),cancelPolicy:()=>store.portal(store.tenant(t.id)||t).cancel,onlineRefund:onlineRefund(t.id),onReschedule:rescheduled(t.id),onBookingEvent:bookingEvent(t.id)});engines.set(t.id,task.then(e=>{seedCompanyData(t,e);return e;}));task.catch(()=>engines.delete(t.id));}return engines.get(t.id);}
+ async function engine(t){if(!engines.has(t.id)){const task=createApp({databasePath:join(dataDirectory,'tenants',t.id+'.sqlite'),operationalMode:mode==='production',paymentOptions:paymentOptions(t.id),managedAuth:async req=>trusted.get(req),managedUsers:()=>store.listMembers(t).filter(member=>member.active),features:()=>store.features(t.id),cancelPolicy:()=>store.portal(store.tenant(t.id)||t).cancel,onlineRefund:onlineRefund(t.id),onReschedule:rescheduled(t.id),onBookingEvent:bookingEvent(t.id),onOrderItems:orderPrint(t.id)});engines.set(t.id,task.then(e=>{seedCompanyData(t,e);return e;}));task.catch(()=>engines.delete(t.id));}return engines.get(t.id);}
  // Meus Dados da arena começam com o que o dono informou no cadastro em etapas (só quando ainda estão vazios).
  function seedCompanyData(t,e){try{const db=e.business.db,current=JSON.parse(db.prepare("SELECT data FROM settings WHERE key='meus-dados'").get()?.data||'{}');if(current.document&&current.zip)return;const p=onboarding.profile(t.id),owner=store.accountById(t.owner_id);const phone=p?.phone?'('+p.phone.slice(0,2)+') '+p.phone.slice(2,-4)+'-'+p.phone.slice(-4):'';const seed={name:t.name,document:p?.document?formatarDocumento(p.document):'',email:owner?.email||'',phone,zip:p?.cep?p.cep.slice(0,5)+'-'+p.cep.slice(5):'',address:p?.street||'',number:p?.number||'',complement:p?.complement||'',district:p?.district||'',city:p?.city||'',state:p?.state||''};db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('meus-dados',JSON.stringify(Object.fromEntries(Object.entries(seed).map(([k,v])=>[k,current[k]||v]))));}catch{}}
  const licenseInfo=t=>{const l=licenses.forCnpj(t.cnpj);return l?{status:l.status,ativo:!!l.ativo,validade:l.validade,empresa:l.empresa,nomeFantasia:l.nome_fantasia,updatedAt:l.updated_at,resellerId:l.reseller_id||null,resellerName:l.reseller_name||null}:null;};
@@ -107,7 +114,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
  function resellerSummary(){const tenants=tenantSummary(),members=store.resellerMembers();return licenses.resellers().map(r=>{const docs=new Set(r.documents),arenas=tenants.filter(t=>t.cnpj&&docs.has(t.cnpj)&&t.license?.resellerId===r.id);return {id:r.id,name:r.name,licenses:r.documents.length,activeLicenses:r.activeDocuments.length,arenas:arenas.map(t=>({id:t.id,name:t.name,accessible:!!t.accessible})),members:members.filter(m=>m.reseller_id===r.id).map(({reseller_id,...m})=>m)};});}
  function resellerArenas(resellerId){return tenantSummary().filter(t=>t.license?.resellerId===resellerId).map(t=>({id:t.id,name:t.name,slug:t.slug,city:t.profile?[t.profile.city,t.profile.state].filter(Boolean).join('/'):'',courts:t.profile?.courts??null,owner:t.owner_name,ownerEmail:t.owner_email,cnpj:t.cnpj,accessible:!!t.accessible,blocked:t.access_mode==='disabled',license:t.license,portalPublished:t.portal_published,createdAt:t.created_at}));}
  const invalidateMerchant=(business)=>{const old=JSON.parse(business.db.prepare("SELECT data FROM settings WHERE key='financeiro'").get()?.data||'{}');delete old.merchantId;delete old.verifiedEnvironment;delete old.verifiedAt;business.db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('financeiro',JSON.stringify(old));};
- async function serveFile(req,res,path,status=200){const shared=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs']);const filename=shared.has(path)?join(root,path.slice(1)):join(root,'public',path.slice(1));if(!shared.has(path)&&!isWithinDirectory(join(root,'public'),filename))throw fail('Arquivo não encontrado.',404);const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.ico':'image/x-icon'};if(!types[extname(filename)])throw fail('Arquivo não encontrado.',404);let bytes;try{bytes=await readFile(filename);}catch{throw fail('Arquivo não encontrado.',404);}res.writeHead(status,{'Content-Type':types[extname(filename)],'Cache-Control':extname(filename)==='.html'?'no-store':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);}
+ async function serveFile(req,res,path,status=200){const shared=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);const filename=shared.has(path)?join(root,path.slice(1)):join(root,'public',path.slice(1));if(!shared.has(path)&&!isWithinDirectory(join(root,'public'),filename))throw fail('Arquivo não encontrado.',404);const types={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.ico':'image/x-icon'};if(!types[extname(filename)])throw fail('Arquivo não encontrado.',404);let bytes;try{bytes=await readFile(filename);}catch{throw fail('Arquivo não encontrado.',404);}res.writeHead(status,{'Content-Type':types[extname(filename)],'Cache-Control':extname(filename)==='.html'?'no-store':'no-cache'});res.end(req.method==='HEAD'?undefined:bytes);}
  let timer;
  server=createServer(async(req,res)=>{secureHeaders(res);try{
   const url=new URL(req.url,'http://localhost'),path=url.pathname;
@@ -147,6 +154,18 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
     if(suffix==='/api/notifications'&&req.method==='GET'){json(res,200,db.prepare("SELECT * FROM notifications WHERE tenant_id=? AND account_id=? ORDER BY created_at DESC LIMIT 100").all(t.id,''));return;}
     if(suffix==='/api/notifications/read'&&req.method==='POST'){const input=await readJSON(req),ids=Array.isArray(input.ids)?input.ids.slice(0,200).map(String):null,stamp=store.now();
      if(ids)for(const id of ids)db.prepare("UPDATE notifications SET read_at=? WHERE tenant_id=? AND account_id='' AND id=? AND read_at IS NULL").run(stamp,t.id,id);else db.prepare("UPDATE notifications SET read_at=? WHERE tenant_id=? AND account_id='' AND read_at IS NULL").run(stamp,t.id);json(res,200,{ok:true});return;}
+    if(suffix.startsWith('/api/printing')){
+     const admin=()=>store.requireMember(account,t,{admin:true});
+     if(suffix==='/api/printing'&&req.method==='GET'){json(res,200,{...printing.summary(t.id),download:'/downloads/robo-impressao-windows.zip',routes:PRINT_ROUTES});return;}
+     if(suffix==='/api/printing'&&req.method==='PUT'){admin();json(res,200,printing.saveSettings(t.id,await readJSON(req)));return;}
+     if(suffix==='/api/printing/pair'&&req.method==='POST'){admin();json(res,201,printing.pairCode(t.id));return;}
+     const ag=suffix.match(/^\/api\/printing\/agents\/([a-f0-9-]{36})$/);if(ag&&req.method==='DELETE'){admin();json(res,200,printing.revoke(t.id,ag[1]));return;}
+     if(suffix==='/api/printing/test'&&req.method==='POST'){admin();const input=await readJSON(req),route=PRINT_ROUTES.find(r=>r[0]===input.route);if(!route)throw fail('Destino inválido.');const s=printing.settings(t.id).routes[route[0]];if(!s)throw fail('Escolha a impressora deste destino e salve antes do teste.');json(res,201,printing.enqueue(t.id,{key:'teste-'+randomUUID(),route:route[0],by:account.name,doc:testDoc({arena:t.name,route:route[1],printer:s.printer})}));return;}
+     // Impressão pedida pela tela (cupom, caixa, reimpressão): vai para o robô; sem robô, a tela usa o navegador.
+     if(suffix==='/api/printing/print'&&req.method==='POST'){const input=await readJSON(req),route=PRINT_ROUTES.some(r=>r[0]===input.route)?input.route:'balcao';const job=printing.enqueue(t.id,{key:input.key?'tela-'+String(input.key).slice(0,120):undefined,route,by:account.name,doc:input.doc});json(res,job?201:200,{queued:!!job,job});return;}
+     const jr=suffix.match(/^\/api\/printing\/jobs\/([a-f0-9-]{36})\/(reprint|retry)$/);if(jr&&req.method==='POST'){json(res,200,jr[2]==='retry'?printing.retry(t.id,jr[1]):printing.reprint(t.id,jr[1],account.name));return;}
+     throw fail('Rota não encontrada.',404);
+    }
     if(suffix==='/api/reviews'&&req.method==='GET'){json(res,200,{summary:reviews.summary(t.id),list:reviews.list(t.id,{hidden:true,limit:100})});return;}
     const rv=suffix.match(/^\/api\/reviews\/([a-f0-9-]{36})\/(reply|flag)$/);
     if(rv&&req.method==='POST'){store.requireMember(account,t,{admin:true});const input=await readJSON(req);
@@ -202,6 +221,22 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
    const pixCheck=action.match(/^\/bookings\/([a-zA-Z0-9-]+)\/pix$/);if(pixCheck&&req.method==='POST'){json(res,200,await booking.pixStatus(account,pixCheck[1]));return;}
    const payment=action.match(/^\/bookings\/([a-zA-Z0-9-]+)\/(checkout|reconcile|cancel)$/);if(payment&&req.method==='POST'){store.rate(req,t.id+':booking-'+payment[2],account.id);json(res,200,payment[2]==='checkout'?await booking.checkout(account,payment[1]):payment[2]==='cancel'?booking.cancel(account,payment[1],await readJSON(req)):await booking.reconcile(account,payment[1],(await readJSON(req)).paymentId));return;}
    throw fail('Rota não encontrada.',404);
+  }
+  // Robô de impressão: chave própria (Bearer), sem cookie nem verificação de origem.
+  if(path.startsWith('/api/print-agent/')){
+   if(path==='/api/print-agent/pair'&&req.method==='POST'){store.rate(req,path);json(res,201,printing.pair(await readJSON(req)));return;}
+   const agent=printing.auth(String(req.headers.authorization||'').replace(/^Bearer\s+/i,''));
+   if(path==='/api/print-agent/hello'&&req.method==='POST'){json(res,200,printing.hello(agent,await readJSON(req)));return;}
+   if(path==='/api/print-agent/jobs'&&req.method==='GET'){json(res,200,printing.next(agent));return;}
+   const job=path.match(/^\/api\/print-agent\/jobs\/([a-f0-9-]{36})$/);if(job&&req.method==='POST'){json(res,200,printing.finish(agent,job[1],await readJSON(req)));return;}
+   throw fail('Rota não encontrada.',404);
+  }
+  if(path==='/downloads/robo-impressao-windows.zip'&&req.method==='GET'){
+   const host=String(req.headers.host||'').toLowerCase(),server=publicUrl?publicUrl.replace(/\/$/,''):/^[a-z0-9.-]+(:\d{1,5})?$/.test(host)?'http://'+host:'';
+   const dir=join(root,'agent','windows'),bom=name=>/\.(ps1|txt)$/.test(name);
+   const files=await Promise.all(['Instalar.cmd','instalar.ps1','agente.ps1','LEIA-ME.txt'].map(async name=>{const data=await readFile(join(dir,name));return{name:'QuadraRapida-Impressao/'+name,data:bom(name)?Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),data]):data};}));
+   files.push({name:'QuadraRapida-Impressao/servidor.json',data:JSON.stringify({server},null,2)});
+   const zip=makeZip(files);res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="QuadraRapida-Impressao.zip"','Content-Length':zip.length,'Cache-Control':'no-store'});res.end(zip);return;
   }
   if(path.startsWith('/api/')){
    assertOrigin(req);const session=store.authenticate(req);

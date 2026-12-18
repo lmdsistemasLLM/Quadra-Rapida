@@ -97,6 +97,16 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - O dono responde em Configuração › Avaliações e pode pedir revisão; quem oculta é o superadministrador em `/admin` › Avaliações (com motivo). Avaliação oculta sai da página e da nota.
 - Central de notificações: sino com contador no portal do jogador e na gestão. O jogador recebe resposta da arena, pagamento confirmado e reserva cancelada pela arena; o dono recebe reservas online, avaliações, pagamentos e cancelamentos. E-mail ao jogador quando o SMTP estiver configurado. WhatsApp ficou de fora: a integração Meta atual só envia modelos aprovados sem variáveis; precisa de um modelo aprovado por evento. Push fica para depois.
 
+## 11. Impressão e robô de impressão (18/12)
+
+- Fila de impressão no banco mestre (`printing.mjs`): robôs pareados por arena, impressora por destino (Balcão, Cozinha, Bar; cozinha e bar sem impressora própria saem no balcão), vias com idempotência por chave e reimpressão.
+- Produto da lanchonete tem **Setor de preparo** (Nenhum, Cozinha, Bar). Ao lançar itens num pedido (PDV, comanda, celular) o servidor gera uma via por setor só com o que foi acrescentado (`onOrderItems` no `server.mjs`).
+- Cupom do PDV e comprovantes do caixa vão para o robô; sem robô, abre a impressão do navegador. Opção de imprimir o cupom sozinho ao concluir a venda.
+- Robô para Windows em PowerShell (`agent/windows/`), sem instalar nada: baixado em Configuração › Impressão (`/downloads/robo-impressao-windows.zip`, com o endereço do servidor), `Instalar.cmd` pede o código de pareamento de 6 dígitos, guarda o token protegido (DPAPI) e inicia com o Windows. Imprime em ESC/POS na impressora USB do Windows (RAW) ou de rede (IP:9100). Ícone na bandeja. Rotas `/api/print-agent/{pair,hello,jobs}`.
+- Celular: lançamentos feitos no celular saem no robô (iPhone sempre assim). Android sem computador pode imprimir em térmica Bluetooth pelo app RawBT (opção guardada no aparelho, em Configuração › Impressão).
+- Testado até uma impressora de rede simulada (bytes ESC/POS conferidos). Impressora USB, bandeja e DPAPI só rodam no Windows: falta o teste num PC real. O exemplo enviado pelo dono (Agente AquiPede) foi só analisado, não executado; o robô foi escrito do zero.
+- Em aberto com o dono: modelos das impressoras, largura do papel (58 ou 80 mm) e se vale comprar certificado de assinatura de código.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.
