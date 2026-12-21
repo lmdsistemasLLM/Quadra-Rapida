@@ -1540,3 +1540,10 @@ dialog.qr-confirm::backdrop{background:rgba(12,18,34,.45);backdrop-filter:blur(2
 .qr-confirm-ok.danger{background:#dc2626}
 @media (max-width:420px){.qr-confirm-actions{flex-direction:column-reverse}.qr-confirm-actions button{width:100%}}
 dialog.qr-confirm .qr-confirm-actions .qr-confirm-ok{color:#fff!important;background:var(--brand,#4b3bff)!important}dialog.qr-confirm .qr-confirm-actions .qr-confirm-ok.danger{background:#dc2626!important}dialog.qr-confirm .qr-confirm-actions .qr-confirm-cancel{color:var(--text,#0c1222)!important;background:#fff!important}
+.pr-table select[name^=charset-]{margin-top:6px}
+.pr-pv{display:grid;justify-items:center;max-width:100%}
+.pr-pv-img{width:min(300px,100%);height:auto;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 10px 24px -16px rgba(12,18,34,.35);image-rendering:auto}
+.pr-pv pre{margin:0;padding:14px 12px;background:#fffdf7;border:1px solid var(--line);border-radius:6px;box-shadow:0 10px 24px -16px rgba(12,18,34,.35);font:12px/1.45 ui-monospace,Consolas,monospace;color:#111;white-space:pre;overflow-x:auto;max-width:100%}
+.pr-pv pre b.big{font-size:24px;line-height:1.1}
+.pr-receipt-preview small{font-size:12px;color:var(--text-3);text-align:center;max-width:300px}
+@media (max-width:900px){.pr-pv pre{font-size:10px}.pr-pv pre b.big{font-size:20px}}

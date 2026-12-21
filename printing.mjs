@@ -2,12 +2,12 @@
 // O robô entra com um código de pareamento de 6 dígitos gerado na gestão e recebe uma chave própria.
 // Ele busca a fila da arena dele, imprime direto na térmica e confirma cada via.
 import {createHash,randomBytes,randomInt,randomUUID} from 'node:crypto';
-import {PRINT_ROUTES,layoutDoc,normalizeDoc,normalizeReceipt} from './print-doc.mjs';
+import {PRINT_ROUTES,layoutDoc,normalizeDoc,normalizeReceipt,escposBytes,charsetOf} from './print-doc.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const hash=token=>createHash('sha256').update(String(token)).digest('hex');
 const ONLINE_MS=90_000,LEASE_MS=60_000,PAIR_MS=10*60_000;
-export const AGENT_VERSION='1.2.0';
+export const AGENT_VERSION='1.3.0';
 
 export function createPrinting(db,now=()=>new Date().toISOString()){
  db.exec(`CREATE TABLE IF NOT EXISTS print_agents(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,name TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,version TEXT,printers TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL,last_seen TEXT,revoked_at TEXT);
@@ -31,7 +31,7 @@ export function createPrinting(db,now=()=>new Date().toISOString()){
    if(!mine.has(r.agentId))throw fail('Escolha um computador ligado a esta arena.');
    const printer=String(r.printer||'').trim();if(!printer||printer.length>120)throw fail('Escolha a impressora de cada destino.');
    if(/[\u0000-\u001f]/.test(printer))throw fail('Nome de impressora inválido.');
-   routes[key]={agentId:r.agentId,printer,width:Number(r.width)===58?58:80};
+   routes[key]={agentId:r.agentId,printer,width:Number(r.width)===58?58:80,charset:charsetOf(r.charset)};
   }
   const data={routes,autoReceipt:input?.autoReceipt===true,autoCash:input?.autoCash!==false,receipt:settings(tenantId).receipt};
   store(tenantId,data);
@@ -89,7 +89,10 @@ export function createPrinting(db,now=()=>new Date().toISOString()){
   const limit=/^1\.[01]\./.test(agent.version||'1.0.0')?1:10;
   const jobs=db.prepare("SELECT * FROM print_jobs WHERE agent_id=? AND status='pendente' AND (leased_until IS NULL OR leased_until<?) ORDER BY created_at LIMIT ?").all(agent.id,stamp,limit);
   for(const j of jobs)db.prepare('UPDATE print_jobs SET leased_until=? WHERE id=?').run(until,j.id);
-  return jobs.map(j=>({id:j.id,printer:j.printer,width:j.width,title:j.title,lines:layoutDoc(JSON.parse(j.doc),j.width)}));
+  // raw: bytes ESC/POS prontos (robô 1.3.0+, com a tabela de acentos do destino); lines fica para robôs antigos.
+  const routes=settings(agent.tenant_id).routes;
+  const legacy=/^1\.[0-2]\./.test(agent.version||'1.0.0');
+  return jobs.map(j=>{const doc=JSON.parse(j.doc);return{id:j.id,printer:j.printer,width:j.width,title:j.title,lines:legacy?layoutDoc(doc,j.width):[],raw:Buffer.from(escposBytes(doc,j.width,{charset:routes[j.route]?.charset})).toString('base64')};});
  }
  function finish(agent,id,input){
   const j=db.prepare('SELECT * FROM print_jobs WHERE id=? AND agent_id=?').get(id,agent.id);if(!j)throw fail('Impressão não encontrada.',404);

@@ -87,7 +87,11 @@ test('robô de impressão: pareamento, pedido de preparo por setor, confirmaçã
  // Robô antigo (antes da 1.2.0) recebe uma via por vez: ele lia a lista inteira como se fosse uma via só.
  assert.equal((await bot('/api/print-agent/hello',{version:'1.1.0',printers:['EPSON TM-T20']})).status,200);
  assert.equal((await bot('/api/print-agent/jobs')).data.length,1);
- await bot('/api/print-agent/hello',{version:'1.2.0',printers:['EPSON TM-T20']});assert.equal((await bot('/api/print-agent/jobs')).data.length,1);
+ // Robô 1.3.0: recebe os bytes prontos (raw), com a tabela de acentos do destino; sem as linhas de texto.
+ assert.equal((await f.owner.request(f.app+'/printing',{routes:{balcao:{agentId:agent.id,printer:'EPSON TM-T20',width:80},bar:{agentId:agent.id,printer:'192.168.0.50:9100',width:58,charset:'pc850'}},autoReceipt:true},'PUT')).data.routes.bar.charset,'pc850');
+ await bot('/api/print-agent/hello',{version:'1.3.0',printers:['EPSON TM-T20']});
+ const fresh=(await bot('/api/print-agent/jobs')).data;assert.equal(fresh.length,1);assert.deepEqual(fresh[0].lines,[]);
+ const raw=Buffer.from(fresh[0].raw,'base64');assert.deepEqual([...raw.subarray(0,5)],[0x1b,0x40,0x1b,0x74,2]);
  // Desligar o computador: a chave para de valer e o destino fica sem impressora.
  assert.equal((await f.owner.request(f.app+'/printing/agents/'+agent.id,undefined,'DELETE')).status,200);
  assert.equal((await bot('/api/print-agent/jobs')).status,401);
@@ -104,7 +108,7 @@ test('download do robô traz o endereço da plataforma e os scripts com BOM para
 
 test('celular Android: bytes ESC/POS iguais aos do robô, sem acento', async () => {
  const {escposBytes,asciiFold}=await import('../print-doc.mjs');
- assert.equal(asciiFold('Comanda nº 12 · João'),'Comanda no 12 - Joao');
+ assert.equal(asciiFold('Comanda nº 12 · João'),'Comanda n. 12 - Joao');
  const bytes=escposBytes({title:'T',lines:[{t:'text',v:'Pão',b:true,big:true}]},58);
  assert.deepEqual([...bytes.slice(0,2)],[0x1b,0x40]);
  assert.deepEqual([...bytes.slice(-7)],[0x1b,0x64,4,0x1d,0x56,0x42,0]);
