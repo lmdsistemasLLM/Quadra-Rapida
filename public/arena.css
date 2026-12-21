@@ -1497,3 +1497,9 @@ a.cx-btn{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
  .pr-table select,.pr-table input{min-width:0}
  .pr-jobs td:nth-child(3),.pr-jobs th:nth-child(3){display:none}
 }
+/* PDV: imprimir conferência da conta */
+.px-head-actions{display:flex;align-items:center;gap:8px;flex:none}
+.px-print{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 11px;border:1px solid var(--px-line,var(--line));border-radius:999px;background:var(--px-card,#fff);color:var(--px-text,var(--text));font-weight:700;font-size:13px;cursor:pointer}
+.px-print:hover{border-color:var(--px-accent,var(--brand));color:var(--px-accent,var(--brand))}
+.px-cart-head .px-print span{color:inherit;font-size:13px}
+@media (max-width:420px){.px-print span{display:none}}
