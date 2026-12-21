@@ -1,6 +1,7 @@
 // Impressão na gestão: manda para o robô da arena; sem robô, abre a impressão do navegador.
 // Também desenha a página Configuração › Impressão (robôs, impressoras por destino e últimas vias).
 import {docHtml,escposBytes,receiptDoc,layoutDoc,normalizeReceipt,imageDataUrl} from '/print-doc.mjs';
+import {askConfirm} from '/confirm-dialog.mjs';
 
 // Celular Android com impressora Bluetooth: o app gratuito RawBT recebe a via em ESC/POS.
 // A escolha fica guardada só neste aparelho.
@@ -72,7 +73,7 @@ export function createPrintUI({api,esc,toast,pageHeader,state}){
   </section>`;
   const refresh=()=>page(route,view).catch(()=>{});
   view.querySelector('#pr-pair')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;try{const c=await api('/printing/pair',{method:'POST',body:{}}),box=view.querySelector('#pr-code');box.hidden=false;box.innerHTML=`<p>Digite este código no instalador do robô. Vale por 10 minutos e só uma vez.</p><strong class="pr-code">${esc(c.code.replace(/(\d{3})(\d{3})/,'$1 $2'))}</strong>`;clearInterval(timer);timer=setInterval(async()=>{if(!document.body.contains(view.querySelector('.pr-page'))){clearInterval(timer);return;}const d=await api('/printing').catch(()=>null);if(d&&d.agents.length!==agents.length){toast('Computador ligado à arena.');refresh();}},4000);}catch(error){toast(error.message,true);e.currentTarget.disabled=false;}});
-  view.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!confirm('Desligar este computador da arena? Ele para de imprimir até ser pareado de novo.'))return;try{await api('/printing/agents/'+b.dataset.revoke,{method:'DELETE'});toast('Computador desligado.');refresh();}catch(error){toast(error.message,true);}});
+  view.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!await askConfirm({title:'Desligar este computador?',message:'Ele para de imprimir as vias desta arena.\nPara voltar a imprimir, gere um código novo e rode o instalador de novo.',confirm:'Desligar',danger:true}))return;try{await api('/printing/agents/'+b.dataset.revoke,{method:'DELETE'});toast('Computador desligado.');refresh();}catch(error){toast(error.message,true);}});
   view.querySelectorAll('[data-retry],[data-reprint]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/printing/jobs/'+(b.dataset.retry||b.dataset.reprint)+'/'+(b.dataset.retry?'retry':'reprint'),{method:'POST',body:{}});toast('Enviado para a impressora.');refresh();}catch(error){toast(error.message,true);b.disabled=false;}});
   view.querySelectorAll('[data-test]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/printing/test',{method:'POST',body:{route:b.dataset.test}});toast('Teste enviado. Confira a impressora.');setTimeout(refresh,3000);}catch(error){toast(error.message,true);b.disabled=false;}});
   const rf=view.querySelector('#pr-receipt');

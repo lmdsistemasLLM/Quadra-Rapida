@@ -1524,3 +1524,19 @@ a.cx-btn{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .pr-receipt-preview pre .pr-pv-logo{display:block;margin:0 auto 4px;max-width:100%;image-rendering:pixelated}
 .pr-agents small.pr-update{color:#b45309;font-weight:600}
 .pr-logo [hidden]{display:none!important}
+.pr-agents small.pr-update{display:block;margin-top:2px}
+/* Confirmação do sistema (no lugar do confirm do navegador) */
+dialog.qr-confirm{border:0;padding:0;border-radius:18px;width:min(420px,calc(100vw - 32px));box-shadow:0 30px 70px -20px rgba(12,18,34,.45);color:var(--text,#0c1222);background:#fff}
+dialog.qr-confirm::backdrop{background:rgba(12,18,34,.45);backdrop-filter:blur(2px)}
+.qr-confirm form{padding:24px 24px 20px;display:grid;gap:8px;justify-items:start}
+.qr-confirm-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font:800 20px/1 var(--display,inherit);background:var(--brand-50,#eef);color:var(--brand,#4b3bff);margin-bottom:4px}
+.qr-confirm-icon.danger{background:#fee2e2;color:#dc2626}
+.qr-confirm h2{margin:0;font:800 18px/1.3 var(--display,inherit)}
+.qr-confirm p{margin:0;color:var(--text-2,#334155);font-size:14px;line-height:1.5}
+.qr-confirm-actions{display:flex;gap:10px;justify-content:flex-end;width:100%;margin-top:14px}
+.qr-confirm-actions button{min-height:42px;padding:8px 18px;border-radius:11px;font:700 14px/1 inherit;cursor:pointer}
+.qr-confirm-cancel{border:1px solid var(--line,#e2e8f0);background:#fff;color:var(--text,#0c1222)}
+.qr-confirm-ok{border:0;background:var(--brand,#4b3bff);color:#fff}
+.qr-confirm-ok.danger{background:#dc2626}
+@media (max-width:420px){.qr-confirm-actions{flex-direction:column-reverse}.qr-confirm-actions button{width:100%}}
+dialog.qr-confirm .qr-confirm-actions .qr-confirm-ok{color:#fff!important;background:var(--brand,#4b3bff)!important}dialog.qr-confirm .qr-confirm-actions .qr-confirm-ok.danger{background:#dc2626!important}dialog.qr-confirm .qr-confirm-actions .qr-confirm-cancel{color:var(--text,#0c1222)!important;background:#fff!important}
