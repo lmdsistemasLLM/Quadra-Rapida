@@ -2,7 +2,7 @@
 # Busca a fila de impressão da arena e manda as vias direto para a impressora térmica (USB ou rede), sem janela de impressão.
 # Fica ao lado do relógio do Windows. Registros em %LOCALAPPDATA%\QuadraRapidaImpressao\agente.log.
 $ErrorActionPreference = 'Stop'
-$Versao = '1.0.0'
+$Versao = '1.1.0'
 $Pasta = Join-Path $env:LOCALAPPDATA 'QuadraRapidaImpressao'
 $ArquivoConfig = Join-Path $Pasta 'config.json'
 $ArquivoLog = Join-Path $Pasta 'agente.log'
@@ -100,6 +100,15 @@ function Montar-Via($via) {
   $b = New-Object System.Collections.Generic.List[byte]
   $b.AddRange([byte[]](0x1B, 0x40))
   foreach ($linha in $via.lines) {
+    if ($linha.img) {
+      # Logo: imagem de 1 bit centralizada (GS v 0).
+      $dados = [Convert]::FromBase64String([string]$linha.img.d)
+      $xb = [int]$linha.img.w / 8; $alt = [int]$linha.img.h
+      $b.AddRange([byte[]](0x1B, 0x61, 0x01, 0x1D, 0x76, 0x30, 0x00, ($xb -band 255), ($xb -shr 8), ($alt -band 255), ($alt -shr 8)))
+      $b.AddRange($dados)
+      $b.AddRange([byte[]](0x1B, 0x61, 0x00))
+      continue
+    }
     $negrito = [bool]$linha.b; $grande = [bool]$linha.big
     if ($negrito) { $b.AddRange([byte[]](0x1B, 0x45, 0x01)) }
     if ($grande) { $b.AddRange([byte[]](0x1D, 0x21, 0x11)) }

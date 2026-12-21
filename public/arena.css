@@ -1503,3 +1503,24 @@ a.cx-btn{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .px-print:hover{border-color:var(--px-accent,var(--brand));color:var(--px-accent,var(--brand))}
 .px-cart-head .px-print span{color:inherit;font-size:13px}
 @media (max-width:420px){.px-print span{display:none}}
+/* Impressão › Cupom: formulário + prévia da bobina */
+.pr-receipt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px;align-items:start}
+.pr-receipt-form{display:grid;gap:12px;min-width:0}
+.pr-receipt-form>label:not(.checkline){display:grid;gap:5px;font-weight:700;font-size:13px}
+.pr-receipt-form input:not([type=checkbox]),.pr-receipt-form textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font:inherit;font-weight:400;resize:vertical}
+.pr-receipt-form small{font-weight:400;color:var(--text-3)}
+.pr-receipt-form .checkline{margin:0}
+.pr-receipt-preview{display:grid;gap:6px;justify-items:center}
+.pr-receipt-preview span{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3)}
+.pr-receipt-preview pre{margin:0;padding:14px 12px;background:#fffdf7;border:1px solid var(--line);border-radius:6px;box-shadow:0 10px 24px -16px rgba(12,18,34,.35);font:12px/1.45 ui-monospace,Consolas,monospace;color:#111;white-space:pre;overflow-x:auto;max-width:100%}
+.pr-receipt-preview pre b.big{font-size:24px;line-height:1.1}
+@media (max-width:900px){.pr-receipt{grid-template-columns:minmax(0,1fr)}.pr-receipt-preview pre{font-size:10px}.pr-receipt-preview pre b.big{font-size:20px}}
+.pr-logo{display:flex;gap:14px;align-items:center}
+.pr-logo b{display:block;font-size:13px}.pr-logo small{display:block;color:var(--text-3);font-size:12px}
+.pr-logo .pr-actions{margin-top:4px}
+.pr-logo-box{flex:none;width:96px;height:64px;border:1px dashed var(--line);border-radius:10px;background:#fff;display:grid;place-items:center;color:var(--text-3);font-size:22px;overflow:hidden}
+.pr-logo-box img{max-width:90%;max-height:90%;image-rendering:pixelated}
+.pr-file{display:inline-block}
+.pr-receipt-preview pre .pr-pv-logo{display:block;margin:0 auto 4px;max-width:100%;image-rendering:pixelated}
+.pr-agents small.pr-update{color:#b45309;font-weight:600}
+.pr-logo [hidden]{display:none!important}

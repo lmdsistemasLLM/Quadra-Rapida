@@ -64,6 +64,9 @@ test('robô de impressão: pareamento, pedido de preparo por setor, confirmaçã
  assert.equal((await bot('/api/print-agent/jobs')).data.length,0,'via reservada não volta enquanto o robô imprime');
  assert.equal((await bot('/api/print-agent/jobs/'+kitchen.id,{ok:true})).status,200);
  assert.equal((await bot('/api/print-agent/jobs/'+bar.id,{ok:false,error:'Sem papel'})).status,200);
+  const rc=await f.owner.request(f.app+'/printing/receipt',{title:'Arena Teste',header:'Rua A, 1',footer:'Volte sempre!'},'PUT');assert.equal(rc.status,200);
+ assert.equal(rc.data.routes.balcao.printer,'EPSON TM-T20');assert.equal(rc.data.receipt.footer,'Volte sempre!');
+ assert.equal((await f.owner.request(f.app+'/printing',{routes:{balcao:{agentId:agent.id,printer:'EPSON TM-T20',width:80},bar:{agentId:agent.id,printer:'192.168.0.50:9100',width:58}},autoReceipt:true},'PUT')).data.receipt.title,'Arena Teste');
  page=await f.owner.request(f.app+'/printing');
  assert.equal(page.data.jobs.find(j=>j.id===kitchen.id).status,'impresso');const failed=page.data.jobs.find(j=>j.id===bar.id);assert.equal(failed.status,'falhou');assert.equal(failed.error,'Sem papel');
  // Mais um pastel na mesma comanda: sai só o que foi acrescentado.
@@ -110,8 +113,37 @@ test('pedido da lista: aberto sai como conferência, recebido como 2ª via', asy
  const items=[{name:'Açaí',variantName:'500 ml',quantity:2,unitPrice:15},{name:'Água',quantity:1,unitPrice:4}];
  const open=orderReceiptDoc({orderType:'Comanda',comanda:'12',person:'João',items,serviceFee:3.4,discount:1,status:'Aberto'},{arena:'Arena Sol'});
  const text=open.lines.map(x=>[x.v,x.l,x.r].filter(Boolean).join(' ')).join('\n');
- assert.match(text,/CONFERÊNCIA DE CONTA/);assert.match(text,/Comanda nº 12 · João/);assert.match(text,/TOTAL R\$ 36,40/);assert.match(text,/Não é comprovante/);assert.doesNotMatch(text,/Pagamento/);
+ assert.match(text,/CONFERÊNCIA DE CONTA/);assert.match(text,/COMANDA Nº 12/);assert.match(text,/Nome João/);assert.match(text,/TOTAL A PAGAR R\$ 36,40/);assert.match(text,/Não é comprovante/);assert.doesNotMatch(text,/PAGAMENTO/);
  const paid=orderReceiptDoc({orderType:'Balcão',items,status:'Recebido',payment:'Pix'});
  const t2=paid.lines.map(x=>[x.v,x.l,x.r].filter(Boolean).join(' ')).join('\n');
- assert.match(t2,/2ª VIA/);assert.match(t2,/Pagamento Pix/);assert.doesNotMatch(t2,/CONFERÊNCIA/);
+ assert.match(t2,/2ª VIA/);assert.match(t2,/BALCÃO/);assert.match(t2,/FORMA DE PAGAMENTO[\s\S]*Pix R\$ 34,00/);assert.doesNotMatch(t2,/CONFERÊNCIA/);
+});
+
+test('cupom personalizado: nome, CPF/CNPJ, linhas do topo e mensagem final', async () => {
+ const {receiptDoc,normalizeReceipt}=await import('../print-doc.mjs');
+ const r=normalizeReceipt({title:'  Arena do Sol  ',bigTitle:true,showDocument:false,header:'Rua A, 1\n(63) 9999-0000\n@arena\nquarta linha',footer:'Volte sempre!'});
+ assert.equal(r.title,'Arena do Sol');assert.equal(r.header.split('\n').length,3);
+ const doc=receiptDoc({arena:'Nome antigo',document:'12.345.678/0001-90',label:'Balcão',items:[{name:'Água',quantity:1,unitPrice:4}],totals:{subtotal:4,total:4},payment:'Pix',receipt:r});
+ const text=doc.lines.map(x=>x.v||x.l||'').join('\n');
+ assert.equal(doc.lines[0].v,'Arena do Sol');assert.equal(doc.lines[0].big,true);
+ assert.doesNotMatch(text,/12\.345/);assert.match(text,/Rua A, 1/);assert.doesNotMatch(text,/quarta linha/);
+ assert.match(text,/Volte sempre!/);assert.doesNotMatch(text,/bom jogo/);assert.match(text,/sem valor fiscal/);
+ const plain=receiptDoc({arena:'Arena',document:'123',label:'Balcão',items:[],totals:{subtotal:0,total:0}});
+ assert.match(plain.lines.map(x=>x.v||'').join('\n'),/123[\s\S]*Obrigado e bom jogo!/);
+});
+
+test('cupom no formato do exemplo: logo, faixa do tipo de venda, atendente e seções', async () => {
+ const {receiptDoc,normalizeReceipt,normalizeDoc,layoutDoc,escposBytes,imageDataUrl,orderBanner}=await import('../print-doc.mjs');
+ const logo={w:16,h:2,d:Buffer.from([0xff,0x00,0xaa,0xff]).toString('base64')};
+ assert.throws(()=>normalizeReceipt({logo:{w:12,h:2,d:logo.d}}),/inválida/);
+ assert.throws(()=>normalizeReceipt({logo:{w:16,h:3,d:logo.d}}),/inválida/);
+ assert.equal(orderBanner({orderType:'Mesa'},'Mesa 03'),'MESA 03');assert.equal(orderBanner({orderType:'Comanda',comanda:'Ana'}),'COMANDA ANA');assert.equal(orderBanner({}),'BALCÃO');
+ const doc=normalizeDoc(receiptDoc({arena:'Sonho',label:'Balcão',banner:'BALCÃO',by:'Dona Ana',items:[{name:'Água com gás',quantity:1,unitPrice:6}],totals:{subtotal:6,fee:0.6,total:6.6},payment:'Pix',receipt:{logo}}));
+ assert.equal(doc.lines[0].t,'image');
+ const text=doc.lines.map(x=>[x.v,x.l,x.r].filter(Boolean).join(' ')).join('\n');
+ assert.match(text,/Atendente Dona Ana/);assert.match(text,/ITENS DO PEDIDO/);assert.match(text,/TOTAL A PAGAR R\$ 6,60/);
+ assert.doesNotMatch(receiptDoc({arena:'x',banner:'BALCÃO',by:'Ana',items:[],totals:{subtotal:0,total:0},receipt:{showAttendant:false}}).lines.map(x=>x.l||'').join(),/Atendente/);
+ assert.deepEqual(layoutDoc(doc,80)[0].img,logo);
+ const bytes=[...escposBytes(doc,58)];assert.deepEqual(bytes.slice(2,17),[0x1b,0x61,1,0x1d,0x76,0x30,0,2,0,2,0,0xff,0x00,0xaa,0xff]);
+ assert.match(imageDataUrl(logo),/^data:image\/bmp;base64,Qk/);
 });

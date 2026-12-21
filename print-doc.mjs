@@ -1,5 +1,5 @@
 // Documento de impressão: o mesmo formato serve para o robô (impressora térmica) e para a impressão pelo navegador.
-// Linhas: {t:'center'|'text', v, b?, big?} · {t:'pair', l, r, b?} · {t:'rule'} · {t:'feed'}.
+// Linhas: {t:'center'|'text', v, b?, big?} · {t:'pair', l, r, b?} · {t:'rule'} · {t:'feed'} · {t:'image', w, h, d} (logo 1 bit, d em base64, 1 = ponto preto).
 // Compartilhado com o navegador em /print-doc.mjs.
 
 export const PRINT_ROUTES=[['balcao','Balcão'],['cozinha','Cozinha'],['bar','Bar']];
@@ -11,6 +11,24 @@ export const columnsFor=width=>Number(width)===58?32:48;
 const clean=(v,max=200)=>String(v??'').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
 const brl=v=>'R$ '+(Math.round(Number(v||0)*100)/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 
+// Logo do cupom: bitmap de 1 bit, largura múltipla de 8 até 384 pontos (cabe na bobina de 58 e de 80 mm).
+export const LOGO_MAX={w:384,h:200};
+export function normalizeImage(x){
+ const w=Number(x?.w),h=Number(x?.h),d=String(x?.d||'');
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<8||w>LOGO_MAX.w||w%8||h<1||h>LOGO_MAX.h||!/^[A-Za-z0-9+/]+=*$/.test(d))throw new Error('Imagem do cupom inválida.');
+ let size;try{size=atob(d).length;}catch{throw new Error('Imagem do cupom inválida.');}
+ if(size!==w/8*h)throw new Error('Imagem do cupom inválida.');
+ return{w,h,d};
+}
+// Imagem BMP de 1 bit para mostrar o logo no navegador (prévia e impressão sem robô).
+export function imageDataUrl({w,h,d}){
+ const src=atob(d),rowIn=w/8,rowOut=Math.ceil(rowIn/4)*4,size=62+rowOut*h,b=new Uint8Array(size),v=new DataView(b.buffer);
+ b[0]=0x42;b[1]=0x4d;v.setUint32(2,size,true);v.setUint32(10,62,true);v.setUint32(14,40,true);v.setInt32(18,w,true);v.setInt32(22,h,true);v.setUint16(26,1,true);v.setUint16(28,1,true);v.setUint32(34,rowOut*h,true);v.setUint32(46,2,true);
+ b[54]=255;b[55]=255;b[56]=255;// cor 0 = branco; cor 1 = preto (já zerada)
+ for(let y=0;y<h;y++)for(let x=0;x<rowIn;x++)b[62+(h-1-y)*rowOut+x]=src.charCodeAt(y*rowIn+x);
+ let bin='';for(const c of b)bin+=String.fromCharCode(c);return 'data:image/bmp;base64,'+btoa(bin);
+}
+
 // Confere o que vem do navegador: só os tipos conhecidos, textos curtos, no máximo 300 linhas.
 export function normalizeDoc(doc){
  if(!doc||typeof doc!=='object'||!Array.isArray(doc.lines))throw new Error('Documento de impressão inválido.');
@@ -18,6 +36,7 @@ export function normalizeDoc(doc){
  const lines=doc.lines.map(x=>{
   if(!x||typeof x!=='object')throw new Error('Linha de impressão inválida.');
   if(x.t==='rule'||x.t==='feed')return{t:x.t};
+  if(x.t==='image')return{t:'image',...normalizeImage(x)};
   if(x.t==='pair')return{t:'pair',l:clean(x.l,120),r:clean(x.r,40),...(x.b?{b:true}:{})};
   if(x.t==='center'||x.t==='text')return{t:x.t,v:clean(x.v),...(x.b?{b:true}:{}),...(x.big?{big:true}:{})};
   throw new Error('Linha de impressão inválida.');
@@ -35,6 +54,7 @@ export function layoutDoc(doc,width=80){
  for(const x of doc.lines){
   if(x.t==='rule'){out.push({s:'-'.repeat(cols)});continue;}
   if(x.t==='feed'){out.push({s:''});continue;}
+  if(x.t==='image'){out.push({s:'',img:{w:x.w,h:x.h,d:x.d}});continue;}
   if(x.t==='pair'){const r=x.r||'',room=Math.max(4,cols-r.length-1),left=wrap(x.l||'',room);left.forEach((l,i)=>out.push({s:i===left.length-1?l+' '.repeat(Math.max(1,cols-l.length-r.length))+r:l,...(x.b?{b:true}:{})}));continue;}
   const c=x.big?Math.floor(cols/2):cols;
   for(const l of wrap(x.v||'',c))out.push({s:x.t==='center'?centerPad(l,c):l,...(x.b?{b:true}:{}),...(x.big?{big:true}:{})});
@@ -49,6 +69,7 @@ export const asciiFold=text=>String(text??'').normalize('NFD').replace(/[\u0300-
 export function escposBytes(doc,width=58){
  const out=[0x1b,0x40];
  for(const l of layoutDoc(doc,width)){
+  if(l.img){const data=atob(l.img.d),xb=l.img.w/8;out.push(0x1b,0x61,1,0x1d,0x76,0x30,0,xb&255,xb>>8,l.img.h&255,l.img.h>>8);for(let i=0;i<data.length;i++)out.push(data.charCodeAt(i));out.push(0x1b,0x61,0);continue;}
   if(l.b)out.push(0x1b,0x45,1);if(l.big)out.push(0x1d,0x21,0x11);
   for(const ch of asciiFold(l.s))out.push(ch.charCodeAt(0));
   out.push(0x0a);
@@ -61,7 +82,7 @@ export function escposBytes(doc,width=58){
 // HTML da bobina de 80 mm para quando não há robô: abre a janela de impressão do navegador.
 export function docHtml(doc){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
- const body=doc.lines.map(x=>x.t==='rule'?'<hr>':x.t==='feed'?'<br>':x.t==='pair'?`<div class="pair${x.b?' b':''}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<p class="${x.t==='center'?'c':''}${x.b?' b':''}${x.big?' big':''}">${esc(x.v)}</p>`).join('');
+ const body=doc.lines.map(x=>x.t==='rule'?'<hr>':x.t==='feed'?'<br>':x.t==='image'?`<p class="c"><img src="${imageDataUrl(x)}" alt="" style="width:${(x.w/8).toFixed(1)}mm;image-rendering:pixelated"></p>`:x.t==='pair'?`<div class="pair${x.b?' b':''}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<p class="${x.t==='center'?'c':''}${x.b?' b':''}${x.big?' big':''}">${esc(x.v)}</p>`).join('');
  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(doc.title)}</title><style>@page{size:80mm auto;margin:4mm}body{font:12px/1.4 monospace;width:72mm;margin:0 auto;color:#000}p{margin:1px 0}.c{text-align:center}.b{font-weight:bold}.big{font-size:17px;font-weight:bold}.pair{display:flex;justify-content:space-between;gap:8px}.pair span:last-child{white-space:nowrap}hr{border:0;border-top:1px dashed #000;margin:4px 0}</style></head><body>${body}</body></html>`;
 }
 
@@ -88,31 +109,52 @@ export function prepDoc({arena,sector,label,items,by,at,reprint=false}){
  return{title:`${sector||'Preparo'} · ${label}`,lines};
 }
 
-// Cupom da venda (não fiscal).
+// Personalização do cupom (Configuração › Impressão). Nome vazio = nome de Meus Dados.
+export const RECEIPT_DEFAULTS={title:'',bigTitle:false,showDocument:true,header:'',footer:'Obrigado e bom jogo!',showAttendant:true,logo:null};
+const textLines=(v,max)=>String(v??'').replace(/\r/g,'').split('\n').map(x=>clean(x,48)).filter(Boolean).slice(0,max);
+export function normalizeReceipt(input={}){
+ const r={...RECEIPT_DEFAULTS,...(input&&typeof input==='object'?input:{})};
+ return{title:clean(r.title,48),bigTitle:r.bigTitle===true,showDocument:r.showDocument!==false,header:textLines(r.header,3).join('\n'),footer:textLines(r.footer,3).join('\n'),showAttendant:r.showAttendant!==false,logo:r.logo?normalizeImage(r.logo):null};
+}
+
+// Faixa do tipo de venda no cupom: BALCÃO, COMANDA Nº 12, MESA 03, VIAGEM.
+export function orderBanner(order={},tableName=''){
+ const t=order.orderType;
+ if(t==='Comanda'&&order.comanda)return 'COMANDA '+(/^\d+$/.test(order.comanda)?'Nº '+order.comanda:String(order.comanda).toUpperCase());
+ if(t==='Mesa')return (tableName||'Mesa').toUpperCase();
+ if(t==='Viagem')return 'VIAGEM';
+ return 'BALCÃO';
+}
+
+// Cupom da venda (não fiscal), no formato: logo, dados da arena, faixa do tipo de venda,
+// dados do pedido, itens, total e pagamento.
 // check: conferência da conta antes de pagar (sem forma de pagamento). copy: 2ª via de pedido já recebido.
-export function receiptDoc({arena,document,label,client,items,totals,payment,given,at,check=false,copy=false}){
- const lines=[{t:'center',v:arena||'',b:true},...(document?[{t:'center',v:document}]:[]),...(check?[{t:'center',v:'CONFERÊNCIA DE CONTA',b:true}]:copy?[{t:'center',v:'2ª VIA',b:true}]:[]),{t:'center',v:stamp(at)},{t:'center',v:label+(client?' · '+client:'')},{t:'rule'}];
+export function receiptDoc({arena,document,label='',banner,person,by,client,items,totals,payment,given,at,check=false,copy=false,receipt}){
+ const r=normalizeReceipt(receipt),name=r.title||arena||'',section=v=>({t:'center',v:`>>> ${v} <<<`,b:true});
+ const lines=[...(r.logo?[{t:'image',...r.logo}]:[]),{t:'center',v:name,b:true,...(r.bigTitle?{big:true}:{})},...(document&&r.showDocument?[{t:'center',v:document}]:[]),...textLines(r.header,3).map(v=>({t:'center',v})),{t:'rule'},
+  {t:'center',v:banner||String(label).toUpperCase()||'BALCÃO',b:true,big:true},...(check?[{t:'center',v:'CONFERÊNCIA DE CONTA',b:true}]:copy?[{t:'center',v:'2ª VIA',b:true}]:[]),
+  {t:'pair',l:'Data',r:stamp(at)},...(r.showAttendant&&by?[{t:'pair',l:'Atendente',r:by}]:[]),...(person?[{t:'pair',l:'Nome',r:person}]:[]),...(client?[{t:'pair',l:'Cliente',r:client}]:[]),
+  {t:'feed'},section('ITENS DO PEDIDO')];
  for(const x of items){lines.push({t:'pair',l:`${x.quantity}x ${lineName(x)}`,r:brl(x.unitPrice*x.quantity)});const opt=optionsText(x);if(opt)lines.push({t:'text',v:'  '+opt});if(x.note)lines.push({t:'text',v:'  Obs.: '+x.note});}
- lines.push({t:'rule'},{t:'pair',l:'Subtotal',r:brl(totals.subtotal)});
+ lines.push({t:'feed'},section('TOTAL'),{t:'pair',l:'Total dos itens',r:brl(totals.subtotal)});
  if(totals.fee)lines.push({t:'pair',l:'Taxa de serviço',r:brl(totals.fee)});
  if(totals.surcharge)lines.push({t:'pair',l:'Acréscimo',r:brl(totals.surcharge)});
  if(totals.discount)lines.push({t:'pair',l:'Desconto',r:'-'+brl(totals.discount)});
- lines.push({t:'pair',l:'TOTAL',r:brl(totals.total),b:true});
- if(check){lines.push({t:'rule'},{t:'center',v:'Confira os itens antes de pagar.'},{t:'center',v:'Não é comprovante de pagamento'});return{title:'Conferência · '+label,lines};}
- if(payment)lines.push({t:'pair',l:'Pagamento',r:payment});
- if(payment==='Dinheiro'&&given>totals.total)lines.push({t:'pair',l:'Recebido',r:brl(given)},{t:'pair',l:'Troco',r:brl(given-totals.total),b:true});
- lines.push({t:'rule'},{t:'center',v:'Obrigado e bom jogo!'},{t:'center',v:'Documento sem valor fiscal'});
- return{title:'Cupom · '+label,lines};
+ lines.push({t:'pair',l:'TOTAL A PAGAR',r:brl(totals.total),b:true});
+ if(check){lines.push({t:'rule'},{t:'center',v:'Confira os itens antes de pagar.'},{t:'center',v:'Não é comprovante de pagamento'});return{title:'Conferência · '+(label||banner),lines};}
+ if(payment){lines.push({t:'feed'},section('FORMA DE PAGAMENTO'),{t:'pair',l:payment,r:brl(payment==='Dinheiro'&&given>totals.total?given:totals.total)});if(payment==='Dinheiro'&&given>totals.total)lines.push({t:'pair',l:'Troco',r:brl(given-totals.total),b:true});}
+ lines.push({t:'rule'},...textLines(r.footer,3).map(v=>({t:'center',v})),{t:'center',v:'Documento sem valor fiscal'});
+ return{title:'Cupom · '+(label||banner),lines};
 }
 
 // Pedido gravado (lista de pedidos): aberto sai como conferência; recebido, como 2ª via do cupom.
-export function orderReceiptDoc(order,{arena='',document='',tableName='',client=''}={}){
+export function orderReceiptDoc(order,{arena='',document='',tableName='',client='',by='',receipt}={}){
  const n=v=>Number(v)||0,items=order.items||[];
  const subtotal=Math.round(items.reduce((t,x)=>t+n(x.unitPrice)*n(x.quantity),0)*100)/100;
  const fee=n(order.serviceFee),surcharge=n(order.surcharge),discount=n(order.discount);
  const total=Math.round((subtotal+fee+surcharge-discount)*100)/100;
  const paid=order.status==='Recebido';
- return receiptDoc({arena,document,label:orderLabel(order,tableName),client,items,totals:{subtotal,fee,surcharge,discount,total},payment:paid?order.payment||'':'',check:!paid,copy:paid});
+ return receiptDoc({arena,document,label:orderLabel(order,tableName),banner:orderBanner(order,tableName),person:order.person||'',by,client,items,totals:{subtotal,fee,surcharge,discount,total},payment:paid?order.payment||'':'',check:!paid,copy:paid,receipt});
 }
 
 // Teste do robô: mostra largura, acentos e corte.

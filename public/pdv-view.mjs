@@ -1,6 +1,6 @@
 // PDV da lanchonete em tela cheia: balcão, comanda, mesa ou viagem; produtos montáveis; tela "Caixa livre".
 // Grava pedidos comuns (pedidos-lanchonete). O servidor recalcula preço, estoque, taxa, desconto e caixa.
-import {receiptDoc,orderLabel} from '/print-doc.mjs';
+import {receiptDoc,orderLabel,orderBanner} from '/print-doc.mjs';
 import {groupRepeats,priceLine,orderSubtotal,lineLabel,optionsLabel,PDV_DEFAULTS,ORDER_TYPES,PAYMENTS} from '/catalog.mjs';
 
 const MODE_ICON={'Balcão':'fas fa-cash-register','Comanda':'fas fa-receipt','Mesa':'fas fa-chair','Viagem':'fas fa-bag-shopping'};
@@ -295,20 +295,21 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   el.querySelector('[data-done=new]').onclick=closeDone;
   clearTimeout(doneTimer);doneTimer=setTimeout(closeDone,15000);
   // Cupom automático (Configuração › Impressão): só quando há robô; sem robô não abre a janela do navegador sozinho.
-  if(r.id&&printUI)printUI.settings().then(c=>{if(c?.autoReceipt)api('/printing/print',{method:'POST',body:{doc:receiptFor(r),key:'cupom-'+r.id}}).catch(()=>{});});
+  if(r.id&&printUI)printUI.settings().then(async c=>{if(c?.autoReceipt)api('/printing/print',{method:'POST',body:{doc:await receiptFor(r),key:'cupom-'+r.id}}).catch(()=>{});});
  }
  function closeDone(){clearTimeout(doneTimer);const el=document.querySelector('#px-done');if(el)el.hidden=true;document.querySelector('#px-search')?.focus();arm();}
- const receiptFor=r=>{const co=state.settings?.['meus-dados']||{};return receiptDoc({arena:co.name||'',document:co.document||'',label:r.label,client:r.client,items:r.items,totals:r.totals,payment:r.pay,given:r.given});};
+ const brand=async()=>{if(printUI?.receiptInfo)return printUI.receiptInfo();const co=state.settings?.['meus-dados']||{};return{arena:co.name||'',document:co.document||''};};
+ const receiptFor=async r=>receiptDoc({...await brand(),label:r.label,banner:orderBanner(r.order,get('mesas-lanchonete',r.order?.tableId)?.name||''),person:r.order?.person||'',by:state.user?.name||'',client:r.client,items:r.items,totals:r.totals,payment:r.pay,given:r.given});
  // Conferência: o que está na tela (itens lançados + novos), antes de fechar a conta. Não grava nada.
- function printConference(){
+ async function printConference(){
   const items=[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))];if(!items.length)return;
-  const type=s.mode==='Comanda'&&!s.comanda?'Balcão':s.mode,co=state.settings?.['meus-dados']||{};
-  const label=orderLabel({orderType:type,comanda:s.comanda,person:['Comanda','Mesa'].includes(type)?s.person:''},get('mesas-lanchonete',s.tableId)?.name||'');
-  printUI?.printDoc(receiptDoc({arena:co.name||'',document:co.document||'',label,client:get('clientes',s.customerId)?.name||'',items,totals:totals(),check:true}));
+  const type=s.mode==='Comanda'&&!s.comanda?'Balcão':s.mode;
+  const order={orderType:type,comanda:s.comanda,person:['Comanda','Mesa'].includes(type)?s.person:''},table=get('mesas-lanchonete',s.tableId)?.name||'';
+  printUI?.printDoc(receiptDoc({...await brand(),label:orderLabel(order,table),banner:orderBanner(order,table),person:order.person,by:state.user?.name||'',client:get('clientes',s.customerId)?.name||'',items,totals:totals(),check:true}));
  }
  function printReceipt(r){
   clearTimeout(doneTimer);
-  const go=printUI?printUI.printDoc(receiptFor(r)):Promise.resolve(false);
+  const go=printUI?receiptFor(r).then(doc=>printUI.printDoc(doc)):Promise.resolve(false);
   go.finally(()=>{window.focus();document.querySelector('[data-done=new]')?.focus();doneTimer=setTimeout(closeDone,15000);});
  }
 
