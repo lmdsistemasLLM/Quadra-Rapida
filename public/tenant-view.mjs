@@ -100,7 +100,8 @@ export function createTenantUI({api,esc,toast,pageHeader,state,financeUI,printUI
    const done=async body=>{await api('/notifications/read',{method:'POST',body});await render(route,view);document.dispatchEvent(new CustomEvent('qr-notifications'));};
    view.querySelector('#nt-read-all')?.addEventListener('click',()=>done({}));
    view.querySelectorAll('[data-nt-read]').forEach(b=>b.onclick=()=>done({ids:[b.dataset.ntRead]}));return;}
-  if(route==='impressao'){await printUI.page(route,view);return;}
+  // Navegador com a gestão antiga guardada (sem printUI): monta a tela de impressão aqui mesmo.
+  if(route==='impressao'){printUI||=(await import('/print-view.mjs')).createPrintUI({api,esc,toast,pageHeader,state});await printUI.page(route,view);return;}
   if(route==='avaliacoes'){
    const {summary:s,list}=await api('/reviews'),admin=state.user?.role==='Administrador',star=n=>'★'.repeat(n)+'☆'.repeat(5-n),when=v=>new Date(v).toLocaleDateString('pt-BR');
    view.innerHTML=pageHeader(route,'Avaliações')+`<section class="rv-page"><div class="rv-summary"><strong>${s.count?s.average.toFixed(1).replace('.',','):'—'}</strong><span class="rv-stars">${star(Math.round(s.average))}</span><small>${s.count} avaliação(ões) visíveis na página de reservas</small><p>Só jogadores que já jogaram aqui conseguem avaliar. Você pode responder; se uma avaliação for ofensiva ou falsa, peça revisão: quem oculta é a equipe da plataforma.</p></div>
