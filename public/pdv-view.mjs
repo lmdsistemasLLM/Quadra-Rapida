@@ -295,7 +295,7 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   el.querySelector('[data-done=new]').onclick=closeDone;
   clearTimeout(doneTimer);doneTimer=setTimeout(closeDone,15000);
   // Cupom automático (Configuração › Impressão): só quando há robô; sem robô não abre a janela do navegador sozinho.
-  if(r.id&&printUI)printUI.settings().then(async c=>{if(c?.autoReceipt)api('/printing/print',{method:'POST',body:{doc:await receiptFor(r),key:'cupom-'+r.id}}).catch(()=>{});});
+  if(r.id&&printUI)printUI.settings().then(async c=>{if(c?.autoReceipt)printUI.printDoc(await receiptFor(r),{receipt:true,robotOnly:true,key:'cupom-'+r.id}).catch(()=>{});});
  }
  function closeDone(){clearTimeout(doneTimer);const el=document.querySelector('#px-done');if(el)el.hidden=true;document.querySelector('#px-search')?.focus();arm();}
  const brand=async()=>{if(printUI?.receiptInfo)return printUI.receiptInfo();const co=state.settings?.['meus-dados']||{};return{arena:co.name||'',document:co.document||''};};
@@ -305,11 +305,11 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   const items=[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))];if(!items.length)return;
   const type=s.mode==='Comanda'&&!s.comanda?'Balcão':s.mode;
   const order={orderType:type,comanda:s.comanda,person:['Comanda','Mesa'].includes(type)?s.person:''},table=get('mesas-lanchonete',s.tableId)?.name||'';
-  printUI?.printDoc(receiptDoc({...await brand(),label:orderLabel(order,table),banner:orderBanner(order,table),person:order.person,by:state.user?.name||'',client:get('clientes',s.customerId)?.name||'',items,totals:totals(),check:true}));
+  printUI?.printDoc(receiptDoc({...await brand(),label:orderLabel(order,table),banner:orderBanner(order,table),person:order.person,by:state.user?.name||'',client:get('clientes',s.customerId)?.name||'',items,totals:totals(),check:true}),{receipt:true});
  }
  function printReceipt(r){
   clearTimeout(doneTimer);
-  const go=printUI?receiptFor(r).then(doc=>printUI.printDoc(doc)):Promise.resolve(false);
+  const go=printUI?receiptFor(r).then(doc=>printUI.printDoc(doc,{receipt:true})):Promise.resolve(false);
   go.finally(()=>{window.focus();document.querySelector('[data-done=new]')?.focus();doneTimer=setTimeout(closeDone,15000);});
  }
 

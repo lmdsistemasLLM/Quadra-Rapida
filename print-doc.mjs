@@ -11,8 +11,8 @@ export const columnsFor=width=>Number(width)===58?32:48;
 const clean=(v,max=200)=>String(v??'').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
 const brl=v=>'R$ '+(Math.round(Number(v||0)*100)/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 
-// Logo do cupom: bitmap de 1 bit, largura múltipla de 8 até 384 pontos (cabe na bobina de 58 e de 80 mm).
-export const LOGO_MAX={w:384,h:200};
+// Imagem na via (logo ou cupom inteiro desenhado): bitmap de 1 bit, largura múltipla de 8 até 576 pontos (bobina de 80 mm), até 200 linhas por bloco.
+export const LOGO_MAX={w:576,h:200};
 export function normalizeImage(x){
  const w=Number(x?.w),h=Number(x?.h),d=String(x?.d||'');
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<8||w>LOGO_MAX.w||w%8||h<1||h>LOGO_MAX.h||!/^[A-Za-z0-9+/]+=*$/.test(d))throw new Error('Imagem do cupom inválida.');
@@ -62,16 +62,35 @@ export function layoutDoc(doc,width=80){
  return out;
 }
 
-// Sem acento para a térmica (mesma regra do robô): º e ° viram "o", · vira "-", o resto fora do ASCII vira "?".
-export const asciiFold=text=>String(text??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[º°]/g,'o').replace(/·/g,'-').replace(/[^\x00-\x7f]/g,'?');
+// Sem acento para a térmica (mesma regra do robô): º vira ".", ª vira "a", ° vira "o", · vira "-", o resto fora do ASCII vira "?".
+export const asciiFold=text=>String(text??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/º/g,'.').replace(/ª/g,'a').replace(/°/g,'o').replace(/·/g,'-').replace(/[^\x00-\x7f]/g,'?');
 
-// Bytes ESC/POS de uma via, iguais aos que o robô do Windows monta. Usado no celular Android pelo RawBT.
-export function escposBytes(doc,width=58){
- const out=[0x1b,0x40];
+// Acentos na térmica: tabela de caracteres escolhida por destino em Configuração › Impressão.
+// n = número da tabela no comando ESC t (padrão Epson, seguido pela maioria das térmicas).
+const PT='áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÜÇºª°';
+const table=codes=>Object.fromEntries([...PT].map((c,i)=>[c,codes[i]]));
+export const CHARSETS={
+ ascii:{label:'Sem acento (funciona em todas)'},
+ pc850:{label:'Com acento (PC850)',n:2,map:table([0xa0,0x85,0x83,0xc6,0x82,0x88,0xa1,0xa2,0x93,0xe4,0xa3,0x81,0x87,0xb5,0xb7,0xb6,0xc7,0x90,0xd2,0xd6,0xe0,0xe2,0xe5,0xe9,0x9a,0x80,0xa7,0xa6,0xf8])},
+ pc860:{label:'Com acento (PC860)',n:3,map:table([0xa0,0x85,0x83,0x84,0x82,0x88,0xa1,0xa2,0x93,0x94,0xa3,0x81,0x87,0x86,0x91,0x8f,0x8e,0x90,0x89,0x8b,0x9f,0x8c,0x99,0x96,0x9a,0x80,0xa7,0xa6,0xf8])},
+};
+export const charsetOf=v=>CHARSETS[v]?v:'ascii';
+// Texto da via nos bytes da tabela escolhida; o que a tabela não tem cai na regra sem acento.
+export function encodeText(text,charset='ascii'){
+ const map=CHARSETS[charsetOf(charset)].map,out=[];
+ for(const ch of String(text??'').normalize('NFC')){if(map&&map[ch]!==undefined){out.push(map[ch]);continue;}for(const c of asciiFold(ch))out.push(c.charCodeAt(0));}
+ return out;
+}
+// Texto como vai sair no papel (para a prévia).
+export const paperText=(text,charset='ascii')=>charsetOf(charset)==='ascii'?asciiFold(text):String(text??'');
+
+// Bytes ESC/POS de uma via. O servidor manda estes bytes prontos ao robô (1.3.0+); o celular Android usa no RawBT.
+export function escposBytes(doc,width=58,{charset='ascii'}={}){
+ const cs=CHARSETS[charsetOf(charset)],out=[0x1b,0x40,...(cs.n!==undefined?[0x1b,0x74,cs.n]:[])];
  for(const l of layoutDoc(doc,width)){
   if(l.img){const data=atob(l.img.d),xb=l.img.w/8;out.push(0x1b,0x61,1,0x1d,0x76,0x30,0,xb&255,xb>>8,l.img.h&255,l.img.h>>8);for(let i=0;i<data.length;i++)out.push(data.charCodeAt(i));out.push(0x1b,0x61,0);continue;}
   if(l.b)out.push(0x1b,0x45,1);if(l.big)out.push(0x1d,0x21,0x11);
-  for(const ch of asciiFold(l.s))out.push(ch.charCodeAt(0));
+  out.push(...encodeText(l.s,charset));
   out.push(0x0a);
   if(l.big)out.push(0x1d,0x21,0);if(l.b)out.push(0x1b,0x45,0);
  }
@@ -110,11 +129,11 @@ export function prepDoc({arena,sector,label,items,by,at,reprint=false}){
 }
 
 // Personalização do cupom (Configuração › Impressão). Nome vazio = nome de Meus Dados.
-export const RECEIPT_DEFAULTS={title:'',bigTitle:false,showDocument:true,header:'',footer:'Obrigado e bom jogo!',showAttendant:true,logo:null};
+export const RECEIPT_DEFAULTS={title:'',bigTitle:false,showDocument:true,header:'',footer:'Obrigado e bom jogo!',showAttendant:true,logo:null,asImage:true};
 const textLines=(v,max)=>String(v??'').replace(/\r/g,'').split('\n').map(x=>clean(x,48)).filter(Boolean).slice(0,max);
 export function normalizeReceipt(input={}){
  const r={...RECEIPT_DEFAULTS,...(input&&typeof input==='object'?input:{})};
- return{title:clean(r.title,48),bigTitle:r.bigTitle===true,showDocument:r.showDocument!==false,header:textLines(r.header,3).join('\n'),footer:textLines(r.footer,3).join('\n'),showAttendant:r.showAttendant!==false,logo:r.logo?normalizeImage(r.logo):null};
+ return{title:clean(r.title,48),bigTitle:r.bigTitle===true,showDocument:r.showDocument!==false,header:textLines(r.header,3).join('\n'),footer:textLines(r.footer,3).join('\n'),showAttendant:r.showAttendant!==false,logo:r.logo?normalizeImage(r.logo):null,asImage:r.asImage!==false};
 }
 
 // Faixa do tipo de venda no cupom: BALCÃO, COMANDA Nº 12, MESA 03, VIAGEM.
@@ -131,7 +150,7 @@ export function orderBanner(order={},tableName=''){
 // check: conferência da conta antes de pagar (sem forma de pagamento). copy: 2ª via de pedido já recebido.
 export function receiptDoc({arena,document,label='',banner,person,by,client,items,totals,payment,given,at,check=false,copy=false,receipt}){
  const r=normalizeReceipt(receipt),name=r.title||arena||'',section=v=>({t:'center',v:`>>> ${v} <<<`,b:true});
- const lines=[...(r.logo?[{t:'image',...r.logo}]:[]),{t:'center',v:name,b:true,...(r.bigTitle?{big:true}:{})},...(document&&r.showDocument?[{t:'center',v:document}]:[]),...textLines(r.header,3).map(v=>({t:'center',v})),{t:'rule'},
+ const lines=[...(r.logo?[{t:'image',...r.logo},{t:'feed'}]:[]),{t:'center',v:name,b:true,...(r.bigTitle?{big:true}:{})},...(document&&r.showDocument?[{t:'center',v:document}]:[]),...textLines(r.header,3).map(v=>({t:'center',v})),{t:'rule'},
   {t:'center',v:banner||String(label).toUpperCase()||'BALCÃO',b:true,big:true},...(check?[{t:'center',v:'CONFERÊNCIA DE CONTA',b:true}]:copy?[{t:'center',v:'2ª VIA',b:true}]:[]),
   {t:'pair',l:'Data',r:stamp(at)},...(r.showAttendant&&by?[{t:'pair',l:'Atendente',r:by}]:[]),...(person?[{t:'pair',l:'Nome',r:person}]:[]),...(client?[{t:'pair',l:'Cliente',r:client}]:[]),
   {t:'feed'},section('ITENS DO PEDIDO')];

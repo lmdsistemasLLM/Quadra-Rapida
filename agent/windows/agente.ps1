@@ -2,7 +2,7 @@
 # Busca a fila de impressão da arena e manda as vias direto para a impressora térmica (USB ou rede), sem janela de impressão.
 # Fica ao lado do relógio do Windows. Registros em %LOCALAPPDATA%\QuadraRapidaImpressao\agente.log.
 $ErrorActionPreference = 'Stop'
-$Versao = '1.2.0'
+$Versao = '1.3.0'
 $Pasta = Join-Path $env:LOCALAPPDATA 'QuadraRapidaImpressao'
 $ArquivoConfig = Join-Path $Pasta 'config.json'
 $ArquivoLog = Join-Path $Pasta 'agente.log'
@@ -89,7 +89,7 @@ function Sem-Acento([string]$texto) {
     $cat = [Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch)
     if ($cat -ne [Globalization.UnicodeCategory]::NonSpacingMark) {
       $code = [int]$ch
-      if ($code -lt 128) { [void]$sb.Append($ch) } elseif ($ch -eq [char]0x00BA -or $ch -eq [char]0x00B0) { [void]$sb.Append('o') } elseif ($ch -eq [char]0x00B7) { [void]$sb.Append('-') } else { [void]$sb.Append('?') }
+      if ($code -lt 128) { [void]$sb.Append($ch) } elseif ($ch -eq [char]0x00BA) { [void]$sb.Append('.') } elseif ($ch -eq [char]0x00AA) { [void]$sb.Append('a') } elseif ($ch -eq [char]0x00B0) { [void]$sb.Append('o') } elseif ($ch -eq [char]0x00B7) { [void]$sb.Append('-') } else { [void]$sb.Append('?') }
     }
   }
   return $sb.ToString()
@@ -186,7 +186,9 @@ $relogio.add_Tick({
     foreach ($via in $vias) {
       if ($null -eq $via -or -not $via.id) { continue }
       try {
-        Enviar-Para-Impressora $via.printer $via.title (Montar-Via $via)
+        # O servidor manda os bytes prontos (acentos, logo, corte); Montar-Via fica de reserva.
+        if ($via.raw) { $bytes = [Convert]::FromBase64String([string]$via.raw) } else { $bytes = Montar-Via $via }
+        Enviar-Para-Impressora $via.printer $via.title $bytes
         [void](Chamar 'POST' ('/api/print-agent/jobs/' + $via.id) @{ ok = $true })
         $script:impressas++
         Registrar ('Impresso: ' + $via.title + ' -> ' + $via.printer)
