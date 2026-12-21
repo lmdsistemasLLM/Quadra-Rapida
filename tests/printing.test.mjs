@@ -104,3 +104,14 @@ test('celular Android: bytes ESC/POS iguais aos do robô, sem acento', async () 
  const text=String.fromCharCode(...bytes);
  assert.ok(text.includes('\x1b\x45\x01\x1d\x21\x11Pao\n\x1d\x21\x00\x1b\x45\x00'));
 });
+
+test('pedido da lista: aberto sai como conferência, recebido como 2ª via', async () => {
+ const {orderReceiptDoc}=await import('../print-doc.mjs');
+ const items=[{name:'Açaí',variantName:'500 ml',quantity:2,unitPrice:15},{name:'Água',quantity:1,unitPrice:4}];
+ const open=orderReceiptDoc({orderType:'Comanda',comanda:'12',person:'João',items,serviceFee:3.4,discount:1,status:'Aberto'},{arena:'Arena Sol'});
+ const text=open.lines.map(x=>[x.v,x.l,x.r].filter(Boolean).join(' ')).join('\n');
+ assert.match(text,/CONFERÊNCIA DE CONTA/);assert.match(text,/Comanda nº 12 · João/);assert.match(text,/TOTAL R\$ 36,40/);assert.match(text,/Não é comprovante/);assert.doesNotMatch(text,/Pagamento/);
+ const paid=orderReceiptDoc({orderType:'Balcão',items,status:'Recebido',payment:'Pix'});
+ const t2=paid.lines.map(x=>[x.v,x.l,x.r].filter(Boolean).join(' ')).join('\n');
+ assert.match(t2,/2ª VIA/);assert.match(t2,/Pagamento Pix/);assert.doesNotMatch(t2,/CONFERÊNCIA/);
+});

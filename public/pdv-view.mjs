@@ -1,6 +1,6 @@
 // PDV da lanchonete em tela cheia: balcão, comanda, mesa ou viagem; produtos montáveis; tela "Caixa livre".
 // Grava pedidos comuns (pedidos-lanchonete). O servidor recalcula preço, estoque, taxa, desconto e caixa.
-import {receiptDoc} from '/print-doc.mjs';
+import {receiptDoc,orderLabel} from '/print-doc.mjs';
 import {groupRepeats,priceLine,orderSubtotal,lineLabel,optionsLabel,PDV_DEFAULTS,ORDER_TYPES,PAYMENTS} from '/catalog.mjs';
 
 const MODE_ICON={'Balcão':'fas fa-cash-register','Comanda':'fas fa-receipt','Mesa':'fas fa-chair','Viagem':'fas fa-bag-shopping'};
@@ -99,7 +99,7 @@ export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,
   const split=o&&!hasNew&&editable&&locked().reduce((n,x)=>n+x.quantity,0)>1?`<button type="button" class="px-launch px-split" data-act="split">${icon('fas fa-people-arrows')} Pagar parte</button>`:'';
   const launch=isTab&&hasNew&&editable?`<button type="button" class="px-launch" data-act="launch">${icon('fas fa-paper-plane')} Lançar na ${s.mode==='Mesa'?'mesa':'comanda'}</button>`:'';
   const finish=`<button type="button" class="px-finish" data-act="finish" ${any&&editable?'':'disabled'}>${icon('fas fa-check')} ${isTab?'Fechar e receber':'Receber'} <b>${money(t.total)}</b></button>`;
-  return `<div class="px-cart-head"><div><h2>${o?esc(targetLabel()):'Venda atual'}</h2><span>${esc(s.mode)}${s.person?' · '+esc(s.person):''}${client?' · '+esc(client.name):''}${o?' · aberto':''}</span></div><span class="px-count">${count()} ${count()===1?'item':'itens'}</span></div>
+  return `<div class="px-cart-head"><div><h2>${o?esc(targetLabel()):'Venda atual'}</h2><span>${esc(s.mode)}${s.person?' · '+esc(s.person):''}${client?' · '+esc(client.name):''}${o?' · aberto':''}</span></div><div class="px-head-actions">${any?`<button type="button" class="px-print" data-act="conference" title="Imprimir conferência da conta (F6)" aria-label="Imprimir conferência da conta">${icon('fas fa-print')}<span>Conferência</span></button>`:''}<span class="px-count">${count()} ${count()===1?'item':'itens'}</span></div></div>
 <div class="px-cart-body">${lines}</div>
 <div class="px-cart-foot">
 <dl class="px-sum"><div><dt>Subtotal</dt><dd>${money(t.subtotal)}</dd></div>${isTab?`<div><dt><label class="px-check"><input type="checkbox" data-act="fee" ${s.feeOn?'checked':''}> Taxa de serviço ${String(c.serviceFee).replace('.',',')}%</label></dt><dd>${money(t.fee)}</dd></div>`:''}<div><dt><button type="button" class="px-link" data-act="discount" ${editable?'':'disabled'}>${icon('fas fa-tag')} ${t.discount?'Desconto':'Dar desconto'}</button></dt><dd>${t.discount?'− '+money(t.discount):''}</dd></div><div><dt><button type="button" class="px-link" data-act="surcharge" ${editable?'':'disabled'}>${icon('fas fa-circle-plus')} ${t.surcharge?'Acréscimo'+(s.add?.reason?' · '+esc(s.add.reason):''):'Dar acréscimo'}</button></dt><dd>${t.surcharge?'+ '+money(t.surcharge):''}</dd></div><div class="px-total"><dt>Total</dt><dd>${money(t.total)}</dd></div></dl>
@@ -299,6 +299,13 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
  }
  function closeDone(){clearTimeout(doneTimer);const el=document.querySelector('#px-done');if(el)el.hidden=true;document.querySelector('#px-search')?.focus();arm();}
  const receiptFor=r=>{const co=state.settings?.['meus-dados']||{};return receiptDoc({arena:co.name||'',document:co.document||'',label:r.label,client:r.client,items:r.items,totals:r.totals,payment:r.pay,given:r.given});};
+ // Conferência: o que está na tela (itens lançados + novos), antes de fechar a conta. Não grava nada.
+ function printConference(){
+  const items=[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,quantity:x.quantity}))];if(!items.length)return;
+  const type=s.mode==='Comanda'&&!s.comanda?'Balcão':s.mode,co=state.settings?.['meus-dados']||{};
+  const label=orderLabel({orderType:type,comanda:s.comanda,person:['Comanda','Mesa'].includes(type)?s.person:''},get('mesas-lanchonete',s.tableId)?.name||'');
+  printUI?.printDoc(receiptDoc({arena:co.name||'',document:co.document||'',label,client:get('clientes',s.customerId)?.name||'',items,totals:totals(),check:true}));
+ }
  function printReceipt(r){
   clearTimeout(doneTimer);
   const go=printUI?printUI.printDoc(receiptFor(r)):Promise.resolve(false);
@@ -312,7 +319,7 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   const seg=(name,list,value)=>`<div class="px-seg">${list.map(([v,l])=>`<label><input type="radio" name="${name}" value="${esc(v)}" ${String(value)===String(v)?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`;
   const box=sheet('Configurar PDV',`<form class="cf"><nav class="cf-tabs" role="tablist">${[['venda','Venda','fas fa-cash-register'],['visual','Aparência','fas fa-palette'],['comandas','Comandas e mesas','fas fa-receipt'],['livre','Caixa livre','fas fa-display']].map(([k,l,i],n)=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${n===0}">${icon(i)}<span>${l}</span></button>`).join('')}</nav>
 <section data-pane="venda"><div class="cf-field"><span>Tipo de venda ao abrir</span>${seg('mode',ORDER_TYPES.map(x=>[x,x]),c.mode)}</div><div class="cf-field"><span>Pedir cliente</span>${seg('askCustomer',[['Não','Não'],['Opcional','Opcional'],['Sempre','Sempre']],c.askCustomer)}</div><div class="cf-row"><label class="cf-field"><span>Taxa de serviço (%)</span><input name="serviceFee" inputmode="decimal" value="${String(c.serviceFee).replace('.',',')}"></label><label class="cf-field"><span>Desconto máximo do atendente (%)</span><input name="discountMax" inputmode="decimal" value="${String(c.discountMax).replace('.',',')}"></label></div>${yes('requireTarget','Exigir número da comanda',c.requireTarget,'No modo Comanda, não deixa receber sem informar o número.')}${yes('allowNegativeStock','Vender sem estoque',c.allowNegativeStock,'Permite vender mesmo quando o estoque chegar a zero.')}</section>
-<section data-pane="visual" hidden><div class="cf-field"><span>Tema</span>${seg('theme',[['claro','Claro'],['escuro','Escuro'],['arena','Cores da arena']],c.theme)}</div><div class="cf-field"><span>Tamanho dos produtos</span>${seg('cardSize',[['P','Pequeno'],['M','Médio'],['G','Grande']],c.cardSize)}</div>${yes('showPhotos','Mostrar fotos dos produtos',c.showPhotos)}${yes('shortcuts','Atalhos do teclado',c.shortcuts,'F2 busca, F4 receber, F8 comanda, Esc fecha janelas.')}</section>
+<section data-pane="visual" hidden><div class="cf-field"><span>Tema</span>${seg('theme',[['claro','Claro'],['escuro','Escuro'],['arena','Cores da arena']],c.theme)}</div><div class="cf-field"><span>Tamanho dos produtos</span>${seg('cardSize',[['P','Pequeno'],['M','Médio'],['G','Grande']],c.cardSize)}</div>${yes('showPhotos','Mostrar fotos dos produtos',c.showPhotos)}${yes('shortcuts','Atalhos do teclado',c.shortcuts,'F2 busca, F4 receber, F6 conferência, F8 comanda, Esc fecha janelas.')}</section>
 <section data-pane="comandas" hidden><p class="cf-note">As mesas vêm do cadastro de mesas. ${isAdmin()?'<a href="#mesas-lanchonete/listar">Gerenciar mesas</a>':''}</p></section>
 <section data-pane="livre" hidden><div class="cf-idle"><div class="cf-preview" style="${image?`background-image:url('${esc(apiBase)}/photos/file/${esc(image)}')`:''}"><span>${esc(c.idleTitle)}</span></div><div class="cf-idle-actions"><label class="px-launch cf-upload">${icon('fas fa-image')} ${image?'Trocar imagem':'Escolher imagem'}<input type="file" accept="image/png,image/jpeg,image/webp" data-idle hidden></label>${image?`<button type="button" class="px-link" data-idle-remove>Remover imagem</button>`:''}<small>Use uma imagem deitada (paisagem), como a logo ou uma foto da arena.</small></div></div><div class="cf-row"><label class="cf-field"><span>Texto da tela</span><input name="idleTitle" maxlength="40" value="${esc(c.idleTitle)}"></label><label class="cf-field"><span>Mostrar depois de (segundos)</span><input name="idleSeconds" inputmode="numeric" value="${c.idleSeconds}"><small>0 desliga a tela "Caixa livre".</small></label></div>${yes('idleOnOpen','Abrir o PDV já no "Caixa livre"',c.idleOnOpen,'Bom para o computador do caixa: abre com a tela de espera.')}${yes('autoFullscreen','Entrar em tela cheia no primeiro toque',c.autoFullscreen,'Esconde a barra do navegador e deixa só o PDV na tela.')}${yes('showFeatured','Mostrar destaques no "Caixa livre"',c.showFeatured,'Mostra os produtos mais vendidos com foto e preço.')}</section>
 <footer class="cf-foot"><button type="button" class="px-launch" data-close2>Cancelar</button><button type="submit" class="px-finish">Salvar</button></footer></form>`,'px-wide cf-dialog');
@@ -358,6 +365,7 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   const el=idleEl();if(el&&!el.hidden){wake();if(e.key.length===1&&!dialog.open){const input=document.querySelector('#px-search');input.focus();}return;}
   arm();if(!cfg().shortcuts||dialog.open)return;
   if(e.key==='F2'){e.preventDefault();document.querySelector('#px-search')?.focus();}
+  else if(e.key==='F6'){e.preventDefault();document.querySelector('[data-act="conference"]')?.click();}
   else if(e.key==='F4'){e.preventDefault();document.querySelector('[data-act="finish"]:not([disabled])')?.click();}
   else if(e.key==='F8'){e.preventDefault();s.mode='Comanda';comandaPicker();}
  }
@@ -385,6 +393,7 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
      case 'exit':if(document.fullscreenElement)document.exitFullscreen?.();return go('pedidos-lanchonete/listar');
      case 'fee':s.feeOn=t.checked;draw();return;
      case 'launch':return save('Aberto',t);case 'finish':return save('Recebido',t);
+     case 'conference':return printConference();
      case 'clear':s=fresh();draw();return;
     }
    });
