@@ -37,7 +37,7 @@ O projeto nasceu reconstruindo as funções do Quadra Fácil (sistema.quadrafaci
 ```
 npm ci
 npm run check          # sintaxe de todos os arquivos
-npm test               # 128 testes (node --test tests/*.test.mjs)
+npm test               # 129 testes (node --test tests/*.test.mjs)
 npm run demo:start     # demonstração em http://127.0.0.1:3100 (fica no ar sem terminal aberto)
 npm run demo:status | demo:stop
 npm run review:arena   # revisão Playwright da gestão e da página de reservas (22 verificações)
@@ -87,7 +87,7 @@ A demonstração guarda os dados em `%TEMP%\quadra-rapida-preview` e mantém o q
 - `weather.mjs`: previsão do tempo (Open-Meteo) com cache. Lista de espera e divisão do valor ficam em `public-booking.mjs` (tabelas `waitlist`, `booking_splits`, `split_shares`; partes pagas em `cotas-reserva`).
 - `bi-data.mjs` (compartilhado em `/bi-data.mjs`) + `public/results-view.mjs`: Resultados e Indicadores (financeiro dia/semana/mês, planilha CSV, PDF pela impressão, ocupação por dia × hora, horários ociosos, ticket médio, recorrentes).
 - Promoções: cupons (`cupons`, regra em `couponProblem` no `server.mjs`, aplicado só em reserva com tarifa; uso = pedido distinto não cancelado), pacotes (`pacotes` vendidos como cobrança avulsa com `packageId`; crédito liberado no `syncLedger` quando recebida) e fidelidade (`loyalty.mjs`: pontos calculados das reservas pagas + indicação; trocas gravadas em `creditos.points`; configuração em Configurações › `fidelidade`).
-- Impressão: `printing.mjs` (fila, robôs pareados, impressora por destino; tabelas `print_*` no banco mestre), `print-doc.mjs` (documento da via, layout 58/80 mm, ESC/POS; compartilhado em `/print-doc.mjs`), `zip.mjs` (zip do download), `agent/windows/` (robô em PowerShell: `Instalar.cmd`, `instalar.ps1`, `agente.ps1`), `public/print-view.mjs` (Configuração › Impressão, envio ao robô, navegador e RawBT no Android). Rotas do robô: `/api/print-agent/{pair,hello,jobs}` e `/downloads/robo-impressao-windows.zip`. Vias de preparo saem de `onOrderItems` (setor do produto).
+- Impressão: `printing.mjs` (fila, robôs pareados, impressora por destino; tabelas `print_*` no banco mestre), `print-doc.mjs` (documento da via, layout 58/80 mm, ESC/POS; compartilhado em `/print-doc.mjs`), `zip.mjs` (zip do download), `agent/windows/` (robô em PowerShell: `Instalar.cmd`, `instalar.ps1`, `agente.ps1`), `public/print-view.mjs` (Configuração › Impressão, personalização do cupom em `/api/printing/receipt`, envio ao robô, navegador e RawBT no Android). Rotas do robô: `/api/print-agent/{pair,hello,jobs}` e `/downloads/robo-impressao-windows.zip`. Vias de preparo saem de `onOrderItems` (setor do produto).
 - Avaliações: `reviews.mjs` (tabela `reviews` no banco mestre, uma por jogador e arena; só avalia quem jogou, `played()` em `public-booking.mjs`; o dono responde e pede revisão; só o superadministrador oculta em `/admin` › Avaliações).
 - Central de notificações: tabela `notifications` no banco mestre (`account_id=''` = equipe da arena; preenchido = jogador). Eventos de reserva saem do motor por `onBookingEvent` (pago/cancelado) e viram aviso em `platform.mjs` (`tellPlayer`, `staffAlert`); e-mail ao jogador quando o SMTP estiver configurado. Sino no portal e na gestão (página `#notificacoes`).
 - Agenda: `bloqueios-agenda` (manutenção/evento), visão semanal, remarcar (`/api/agenda/{id}/reschedule`). Quadra: capacidade e iluminação (`lightingCents` em `modules.mjs`).

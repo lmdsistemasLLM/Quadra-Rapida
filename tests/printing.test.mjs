@@ -64,6 +64,9 @@ test('robô de impressão: pareamento, pedido de preparo por setor, confirmaçã
  assert.equal((await bot('/api/print-agent/jobs')).data.length,0,'via reservada não volta enquanto o robô imprime');
  assert.equal((await bot('/api/print-agent/jobs/'+kitchen.id,{ok:true})).status,200);
  assert.equal((await bot('/api/print-agent/jobs/'+bar.id,{ok:false,error:'Sem papel'})).status,200);
+  const rc=await f.owner.request(f.app+'/printing/receipt',{title:'Arena Teste',header:'Rua A, 1',footer:'Volte sempre!'},'PUT');assert.equal(rc.status,200);
+ assert.equal(rc.data.routes.balcao.printer,'EPSON TM-T20');assert.equal(rc.data.receipt.footer,'Volte sempre!');
+ assert.equal((await f.owner.request(f.app+'/printing',{routes:{balcao:{agentId:agent.id,printer:'EPSON TM-T20',width:80},bar:{agentId:agent.id,printer:'192.168.0.50:9100',width:58}},autoReceipt:true},'PUT')).data.receipt.title,'Arena Teste');
  page=await f.owner.request(f.app+'/printing');
  assert.equal(page.data.jobs.find(j=>j.id===kitchen.id).status,'impresso');const failed=page.data.jobs.find(j=>j.id===bar.id);assert.equal(failed.status,'falhou');assert.equal(failed.error,'Sem papel');
  // Mais um pastel na mesma comanda: sai só o que foi acrescentado.
@@ -114,4 +117,17 @@ test('pedido da lista: aberto sai como conferência, recebido como 2ª via', asy
  const paid=orderReceiptDoc({orderType:'Balcão',items,status:'Recebido',payment:'Pix'});
  const t2=paid.lines.map(x=>[x.v,x.l,x.r].filter(Boolean).join(' ')).join('\n');
  assert.match(t2,/2ª VIA/);assert.match(t2,/Pagamento Pix/);assert.doesNotMatch(t2,/CONFERÊNCIA/);
+});
+
+test('cupom personalizado: nome, CPF/CNPJ, linhas do topo e mensagem final', async () => {
+ const {receiptDoc,normalizeReceipt}=await import('../print-doc.mjs');
+ const r=normalizeReceipt({title:'  Arena do Sol  ',bigTitle:true,showDocument:false,header:'Rua A, 1\n(63) 9999-0000\n@arena\nquarta linha',footer:'Volte sempre!'});
+ assert.equal(r.title,'Arena do Sol');assert.equal(r.header.split('\n').length,3);
+ const doc=receiptDoc({arena:'Nome antigo',document:'12.345.678/0001-90',label:'Balcão',items:[{name:'Água',quantity:1,unitPrice:4}],totals:{subtotal:4,total:4},payment:'Pix',receipt:r});
+ const text=doc.lines.map(x=>x.v||x.l||'').join('\n');
+ assert.equal(doc.lines[0].v,'Arena do Sol');assert.equal(doc.lines[0].big,true);
+ assert.doesNotMatch(text,/12\.345/);assert.match(text,/Rua A, 1/);assert.doesNotMatch(text,/quarta linha/);
+ assert.match(text,/Volte sempre!/);assert.doesNotMatch(text,/bom jogo/);assert.match(text,/sem valor fiscal/);
+ const plain=receiptDoc({arena:'Arena',document:'123',label:'Balcão',items:[],totals:{subtotal:0,total:0}});
+ assert.match(plain.lines.map(x=>x.v||'').join('\n'),/123[\s\S]*Obrigado e bom jogo!/);
 });

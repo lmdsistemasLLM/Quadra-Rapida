@@ -2,7 +2,7 @@
 // O robô entra com um código de pareamento de 6 dígitos gerado na gestão e recebe uma chave própria.
 // Ele busca a fila da arena dele, imprime direto na térmica e confirma cada via.
 import {createHash,randomBytes,randomInt,randomUUID} from 'node:crypto';
-import {PRINT_ROUTES,layoutDoc,normalizeDoc} from './print-doc.mjs';
+import {PRINT_ROUTES,layoutDoc,normalizeDoc,normalizeReceipt} from './print-doc.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const hash=token=>createHash('sha256').update(String(token)).digest('hex');
@@ -20,7 +20,10 @@ export function createPrinting(db,now=()=>new Date().toISOString()){
  const agents=tenantId=>db.prepare('SELECT * FROM print_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY created_at').all(tenantId).map(agentView);
 
  const defaults={routes:{},autoReceipt:false,autoCash:true};
- const settings=tenantId=>{const row=db.prepare('SELECT data FROM print_settings WHERE tenant_id=?').get(tenantId);return{...defaults,...(row?JSON.parse(row.data):{})};};
+ const settings=tenantId=>{const row=db.prepare('SELECT data FROM print_settings WHERE tenant_id=?').get(tenantId),data={...defaults,...(row?JSON.parse(row.data):{})};return{...data,receipt:normalizeReceipt(data.receipt)};};
+ const store=(tenantId,data)=>db.prepare('INSERT INTO print_settings VALUES(?,?) ON CONFLICT(tenant_id) DO UPDATE SET data=excluded.data').run(tenantId,JSON.stringify(data));
+ // Cupom: nome, CPF/CNPJ, linhas do topo e mensagem final. Não mexe nas impressoras.
+ function saveReceipt(tenantId,input){const data={...settings(tenantId),receipt:normalizeReceipt(input)};store(tenantId,data);return data;}
  function saveSettings(tenantId,input){
   const mine=new Set(agents(tenantId).map(a=>a.id)),routes={};
   for(const [key] of PRINT_ROUTES){
@@ -30,8 +33,8 @@ export function createPrinting(db,now=()=>new Date().toISOString()){
    if(/[\u0000-\u001f]/.test(printer))throw fail('Nome de impressora inválido.');
    routes[key]={agentId:r.agentId,printer,width:Number(r.width)===58?58:80};
   }
-  const data={routes,autoReceipt:input?.autoReceipt===true,autoCash:input?.autoCash!==false};
-  db.prepare('INSERT INTO print_settings VALUES(?,?) ON CONFLICT(tenant_id) DO UPDATE SET data=excluded.data').run(tenantId,JSON.stringify(data));
+  const data={routes,autoReceipt:input?.autoReceipt===true,autoCash:input?.autoCash!==false,receipt:settings(tenantId).receipt};
+  store(tenantId,data);
   return data;
  }
  // Destino sem impressora própria (cozinha, bar) cai no balcão.
@@ -96,5 +99,5 @@ export function createPrinting(db,now=()=>new Date().toISOString()){
  function retry(tenantId,id){const r=db.prepare("UPDATE print_jobs SET status='pendente',error=NULL,leased_until=NULL WHERE id=? AND tenant_id=? AND status='falhou'").run(id,tenantId);if(!r.changes)throw fail('Só dá para tentar de novo uma impressão que falhou.',409);return{ok:true};}
  const summary=tenantId=>({agents:agents(tenantId),settings:settings(tenantId),jobs:list(tenantId),ready:ready(tenantId)});
  const onlineCount=()=>db.prepare('SELECT count(DISTINCT tenant_id) AS n FROM print_agents WHERE revoked_at IS NULL AND last_seen>?').get(new Date(nowMs()-ONLINE_MS).toISOString()).n;
- return{agents,settings,saveSettings,ready,pairCode,pair,auth,hello,revoke,enqueue,list,reprint,next,finish,retry,summary,onlineCount};
+ return{agents,settings,saveSettings,saveReceipt,ready,pairCode,pair,auth,hello,revoke,enqueue,list,reprint,next,finish,retry,summary,onlineCount};
 }

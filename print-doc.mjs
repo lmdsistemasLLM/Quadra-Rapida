@@ -88,10 +88,19 @@ export function prepDoc({arena,sector,label,items,by,at,reprint=false}){
  return{title:`${sector||'Preparo'} · ${label}`,lines};
 }
 
+// Personalização do cupom (Configuração › Impressão). Nome vazio = nome de Meus Dados.
+export const RECEIPT_DEFAULTS={title:'',bigTitle:false,showDocument:true,header:'',footer:'Obrigado e bom jogo!'};
+const textLines=(v,max)=>String(v??'').replace(/\r/g,'').split('\n').map(x=>clean(x,48)).filter(Boolean).slice(0,max);
+export function normalizeReceipt(input={}){
+ const r={...RECEIPT_DEFAULTS,...(input&&typeof input==='object'?input:{})};
+ return{title:clean(r.title,48),bigTitle:r.bigTitle===true,showDocument:r.showDocument!==false,header:textLines(r.header,3).join('\n'),footer:textLines(r.footer,3).join('\n')};
+}
+
 // Cupom da venda (não fiscal).
 // check: conferência da conta antes de pagar (sem forma de pagamento). copy: 2ª via de pedido já recebido.
-export function receiptDoc({arena,document,label,client,items,totals,payment,given,at,check=false,copy=false}){
- const lines=[{t:'center',v:arena||'',b:true},...(document?[{t:'center',v:document}]:[]),...(check?[{t:'center',v:'CONFERÊNCIA DE CONTA',b:true}]:copy?[{t:'center',v:'2ª VIA',b:true}]:[]),{t:'center',v:stamp(at)},{t:'center',v:label+(client?' · '+client:'')},{t:'rule'}];
+export function receiptDoc({arena,document,label,client,items,totals,payment,given,at,check=false,copy=false,receipt}){
+ const r=normalizeReceipt(receipt),name=r.title||arena||'';
+ const lines=[{t:'center',v:name,b:true,...(r.bigTitle?{big:true}:{})},...(document&&r.showDocument?[{t:'center',v:document}]:[]),...textLines(r.header,3).map(v=>({t:'center',v})),...(check?[{t:'center',v:'CONFERÊNCIA DE CONTA',b:true}]:copy?[{t:'center',v:'2ª VIA',b:true}]:[]),{t:'center',v:stamp(at)},{t:'center',v:label+(client?' · '+client:'')},{t:'rule'}];
  for(const x of items){lines.push({t:'pair',l:`${x.quantity}x ${lineName(x)}`,r:brl(x.unitPrice*x.quantity)});const opt=optionsText(x);if(opt)lines.push({t:'text',v:'  '+opt});if(x.note)lines.push({t:'text',v:'  Obs.: '+x.note});}
  lines.push({t:'rule'},{t:'pair',l:'Subtotal',r:brl(totals.subtotal)});
  if(totals.fee)lines.push({t:'pair',l:'Taxa de serviço',r:brl(totals.fee)});
@@ -101,18 +110,18 @@ export function receiptDoc({arena,document,label,client,items,totals,payment,giv
  if(check){lines.push({t:'rule'},{t:'center',v:'Confira os itens antes de pagar.'},{t:'center',v:'Não é comprovante de pagamento'});return{title:'Conferência · '+label,lines};}
  if(payment)lines.push({t:'pair',l:'Pagamento',r:payment});
  if(payment==='Dinheiro'&&given>totals.total)lines.push({t:'pair',l:'Recebido',r:brl(given)},{t:'pair',l:'Troco',r:brl(given-totals.total),b:true});
- lines.push({t:'rule'},{t:'center',v:'Obrigado e bom jogo!'},{t:'center',v:'Documento sem valor fiscal'});
+ lines.push({t:'rule'},...textLines(r.footer,3).map(v=>({t:'center',v})),{t:'center',v:'Documento sem valor fiscal'});
  return{title:'Cupom · '+label,lines};
 }
 
 // Pedido gravado (lista de pedidos): aberto sai como conferência; recebido, como 2ª via do cupom.
-export function orderReceiptDoc(order,{arena='',document='',tableName='',client=''}={}){
+export function orderReceiptDoc(order,{arena='',document='',tableName='',client='',receipt}={}){
  const n=v=>Number(v)||0,items=order.items||[];
  const subtotal=Math.round(items.reduce((t,x)=>t+n(x.unitPrice)*n(x.quantity),0)*100)/100;
  const fee=n(order.serviceFee),surcharge=n(order.surcharge),discount=n(order.discount);
  const total=Math.round((subtotal+fee+surcharge-discount)*100)/100;
  const paid=order.status==='Recebido';
- return receiptDoc({arena,document,label:orderLabel(order,tableName),client,items,totals:{subtotal,fee,surcharge,discount,total},payment:paid?order.payment||'':'',check:!paid,copy:paid});
+ return receiptDoc({arena,document,label:orderLabel(order,tableName),client,items,totals:{subtotal,fee,surcharge,discount,total},payment:paid?order.payment||'':'',check:!paid,copy:paid,receipt});
 }
 
 // Teste do robô: mostra largura, acentos e corte.
