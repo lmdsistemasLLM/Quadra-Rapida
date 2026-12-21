@@ -40,11 +40,11 @@ test('robô de impressão: pareamento, pedido de preparo por setor, confirmaçã
  assert.equal((await f.owner.request(f.app+'/printing/print',{doc:{lines:[{t:'text',v:'oi'}]}})).data.queued,false);
  // Pareamento: código de 6 dígitos, uso único.
  const code=(await f.owner.request(f.app+'/printing/pair',{})).data.code;assert.match(code,/^\d{6}$/);
- const anon=f.robot();const paired=await anon('/api/print-agent/pair',{code,name:'CAIXA-01',version:'1.0.0'});assert.equal(paired.status,201,JSON.stringify(paired.data));
+ const anon=f.robot();const paired=await anon('/api/print-agent/pair',{code,name:'CAIXA-01',version:'1.2.0'});assert.equal(paired.status,201,JSON.stringify(paired.data));
  assert.equal((await anon('/api/print-agent/pair',{code,name:'OUTRO'})).status,403,'código não vale duas vezes');
  assert.equal((await anon('/api/print-agent/jobs')).status,401,'sem chave não lê a fila');
  const bot=f.robot(paired.data.token);
- assert.equal((await bot('/api/print-agent/hello',{version:'1.0.0',printers:['EPSON TM-T20','Microsoft Print to PDF']})).status,200);
+ assert.equal((await bot('/api/print-agent/hello',{version:'1.2.0',printers:['EPSON TM-T20','Microsoft Print to PDF']})).status,200);
  page=await f.owner.request(f.app+'/printing');const agent=page.data.agents[0];assert.equal(agent.name,'CAIXA-01');assert.equal(agent.online,true);assert.deepEqual(agent.printers,['EPSON TM-T20','Microsoft Print to PDF']);
  // Só o balcão tem impressora: cozinha cai nele.
  assert.equal((await f.owner.request(f.app+'/printing',{routes:{balcao:{agentId:agent.id,printer:'EPSON TM-T20',width:80},bar:{agentId:agent.id,printer:'192.168.0.50:9100',width:58}},autoReceipt:true},'PUT')).status,200);
@@ -84,6 +84,10 @@ test('robô de impressão: pareamento, pedido de preparo por setor, confirmaçã
  const first=await f.owner.request(f.app+'/printing/print',{doc,key:'cupom-1'});assert.equal(first.status,201);assert.equal(first.data.queued,true);
  const second=await f.owner.request(f.app+'/printing/print',{doc,key:'cupom-1'});assert.equal(second.data.job.id,first.data.job.id);
  assert.equal((await f.owner.request(f.app+'/printing/test',{route:'bar'})).status,201);
+ // Robô antigo (antes da 1.2.0) recebe uma via por vez: ele lia a lista inteira como se fosse uma via só.
+ assert.equal((await bot('/api/print-agent/hello',{version:'1.1.0',printers:['EPSON TM-T20']})).status,200);
+ assert.equal((await bot('/api/print-agent/jobs')).data.length,1);
+ await bot('/api/print-agent/hello',{version:'1.2.0',printers:['EPSON TM-T20']});assert.equal((await bot('/api/print-agent/jobs')).data.length,1);
  // Desligar o computador: a chave para de valer e o destino fica sem impressora.
  assert.equal((await f.owner.request(f.app+'/printing/agents/'+agent.id,undefined,'DELETE')).status,200);
  assert.equal((await bot('/api/print-agent/jobs')).status,401);

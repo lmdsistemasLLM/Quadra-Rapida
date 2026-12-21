@@ -7,7 +7,7 @@ import {PRINT_ROUTES,layoutDoc,normalizeDoc,normalizeReceipt} from './print-doc.
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const hash=token=>createHash('sha256').update(String(token)).digest('hex');
 const ONLINE_MS=90_000,LEASE_MS=60_000,PAIR_MS=10*60_000;
-export const AGENT_VERSION='1.1.0';
+export const AGENT_VERSION='1.2.0';
 
 export function createPrinting(db,now=()=>new Date().toISOString()){
  db.exec(`CREATE TABLE IF NOT EXISTS print_agents(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,name TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,version TEXT,printers TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL,last_seen TEXT,revoked_at TEXT);
@@ -85,7 +85,9 @@ export function createPrinting(db,now=()=>new Date().toISOString()){
  function next(agent){
   const stamp=now(),until=new Date(nowMs()+LEASE_MS).toISOString();
   db.prepare('UPDATE print_agents SET last_seen=? WHERE id=?').run(stamp,agent.id);
-  const jobs=db.prepare("SELECT * FROM print_jobs WHERE agent_id=? AND status='pendente' AND (leased_until IS NULL OR leased_until<?) ORDER BY created_at LIMIT 10").all(agent.id,stamp);
+  // Robôs antes da 1.2.0 só tratam uma via por vez (a lista chegava inteira como se fosse uma via só).
+  const limit=/^1\.[01]\./.test(agent.version||'1.0.0')?1:10;
+  const jobs=db.prepare("SELECT * FROM print_jobs WHERE agent_id=? AND status='pendente' AND (leased_until IS NULL OR leased_until<?) ORDER BY created_at LIMIT ?").all(agent.id,stamp,limit);
   for(const j of jobs)db.prepare('UPDATE print_jobs SET leased_until=? WHERE id=?').run(until,j.id);
   return jobs.map(j=>({id:j.id,printer:j.printer,width:j.width,title:j.title,lines:layoutDoc(JSON.parse(j.doc),j.width)}));
  }

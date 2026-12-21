@@ -2,7 +2,7 @@
 # Busca a fila de impressão da arena e manda as vias direto para a impressora térmica (USB ou rede), sem janela de impressão.
 # Fica ao lado do relógio do Windows. Registros em %LOCALAPPDATA%\QuadraRapidaImpressao\agente.log.
 $ErrorActionPreference = 'Stop'
-$Versao = '1.1.0'
+$Versao = '1.2.0'
 $Pasta = Join-Path $env:LOCALAPPDATA 'QuadraRapidaImpressao'
 $ArquivoConfig = Join-Path $Pasta 'config.json'
 $ArquivoLog = Join-Path $Pasta 'agente.log'
@@ -181,7 +181,8 @@ $relogio.add_Tick({
       $script:ultimoOla = Get-Date
       if ($ola.poll) { $relogio.Interval = [Math]::Max(2, [int]$ola.poll) * 1000 }
     }
-    $vias = @(Chamar 'GET' '/api/print-agent/jobs' $null)
+    # A lista vem como um objeto só no PowerShell; o ForEach-Object separa cada via.
+    $vias = @(Chamar 'GET' '/api/print-agent/jobs' $null | ForEach-Object { $_ })
     foreach ($via in $vias) {
       if ($null -eq $via -or -not $via.id) { continue }
       try {
