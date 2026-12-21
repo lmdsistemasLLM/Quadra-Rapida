@@ -7,7 +7,7 @@ import {PRINT_ROUTES,layoutDoc,normalizeDoc,normalizeReceipt} from './print-doc.
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const hash=token=>createHash('sha256').update(String(token)).digest('hex');
 const ONLINE_MS=90_000,LEASE_MS=60_000,PAIR_MS=10*60_000;
-export const AGENT_VERSION='1.0.0';
+export const AGENT_VERSION='1.1.0';
 
 export function createPrinting(db,now=()=>new Date().toISOString()){
  db.exec(`CREATE TABLE IF NOT EXISTS print_agents(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,name TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,version TEXT,printers TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL,last_seen TEXT,revoked_at TEXT);

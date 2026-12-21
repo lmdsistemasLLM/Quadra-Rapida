@@ -16,7 +16,7 @@ import {LICENSE_SYNC_PATH} from './license-control.mjs';
 import {DEMO_INPUT,topUpDemo,seedDemoContent,demoPortal,demoImage} from './demo-arena.mjs';
 import {newLeadMail} from './mail-templates.mjs';
 import {createReviews} from './reviews.mjs';
-import {createPrinting} from './printing.mjs';
+import {createPrinting,AGENT_VERSION} from './printing.mjs';
 import {prepDoc,orderLabel,sectorRoute,testDoc,PRINT_ROUTES} from './print-doc.mjs';
 import {makeZip} from './zip.mjs';
 import {FEATURES,blockedFeature,featureOn} from './features.mjs';
@@ -156,7 +156,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
      if(ids)for(const id of ids)db.prepare("UPDATE notifications SET read_at=? WHERE tenant_id=? AND account_id='' AND id=? AND read_at IS NULL").run(stamp,t.id,id);else db.prepare("UPDATE notifications SET read_at=? WHERE tenant_id=? AND account_id='' AND read_at IS NULL").run(stamp,t.id);json(res,200,{ok:true});return;}
     if(suffix.startsWith('/api/printing')){
      const admin=()=>store.requireMember(account,t,{admin:true});
-     if(suffix==='/api/printing'&&req.method==='GET'){json(res,200,{...printing.summary(t.id),download:'/downloads/robo-impressao-windows.zip',routes:PRINT_ROUTES});return;}
+     if(suffix==='/api/printing'&&req.method==='GET'){json(res,200,{...printing.summary(t.id),download:'/downloads/robo-impressao-windows.zip',routes:PRINT_ROUTES,latest:AGENT_VERSION});return;}
      if(suffix==='/api/printing'&&req.method==='PUT'){admin();json(res,200,printing.saveSettings(t.id,await readJSON(req)));return;}
      if(suffix==='/api/printing/receipt'&&req.method==='PUT'){admin();json(res,200,printing.saveReceipt(t.id,await readJSON(req)));return;}
      if(suffix==='/api/printing/pair'&&req.method==='POST'){admin();json(res,201,printing.pairCode(t.id));return;}
