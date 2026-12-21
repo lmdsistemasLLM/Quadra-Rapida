@@ -63,8 +63,12 @@ export async function drawDoc(doc,width=80){
 // Canvas em blocos de imagem de 1 bit (até 200 linhas cada), no formato de via que o robô imprime.
 export function canvasToDoc(c,title){
  const W=c.width,H=c.height,px=c.getContext('2d').getImageData(0,0,W,H).data,lines=[];
- for(let top=0;top<H;top+=200){const h=Math.min(200,H-top),bytes=new Uint8Array(W/8*h);
-  for(let y=0;y<h;y++)for(let x=0;x<W;x++){const i=((top+y)*W+x)*4;if(px[i]*.299+px[i+1]*.587+px[i+2]*.114<150)bytes[y*W/8+(x>>3)]|=0x80>>(x&7);}
+ const black=(x,y)=>{const i=(y*W+x)*4;return px[i]*.299+px[i+1]*.587+px[i+2]*.114<150;};
+ const blank=y=>{for(let x=0;x<W;x++)if(black(x,y))return false;return true;};
+ // A térmica pode dar uma pausa entre um bloco e outro e deixar um fio branco: o corte cai numa linha toda em branco
+ // (entre duas linhas de texto), nunca no meio de uma letra.
+ for(let top=0,h;top<H;top+=h){h=Math.min(200,H-top);if(top+h<H){for(let y=top+h-1;y>top+60;y--)if(blank(y)){h=y-top+1;break;}}const bytes=new Uint8Array(W/8*h);
+  for(let y=0;y<h;y++)for(let x=0;x<W;x++)if(black(x,top+y))bytes[y*W/8+(x>>3)]|=0x80>>(x&7);
   let bin='';for(const b of bytes)bin+=String.fromCharCode(b);lines.push({t:'image',w:W,h,d:btoa(bin)});}
  return{title,lines};
 }
