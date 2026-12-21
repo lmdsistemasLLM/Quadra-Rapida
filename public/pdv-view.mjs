@@ -1,5 +1,6 @@
 // PDV da lanchonete em tela cheia: balcão, comanda, mesa ou viagem; produtos montáveis; tela "Caixa livre".
 // Grava pedidos comuns (pedidos-lanchonete). O servidor recalcula preço, estoque, taxa, desconto e caixa.
+import {receiptDoc} from '/print-doc.mjs';
 import {groupRepeats,priceLine,orderSubtotal,lineLabel,optionsLabel,PDV_DEFAULTS,ORDER_TYPES,PAYMENTS} from '/catalog.mjs';
 
 const MODE_ICON={'Balcão':'fas fa-cash-register','Comanda':'fas fa-receipt','Mesa':'fas fa-chair','Viagem':'fas fa-bag-shopping'};
@@ -8,7 +9,7 @@ const round=n=>Math.round((Number(n)||0)*100)/100;
 const num=v=>{const n=Number(String(v??'').replace(/\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return Number.isFinite(n)?n:0;};
 const key=()=>globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)+Date.now().toString(36);
 
-export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage,openCash}){
+export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage,openCash,printUI}){
  const cfg=()=>({...PDV_DEFAULTS,...(state.settings?.['pdv-config']||{})});
  const isAdmin=()=>state.user?.role==='Administrador';
  const group=id=>{const g=get('grupos-complementos',id);return g&&g.status!=='Inativo'?g:null;};
@@ -276,9 +277,9 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   delete body.id;delete body.value;
   button.disabled=true;
   try{
-   await api(o?`/records/pedidos-lanchonete/${encodeURIComponent(o.id)}`:'/records/pedidos-lanchonete',{method:o?'PUT':'POST',body});
+   const saved=await api(o?`/records/pedidos-lanchonete/${encodeURIComponent(o.id)}`:'/records/pedidos-lanchonete',{method:o?'PUT':'POST',body});
    const msg=status==='Recebido'?`Recebido ${money(t.total)} (${s.pay})${s.pay==='Dinheiro'&&num(s.given)>t.total?` · troco ${money(num(s.given)-t.total)}`:''}.`:`Lançado na ${type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'mesa':'comanda '+s.comanda}.`;
-   const receipt={order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:(type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type)+(s.person&&['Comanda','Mesa'].includes(type)?' · '+s.person:''),client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,person:x.person,quantity:x.quantity}))]};
+   const receipt={id:saved?.id||o?.id||'',order:{...body,value:t.total},totals:t,pay:s.pay,given:num(s.given),label:(type==='Comanda'?`Comanda ${s.comanda}`:type==='Mesa'?get('mesas-lanchonete',s.tableId)?.name||'Mesa':type)+(s.person&&['Comanda','Mesa'].includes(type)?' · '+s.person:''),client:get('clientes',s.customerId)?.name||'',items:[...locked().map(x=>({...x})),...s.cart.map(x=>({...x.view,person:x.person,quantity:x.quantity}))]};
    s=fresh();await refresh();draw();
    if(status==='Recebido')done(receipt);else{toast(msg);arm();}
   }catch(error){toast(error.message,true);button.disabled=false;if(/caixa está fechado/i.test(error.message)&&openCash)openCash();}
@@ -290,19 +291,18 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
   const el=document.querySelector('#px-done');if(!el)return;const change=r.pay==='Dinheiro'&&r.given>r.totals.total?round(r.given-r.totals.total):0;
   el.innerHTML=`<div class="px-done-card" role="dialog" aria-label="Venda concluída"><span class="px-done-check">${icon('fas fa-check')}</span><h2>${esc(r.title||'Venda concluída')}</h2><p>${esc(r.label)}${r.client?' · '+esc(r.client):''} · ${esc(r.pay)}</p><strong>${money(r.totals.total)}</strong>${change?`<div class="px-done-change">Troco <b>${money(change)}</b></div>`:''}${r.note?`<p class="px-done-note">${esc(r.note)}</p>`:''}<div class="px-buttons"><button type="button" class="px-launch" data-done="print">${icon('fas fa-print')} Imprimir cupom</button><button type="button" class="px-finish" data-done="new">${r.title?`${icon('fas fa-arrow-right')} Continuar`:`${icon('fas fa-plus')} Nova venda`} <small>(Enter)</small></button></div></div>`;
   el.hidden=false;el.querySelector('[data-done=new]').focus();
-  el.querySelector('[data-done=print]').onclick=()=>printReceipt(r,change);
+  el.querySelector('[data-done=print]').onclick=()=>printReceipt(r);
   el.querySelector('[data-done=new]').onclick=closeDone;
   clearTimeout(doneTimer);doneTimer=setTimeout(closeDone,15000);
+  // Cupom automático (Configuração › Impressão): só quando há robô; sem robô não abre a janela do navegador sozinho.
+  if(r.id&&printUI)printUI.settings().then(c=>{if(c?.autoReceipt)api('/printing/print',{method:'POST',body:{doc:receiptFor(r),key:'cupom-'+r.id}}).catch(()=>{});});
  }
  function closeDone(){clearTimeout(doneTimer);const el=document.querySelector('#px-done');if(el)el.hidden=true;document.querySelector('#px-search')?.focus();arm();}
- function printReceipt(r,change){
-  clearTimeout(doneTimer);const co=state.settings?.['meus-dados']||{},when=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
-  const rows=r.items.map(x=>`<tr><td>${x.quantity}× ${esc(lineLabel(x))}${optionsLabel(x)?`<br><small>${esc(optionsLabel(x))}</small>`:''}${x.note?`<br><small>Obs.: ${esc(x.note)}</small>`:''}</td><td>${money(x.unitPrice*x.quantity)}</td></tr>`).join('');
-  const html=`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cupom</title><style>@page{size:80mm auto;margin:4mm}body{font:12px/1.35 monospace;width:72mm;margin:0 auto;color:#000}h1{font-size:14px;text-align:center;margin:0}p{margin:2px 0;text-align:center}table{width:100%;border-collapse:collapse;margin:6px 0}td{padding:2px 0;vertical-align:top}td+td{text-align:right;white-space:nowrap;padding-left:6px}hr{border:0;border-top:1px dashed #000}.t td{font-weight:bold;font-size:14px}small{font-size:10px}</style></head><body><h1>${esc(co.name||'')}</h1>${co.document?`<p>${esc(co.document)}</p>`:''}<p>${esc(when)}</p><p>${esc(r.label)}${r.client?' · '+esc(r.client):''}</p><hr><table>${rows}</table><hr><table><tr><td>Subtotal</td><td>${money(r.totals.subtotal)}</td></tr>${r.totals.fee?`<tr><td>Taxa de serviço</td><td>${money(r.totals.fee)}</td></tr>`:''}${r.totals.surcharge?`<tr><td>Acréscimo</td><td>+ ${money(r.totals.surcharge)}</td></tr>`:''}${r.totals.discount?`<tr><td>Desconto</td><td>− ${money(r.totals.discount)}</td></tr>`:''}<tr class="t"><td>Total</td><td>${money(r.totals.total)}</td></tr><tr><td>${esc(r.pay)}</td><td>${money(r.given&&r.pay==='Dinheiro'?r.given:r.totals.total)}</td></tr>${change?`<tr><td>Troco</td><td>${money(change)}</td></tr>`:''}</table><hr><p><small>Não é documento fiscal</small></p><p><small>Obrigado pela preferência!</small></p></body></html>`;
-  const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';document.body.append(frame);
-  frame.contentDocument.open();frame.contentDocument.write(html);frame.contentDocument.close();
-  setTimeout(()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch{toast('Não foi possível abrir a impressão.',true);}setTimeout(()=>frame.remove(),60000);window.focus();document.querySelector('[data-done=new]')?.focus();},150);
-  doneTimer=setTimeout(closeDone,15000);
+ const receiptFor=r=>{const co=state.settings?.['meus-dados']||{};return receiptDoc({arena:co.name||'',document:co.document||'',label:r.label,client:r.client,items:r.items,totals:r.totals,payment:r.pay,given:r.given});};
+ function printReceipt(r){
+  clearTimeout(doneTimer);
+  const go=printUI?printUI.printDoc(receiptFor(r)):Promise.resolve(false);
+  go.finally(()=>{window.focus();document.querySelector('[data-done=new]')?.focus();doneTimer=setTimeout(closeDone,15000);});
  }
 
  // ---------- configurações ----------
