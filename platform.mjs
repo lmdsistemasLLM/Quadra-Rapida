@@ -235,7 +235,7 @@ export async function createPlatform({dataDirectory=process.env.PLATFORM_DATA_DI
   if(path==='/downloads/robo-impressao-windows.zip'&&req.method==='GET'){
    const host=String(req.headers.host||'').toLowerCase(),server=publicUrl?publicUrl.replace(/\/$/,''):/^[a-z0-9.-]+(:\d{1,5})?$/.test(host)?'http://'+host:'';
    const dir=join(root,'agent','windows'),bom=name=>/\.(ps1|txt)$/.test(name);
-   const files=await Promise.all(['Instalar.cmd','instalar.ps1','agente.ps1','LEIA-ME.txt'].map(async name=>{const data=await readFile(join(dir,name));return{name:'QuadraRapida-Impressao/'+name,data:bom(name)?Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),data]):data};}));
+   const files=await Promise.all(['Instalar.cmd','instalar.ps1','agente.ps1','impressora.ico','LEIA-ME.txt'].map(async name=>{const data=await readFile(join(dir,name));return{name:'QuadraRapida-Impressao/'+name,data:bom(name)?Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),data]):data};}));
    files.push({name:'QuadraRapida-Impressao/servidor.json',data:JSON.stringify({server},null,2)});
    const zip=makeZip(files);res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="QuadraRapida-Impressao.zip"','Content-Length':zip.length,'Cache-Control':'no-store'});res.end(zip);return;
   }

@@ -1,14 +1,17 @@
 ROBÔ DE IMPRESSÃO · QUADRA RÁPIDA
 
 1. Extraia esta pasta (botão direito > Extrair tudo).
-2. Dê dois cliques em "Instalar.cmd".
-3. Na gestão da arena, em Configuração > Impressão, clique em "Gerar código" e digite o código de 6 números.
+2. Dê dois cliques em "Instalar.cmd". Abre a janela "Robô de impressão".
+3. Digite o código de 6 números que aparece na gestão da arena, em Configuração > Impressão
+   (ele aparece quando você baixa o robô; se venceu, clique em "Gerar outro código"),
+   e clique em "Ligar este computador".
 4. Volte à gestão, escolha a impressora de cada destino (balcão, cozinha, bar) e clique em "Imprimir teste".
 
-O robô fica ao lado do relógio do Windows e liga sozinho junto com o computador.
+O ícone da impressora fica ao lado do relógio do Windows e o robô liga sozinho junto com o computador.
+Se fechar o robô, abra de novo pelo menu Iniciar: "Quadra Rapida Impressao".
 Impressoras USB: instale o driver do fabricante e use o nome que aparece no Windows.
 Impressoras de rede: use o IP da impressora, por exemplo 192.168.0.50 (porta 9100).
 
 Para atualizar ou ligar a outra arena, rode o Instalar.cmd de novo.
 Para remover: feche o robô pelo ícone ao lado do relógio, apague a pasta %LOCALAPPDATA%\QuadraRapidaImpressao
-e o atalho "Quadra Rapida Impressao" na pasta Inicializar do Windows (Win+R, shell:startup).
+e os atalhos "Quadra Rapida Impressao" da pasta Inicializar (Win+R, shell:startup) e do menu Iniciar.
