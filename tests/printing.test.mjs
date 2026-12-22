@@ -104,6 +104,7 @@ test('download do robô traz o endereço da plataforma e os scripts com BOM para
  const zip=Buffer.from(await response.arrayBuffer());assert.equal(zip.readUInt32LE(0),0x04034b50);
  const text=zip.toString('latin1');assert.match(text,/QuadraRapida-Impressao\/Instalar\.cmd/);assert.match(text,/"server": "https:\/\/arena\.example"/);
  const ps1=zip.indexOf('QuadraRapida-Impressao/agente.ps1');assert.ok(ps1>0);assert.deepEqual([...zip.subarray(ps1+'QuadraRapida-Impressao/agente.ps1'.length,ps1+'QuadraRapida-Impressao/agente.ps1'.length+3)],[0xef,0xbb,0xbf]);
+ const ico=zip.indexOf('QuadraRapida-Impressao/impressora.ico');assert.ok(ico>0);assert.deepEqual([...zip.subarray(ico+'QuadraRapida-Impressao/impressora.ico'.length,ico+'QuadraRapida-Impressao/impressora.ico'.length+4)],[0,0,1,0]);
 });
 
 test('celular Android: bytes ESC/POS iguais aos do robô, sem acento', async () => {
