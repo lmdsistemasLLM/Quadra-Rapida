@@ -29,7 +29,7 @@ try {
   $codigo = ($codigo -replace '\D', '')
   if ($codigo.Length -ne 6) { Aviso 'Instalação cancelada: o código tem 6 números.' 'Warning'; exit 1 }
 
-  $corpo = @{ code = $codigo; name = $env:COMPUTERNAME; version = '1.3.0' } | ConvertTo-Json -Compress
+  $corpo = @{ code = $codigo; name = $env:COMPUTERNAME; version = '1.4.0' } | ConvertTo-Json -Compress
   try {
     $resposta = Invoke-RestMethod -Method POST -Uri ($servidor.TrimEnd('/') + '/api/print-agent/pair') -Body ([Text.Encoding]::UTF8.GetBytes($corpo)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 20 -UseBasicParsing
   } catch {

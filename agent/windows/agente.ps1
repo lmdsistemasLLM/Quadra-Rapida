@@ -2,7 +2,7 @@
 # Busca a fila de impressão da arena e manda as vias direto para a impressora térmica (USB ou rede), sem janela de impressão.
 # Fica ao lado do relógio do Windows. Registros em %LOCALAPPDATA%\QuadraRapidaImpressao\agente.log.
 $ErrorActionPreference = 'Stop'
-$Versao = '1.3.0'
+$Versao = '1.4.0'
 $Pasta = Join-Path $env:LOCALAPPDATA 'QuadraRapidaImpressao'
 $ArquivoConfig = Join-Path $Pasta 'config.json'
 $ArquivoLog = Join-Path $Pasta 'agente.log'
@@ -144,8 +144,44 @@ function Impressoras-Do-Windows {
 
 # ---------- bandeja do Windows ----------
 $Config = Ler-Config
+# Ícone desenhado aqui mesmo: impressora branca sobre o quadrado índigo da marca,
+# com uma bolinha de estado (verde = online, laranja = sem internet, vermelha = desligado da arena).
+$script:icones = @{}
+function Icone-Robo([string]$estado) {
+  if ($script:icones.ContainsKey($estado)) { return $script:icones[$estado] }
+  $bmp = New-Object System.Drawing.Bitmap 32, 32
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $g.Clear([System.Drawing.Color]::Transparent)
+  $fundo = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $fundo.AddArc(0, 0, 12, 12, 180, 90); $fundo.AddArc(19, 0, 12, 12, 270, 90)
+  $fundo.AddArc(19, 19, 12, 12, 0, 90); $fundo.AddArc(0, 19, 12, 12, 90, 90); $fundo.CloseFigure()
+  $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(75, 59, 255))), $fundo)
+  $branco = [System.Drawing.Brushes]::White
+  $tinta = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(12, 18, 34))
+  $volt = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(203, 242, 61))
+  $g.FillRectangle($branco, 10, 5, 12, 7)          # papel saindo por cima
+  $g.FillRectangle($branco, 5, 11, 22, 11)         # corpo da impressora
+  $g.FillRectangle($tinta, 9, 18, 14, 2)           # boca de saída
+  $g.FillRectangle($branco, 10, 20, 12, 8)         # cupom impresso
+  $g.FillRectangle($volt, 12, 22, 8, 2)            # linha do cupom
+  $g.FillRectangle($tinta, 12, 25, 6, 1)
+  $cores = @{ on = [System.Drawing.Color]::FromArgb(34, 197, 94); rede = [System.Drawing.Color]::FromArgb(245, 158, 11); off = [System.Drawing.Color]::FromArgb(239, 68, 68) }
+  if ($cores.ContainsKey($estado)) {
+    $g.FillEllipse($branco, 19, 19, 13, 13)
+    $g.FillEllipse((New-Object System.Drawing.SolidBrush $cores[$estado]), 21, 21, 9, 9)
+  }
+  $g.Dispose()
+  $ico = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+  $script:icones[$estado] = $ico
+  return $ico
+}
+function Trocar-Icone([string]$estado) {
+  try { $novo = Icone-Robo $estado; if ($icone.Icon -ne $novo) { $icone.Icon = $novo } } catch { }
+}
+
 $icone = New-Object System.Windows.Forms.NotifyIcon
-$icone.Icon = [System.Drawing.SystemIcons]::Application
+try { $icone.Icon = Icone-Robo 'ligando' } catch { $icone.Icon = [System.Drawing.SystemIcons]::Application }
 $icone.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $itemEstado = $menu.Items.Add('Ligando...'); $itemEstado.Enabled = $false
@@ -175,7 +211,7 @@ $relogio.add_Tick({
   if ($script:ocupado) { return }
   $script:ocupado = $true
   try {
-    if (-not $Config) { Estado 'não pareado. Rode o instalador de novo.'; $relogio.Interval = 60000; return }
+    if (-not $Config) { Trocar-Icone 'off'; Estado 'não pareado. Rode o instalador de novo.'; $relogio.Interval = 60000; return }
     if (((Get-Date) - $script:ultimoOla).TotalSeconds -ge 60) {
       $ola = Chamar 'POST' '/api/print-agent/hello' @{ version = $Versao; printers = @(Impressoras-Do-Windows) }
       $script:ultimoOla = Get-Date
@@ -199,15 +235,16 @@ $relogio.add_Tick({
         $icone.ShowBalloonTip(5000, 'Impressão falhou', ($via.printer + ': ' + $erro), [System.Windows.Forms.ToolTipIcon]::Warning)
       }
     }
+    Trocar-Icone 'on'
     Estado ('online · ' + $script:impressas + ' vias impressas')
     $script:avisouOffline = $false
   } catch {
     $codigo = 0; try { $codigo = [int]$_.Exception.Response.StatusCode } catch { }
     if ($codigo -eq 401) {
-      Estado 'desligado da arena. Pareie de novo.'; $relogio.Interval = 60000
+      Trocar-Icone 'off'; Estado 'desligado da arena. Pareie de novo.'; $relogio.Interval = 60000
       if (-not $script:avisouOffline) { $icone.ShowBalloonTip(8000, 'Robô desligado da arena', 'Gere um código em Configuração › Impressão e rode o instalador de novo.', [System.Windows.Forms.ToolTipIcon]::Warning); $script:avisouOffline = $true }
     } else {
-      Estado 'sem internet. Tentando de novo...'
+      Trocar-Icone 'rede'; Estado 'sem internet. Tentando de novo...'
       if (-not $script:avisouOffline) { Registrar ('Sem contato com o servidor: ' + $_.Exception.Message); $script:avisouOffline = $true }
     }
   } finally { $script:ocupado = $false }
