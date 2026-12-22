@@ -16,19 +16,25 @@ function Aviso([string]$texto, [string]$tipo = 'Information') {
   [void][System.Windows.Forms.MessageBox]::Show($texto, $Titulo, 'OK', $tipo)
 }
 function Cor([int]$r, [int]$g, [int]$b) { [System.Drawing.Color]::FromArgb($r, $g, $b) }
+# Registro do instalador, para achar o motivo se a janela não abrir: %TEMP%\QuadraRapida-instalador.log
+$ArquivoLog = Join-Path $env:TEMP 'QuadraRapida-instalador.log'
+function Registrar([string]$texto) { try { Add-Content -Path $ArquivoLog -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $texto) -Encoding UTF8 } catch { } }
+Registrar ('Instalador aberto em ' + $Origem + ' (PowerShell ' + $PSVersionTable.PSVersion + ')')
 
 try {
   $download = Get-Content (Join-Path $Origem 'servidor.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   $servidor = [string]$download.server
   if (-not $servidor) { throw 'O arquivo servidor.json está sem o endereço do Quadra Rápida. Baixe o robô de novo pela gestão da arena.' }
 } catch {
+  Registrar ('Falhou ao ler servidor.json: ' + $_.Exception.Message)
   Aviso ('Não foi possível abrir o instalador: ' + $_.Exception.Message + "`n`nExtraia a pasta inteira e rode o Instalar.cmd de dentro dela.") 'Error'
   exit 1
 }
 
 $ArquivoIcone = Join-Path $Origem 'impressora.ico'
 $iconeJanela = $null
-try { $iconeJanela = New-Object System.Drawing.Icon($ArquivoIcone, 48, 48) } catch { }
+$imagemIcone = $null
+try { $iconeJanela = New-Object System.Drawing.Icon($ArquivoIcone, 48, 48); $imagemIcone = $iconeJanela.ToBitmap() } catch { Registrar ('Ícone não carregou: ' + $_.Exception.Message); $iconeJanela = $null }
 
 function Instalar([string]$codigo) {
   $corpo = @{ code = $codigo; name = $env:COMPUTERNAME; version = $Versao } | ConvertTo-Json -Compress
@@ -71,6 +77,8 @@ function Instalar([string]$codigo) {
 }
 
 # ---------- janela ----------
+# Qualquer erro ao montar a janela aparece numa mensagem (antes a janela só piscava e fechava).
+try {
 $fonte = 'Segoe UI'
 $janela = New-Object System.Windows.Forms.Form
 $janela.Text = $Titulo
@@ -81,7 +89,6 @@ $janela.MinimizeBox = $false
 $janela.StartPosition = 'CenterScreen'
 $janela.BackColor = Cor 243 244 239
 $janela.Font = New-Object System.Drawing.Font($fonte, 10)
-$janela.AutoScaleMode = 'Dpi'
 $janela.TopMost = $true
 if ($iconeJanela) { $janela.Icon = $iconeJanela }
 
@@ -89,11 +96,11 @@ $topo = New-Object System.Windows.Forms.Panel
 $topo.SetBounds(0, 0, 440, 92)
 $topo.BackColor = Cor 12 18 34
 $janela.Controls.Add($topo)
-if ($iconeJanela) {
+if ($imagemIcone) {
   $figura = New-Object System.Windows.Forms.PictureBox
   $figura.SetBounds(24, 22, 48, 48)
   $figura.SizeMode = 'Zoom'
-  $figura.Image = $iconeJanela.ToBitmap()
+  $figura.Image = $imagemIcone
   $topo.Controls.Add($figura)
 }
 $nome = New-Object System.Windows.Forms.Label
@@ -156,6 +163,7 @@ $botao.add_Click({
   [System.Windows.Forms.Application]::DoEvents()
   try {
     Instalar $codigo
+    Registrar 'Computador ligado à arena.'
     $script:pronto = $true
     $campo.Visible = $false
     $instrucao.Text = "Pronto! Este computador está ligado à arena.`n`nVolte à gestão, em Configuração › Impressão, escolha a impressora de cada destino e clique em Imprimir teste.`n`nO ícone da impressora fica ao lado do relógio do Windows e o robô liga sozinho junto com o computador."
@@ -167,8 +175,15 @@ $botao.add_Click({
   } catch {
     $mensagem.ForeColor = Cor 220 38 38
     $mensagem.Text = 'Não foi possível ligar: ' + $_.Exception.Message
+    Registrar ('Pareamento falhou: ' + $_.Exception.Message)
     $botao.Enabled = $true; $campo.Enabled = $true; $campo.SelectAll(); $campo.Focus()
   }
 })
 $janela.add_Shown({ $janela.TopMost = $false; $janela.Activate(); $campo.Focus() })
+Registrar 'Janela aberta.'
 [void]$janela.ShowDialog()
+} catch {
+  Registrar ('Erro na janela: ' + $_.Exception.Message + ' | ' + $_.InvocationInfo.PositionMessage)
+  Aviso ('O instalador encontrou um erro: ' + $_.Exception.Message + "`n`nDetalhes em: " + $ArquivoLog) 'Error'
+  exit 1
+}
