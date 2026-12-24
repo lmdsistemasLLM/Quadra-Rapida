@@ -62,6 +62,10 @@ e usa SQLite (um arquivo por arena). As tabelas novas são criadas sozinhas ao i
    o mesmo token, marque Integração ativa e clique em **Reenviar** (detalhes em `LICENCA.md`).
 9. **E-mail:** em `https://<domínio>/admin` › Integrações, configure o SMTP. Sem ele os donos de arena não confirmam o cadastro.
 
+> **Limite de tentativas de login:** o sistema separa os visitantes pelo endereço que o Caddy informa (`X-Forwarded-For`).
+> São 15 tentativas por conta e 60 por endereço a cada 15 minutos. Se um dia houver outro serviço na frente do Caddy
+> (ex.: proxy do Cloudflare), configure `trusted_proxies` no Caddy, senão todos voltam a contar como um endereço só.
+
 ## Uso no dia a dia
 
 1. Abra `Painel do Servidor.cmd`.
