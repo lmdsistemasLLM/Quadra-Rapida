@@ -9,7 +9,7 @@ O acesso de cada arena ao Quadra Rápida depende **só** da licença emitida pel
 - O License Control avisa o Quadra Rápida, empresa por empresa, quando uma licença é criada, renovada, suspensa, vencida ou revogada.
 - A arena abre (gestão em `/app/{arena}` e página de reservas em `/reservar/{arena}`) enquanto existir uma licença com `ativo: true` para o CPF/CNPJ dela.
 - O superadministrador ainda pode **bloquear** uma arena em `/admin` mesmo com licença ativa. Ele não consegue liberar uma arena sem licença (a "liberação na demonstração" só existe com `PLATFORM_MODE=test`).
-- `/admin` › **Licenças** mostra a URL de sincronização, se o token está configurado e todas as empresas recebidas, com a arena ligada a cada CNPJ.
+- `/admin` › **Integrações** mostra a URL de sincronização e se o token está configurado. `/admin` › **Licenças** lista todas as empresas recebidas, com a arena ligada a cada CNPJ.
 
 ## Variável de ambiente
 
@@ -63,7 +63,7 @@ Não foi implementada. Ela foi pensada para sistemas instalados um por cliente, 
 
 1. Publique o Quadra Rápida com domínio HTTPS (`APP_PUBLIC_URL`). O License Control precisa alcançar a URL acima.
 2. Defina `LICENSE_SYNC_TOKEN` no `.env` e reinicie.
-3. No License Control: Projetos › Novo Projeto `quadra-rapida`; em Integração cole a URL de `/admin` › Licenças, o mesmo token, marque **Integração ativa** e salve. Clique em **Reenviar**: deve terminar sem falhas.
+3. No License Control: Projetos › Novo Projeto `quadra-rapida`; em Integração cole a URL de `/admin` › Integrações, o mesmo token, marque **Integração ativa** e salve. Clique em **Reenviar**: deve terminar sem falhas.
 4. Em `/admin` › Licenças confira as empresas recebidas. Uma licença sem arena ligada significa que nenhuma arena tem aquele CPF/CNPJ: corrija o documento da arena em Arenas › Gerenciar.
 
 ## Como testar

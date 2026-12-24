@@ -116,6 +116,11 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Em aberto: o endereço definitivo da plataforma ainda não existe. Quando existir, preencher `CUSTOM_DOMAIN_TARGET` e seguir `docs/painel-servidor.md`. Até lá a tela mostra "Ainda não disponível".
 - `verify:ui` tem 3 verificações de licença que já falhavam antes desta mudança (Licenças e copiar URL).
 
+## 13. Revisão das telas de licença (24/12)
+
+- As 3 falhas do `verify:ui` eram da revisão, que não acompanhou duas mudanças: arena nova sem licença aparece "Em demonstração" por 7 dias (só depois "Aguardando") e a URL de sincronização foi de Licenças para Integrações. A revisão agora confere as telas atuais.
+- Corrigido: a validade da licença aparecia um dia antes (31/12 virava 30/12) no `/admin` e em Minhas arenas, porque o License Control envia o dia como meia-noite UTC (`licenseDate` em `platform-ui.js`). Era só exibição; o acesso segue o campo `ativo`.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.
