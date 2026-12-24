@@ -144,7 +144,7 @@ export function createPaymentService({db,get,rows,put,syncLedger,transaction,aud
    // Persist the attempt before the network call. An uncertain response is never retried as a new charge.
    invoice=db.prepare('SELECT * FROM invoices WHERE id=?').get(invoiceId);
    try{
-    const url=publicUrl(),back=url+(config.returnPath||'/?checkout=return#pagamentos');
+    const url=publicUrl(),back=config.returnUrl||url+(config.returnPath||'/?checkout=return#pagamentos');
     const preference=await api('/checkout/preferences',{method:'POST',key,body:{
      items:[{id:invoiceId,title:description,quantity:1,currency_id:'BRL',unit_price:amount/100}],
      external_reference:invoiceId,metadata:{invoice_id:invoiceId},notification_url:url+(config.webhookPath||'/api/webhooks/mercadopago'),

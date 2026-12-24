@@ -107,6 +107,15 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Testado até uma impressora de rede simulada (bytes ESC/POS conferidos). Impressora USB, bandeja e DPAPI só rodam no Windows: falta o teste num PC real. O exemplo enviado pelo dono (Agente AquiPede) foi só analisado, não executado; o robô foi escrito do zero.
 - Em aberto com o dono: modelos das impressoras, largura do papel (58 ou 80 mm) e se vale comprar certificado de assinatura de código.
 
+## 12. Limite de login e domínio próprio (24/12)
+
+- Limite de tentativas: atrás do Caddy todos os jogadores contavam como um endereço só. Agora são 15 por conta e 60 por endereço (`clientIp` em `platform-security.mjs`).
+- Domínio próprio da arena (`custom-domain.mjs`): o dono escolheu registro CNAME (não name servers do Cloudflare), só na página de reservas e como módulo ligado por arena, que começa desligado.
+- Com o domínio ativo, login, e-mails, convites e volta do pagamento usam o endereço da arena. O aviso do Mercado Pago continua na plataforma. Painel e administração não abrem no domínio da arena.
+- A regra do Caddy foi testada com o Caddy 2.10.2 no Linux e emissor interno. Falta o teste real: VPS, Let's Encrypt e um domínio de verdade.
+- Em aberto: o endereço definitivo da plataforma ainda não existe. Quando existir, preencher `CUSTOM_DOMAIN_TARGET` e seguir `docs/painel-servidor.md`. Até lá a tela mostra "Ainda não disponível".
+- `verify:ui` tem 3 verificações de licença que já falhavam antes desta mudança (Licenças e copiar URL).
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

@@ -59,6 +59,13 @@ test('portal só aceita usuário verificado, calcula preço, impede conflito e m
  assert.equal((await other.request(a.portal+'/bookings/'+response.data.id+'/checkout',{})).status,404);assert.equal((await customer.request(a.prefix+'/bootstrap')).status,401);assert.equal((await a.owner.request(a.prefix+'/notifications')).data.length,1);
  const available=await customer.request(a.portal+'/availability?date='+date);assert.ok(!available.data.courts[0].slots.some(s=>s.start==='18:00'));
 });
+test('com domínio próprio ativo o pagamento volta para ele e o aviso continua na plataforma',async t=>{
+ const f=await fixture(t),a=await f.register(),{court,tariff}=await f.baseArena(a),customer=await f.customer(a),{store}=f.server.platform,date=new Date(Date.now()+86400000).toISOString().slice(0,10);
+ const back=async start=>{const r=(await customer.request(a.portal+'/bookings',{date,courtId:court.id,tariffId:tariff.id,start,idempotencyKey:randomUUID()})).data;await customer.request(a.portal+'/bookings/'+r.id+'/checkout',{});return JSON.parse(f.requests.filter(r=>r.url.endsWith('/checkout/preferences')).at(-1).options.body);};
+ assert.equal((await back('18:00')).back_urls.success,'https://arena.example/reservar/arena-a?checkout=return');
+ store.saveFeatures({id:'t'},a.tenant,{'dominio-proprio':true});store.db.prepare("INSERT INTO tenant_domains(tenant_id,domain,status,created_at,verified_at,next_check) VALUES(?,'reservas.arena-a.com.br','ativo',?,?,0)").run(a.tenant.id,store.now(),store.now());
+ const paid=await back('19:00');assert.equal(paid.back_urls.success,'https://reservas.arena-a.com.br/?checkout=return');assert.equal(paid.notification_url,'https://arena.example/app/arena-a/api/webhooks/mercadopago');
+});
 test('Checkout da reserva usa a chave da arena e o webhook da própria arena',async t=>{
  const f=await fixture(t),a=await f.register(),{court,tariff}=await f.baseArena(a),customer=await f.customer(a);const date=new Date(Date.now()+86400000).toISOString().slice(0,10);
  const reservation=(await customer.request(a.portal+'/bookings',{date,courtId:court.id,tariffId:tariff.id,start:'18:00',idempotencyKey:randomUUID()})).data;

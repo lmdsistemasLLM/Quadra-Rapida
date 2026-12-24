@@ -14,6 +14,8 @@ const autoVerify=process.env.PREVIEW_AUTO_VERIFY!=='0';
 const admin={name:'Admin Demonstração',email:'admin@demo.local',password:'admin-teste'};
 const mails=[];
 const server=await createPlatform({dataDirectory:directory,mode:'test',secureCookies:false,requireEmailVerification:!autoVerify,licenseSyncToken:'demo-license-token',
+ // Domínio próprio: a tela funciona, mas nenhum DNS real é consultado (fica em "Aguardando propagação").
+ domainTarget:'app.quadrarapida.example',domainDns:{cname:async()=>[],a:async host=>host==='app.quadrarapida.example'?['203.0.113.10']:[],aaaa:async()=>[]},domainProbe:async()=>false,
  smtpFactory:()=>({verify:async()=>true,sendMail:async message=>{mails.push(message);console.log(`[e-mail fictício] para ${message.to}: ${message.subject}\n${message.text}\n`);return {messageId:'preview'};}}),
  fetchImpl:async()=>{throw new Error('Pré-visualização sem chamadas ao Mercado Pago.');},});
 await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
