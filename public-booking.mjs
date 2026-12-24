@@ -13,13 +13,12 @@ const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const hhmm=ms=>new Date(ms).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
 const when=(date,start)=>`${date.slice(8,10)}/${date.slice(5,7)} às ${start}`;
 const toCents=v=>Math.round(Number(v||0)*100);
-export function createPublicBooking({store,engine,tenant,onlinePayments=true,mail=null,publicUrl=''}){
+export function createPublicBooking({store,engine,tenant,onlinePayments=true,mail=null,pageUrl='/reservar/'+tenant.slug}){
  const b=engine.business;
  // Aviso ao jogador: fica na central de notificações e, com o e-mail da plataforma configurado, vai também por e-mail (uma vez).
- const pageLink=()=>(publicUrl?publicUrl.replace(/\/$/,''):'')+'/reservar/'+tenant.slug;
  function notifyPlayer(id,accountId,title,content){
   const r=store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run(id,tenant.id,accountId,title,content,store.now());
-  if(r.changes&&mail&&!tenant.is_demo){const a=store.accountById?.(accountId);if(a?.email)try{mail(a.email,`${tenant.name}: ${title}`,`${content}\n\n${pageLink()}`);}catch{}}
+  if(r.changes&&mail&&!tenant.is_demo){const a=store.accountById?.(accountId);if(a?.email)try{mail(a.email,`${tenant.name}: ${title}`,`${content}\n\n${pageUrl}`);}catch{}}
  }
  const staffNote=(id,title,content)=>store.db.prepare('INSERT OR IGNORE INTO notifications VALUES(?,?,?,?,?,NULL,?)').run(id,tenant.id,'',title,content,store.now());
  // Recebedor escolhido pela arena: Mercado Pago (Pix e cartão) ou PixPDV (Pix).
@@ -124,7 +123,7 @@ export function createPublicBooking({store,engine,tenant,onlinePayments=true,mai
   const sp=splitOf(booking.id);if(!sp)return null;const shares=liveShares(booking.id),owner=sp.account_id===account?.id,now=Date.now();
   const paid=shares.filter(x=>x.status==='Recebido').reduce((n,x)=>n+toCents(x.value),0),total=toCents(booking.value);
   return {status:sp.status,owner,shares:sp.shares,deadline:sp.deadline,finalDeadline:sp.final_deadline,afterDeadline:now>=Date.parse(sp.deadline),paidCents:paid,dueCents:Math.max(0,total-paid),
-   link:owner?pageLink()+'?dividir='+sp.token:null,token:sp.token,
+   link:owner?pageUrl+'?dividir='+sp.token:null,token:sp.token,
    list:shares.map(x=>{const inv=x.status==='Pendente'?shareInvoice(x.id):null;return {id:x.id,index:x.index,name:x.payerName||(x.accountId?'Jogador':'Vaga livre'),cents:toCents(x.value),status:x.status,mine:!!account&&x.accountId===account.id,
     paying:!!inv&&inv.status==='pending'&&Date.parse(inv.expiresAt)>now};})};
  }

@@ -1,4 +1,5 @@
 import {randomBytes,scryptSync,timingSafeEqual,createHash,createCipheriv,createDecipheriv} from 'node:crypto';
+import {isIP} from 'node:net';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
 export const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -19,3 +20,15 @@ export async function createVault({key,keyPath}){
 }
 export function secureHeaders(res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");}
 export function assertOrigin(req){if(req.headers.origin&&!['http://'+req.headers.host,'https://'+req.headers.host].includes(req.headers.origin))throw fail('Origem não autorizada.',403);if(req.headers['sec-fetch-site']==='cross-site')throw fail('Origem não autorizada.',403);}
+// Endereço de quem acessa, para os limites de tentativas. Atrás do Caddy da própria máquina toda conexão chega de
+// 127.0.0.1; o visitante vem no último trecho de X-Forwarded-For, que é o Caddy quem escreve. Fora do proxy local o
+// cabeçalho é ignorado, porque qualquer um poderia forjar. IPv6 conta por rede (/64), que é o que um cliente recebe.
+export function clientIp(req){
+ const plain=value=>String(value||'').trim().replace(/^::ffff:(?=\d+\.)/i,'');
+ let ip=plain(req.socket.remoteAddress);
+ if(ip==='::1'||ip.startsWith('127.')){const forwarded=plain(String(req.headers['x-forwarded-for']||'').split(',').pop());if(isIP(forwarded))ip=forwarded;}
+ if(isIP(ip)!==6||ip==='::1')return ip;
+ const [head,tail]=ip.toLowerCase().split('%')[0].split('::'),left=head?head.split(':'):[],right=tail?tail.split(':'):[];
+ const groups=tail===undefined?left:[...left,...Array(Math.max(0,8-left.length-right.length)).fill('0'),...right];
+ return groups.slice(0,4).map(x=>x.replace(/^0+(?=.)/,'')).join(':')+'::/64';
+}

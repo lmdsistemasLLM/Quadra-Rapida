@@ -11,7 +11,8 @@ const ICONS={'arrow-up-right-from-square':'arrow-up-right',ban:'prohibit',bars:'
 const icon=(name,extra='')=>`<i class="ph-light ph-${ICONS[name]||name}${extra==='fa-spin'?' spin':extra?' '+extra:''}" aria-hidden="true"></i>`;
 const brand=(href='/')=>`<a class="brand" href="${href}"><img class="brand-mark" src="/logo-mark.png" alt=""><span class="brand-word"><img class="w-light" src="/logo-word.png" alt="Quadra Rápida"><img class="w-dark" src="/logo-word-dark.png" alt="Quadra Rápida"></span></a>`;
 let session={},csrf='',base='/api',timer;
-const portalMatch=location.pathname.match(/^\/reservar\/([a-z0-9-]+)$/),portalSlug=portalMatch?.[1];if(portalSlug)base=location.pathname+'/api';
+// No domínio próprio da arena a página abre em "/" e o servidor informa a arena na marca qr-portal.
+const ownDomain=location.pathname==='/'&&document.querySelector('meta[name=qr-portal]')?.content,portalMatch=location.pathname.match(/^\/reservar\/([a-z0-9-]+)$/),portalSlug=ownDomain||portalMatch?.[1],portalPath=ownDomain?'':location.pathname;if(portalSlug)base=portalPath+'/api';
 // Prévia aberta pela gestão da arena (somente leitura; aceita ajustes ainda não salvos via postMessage).
 const previewMode=!!portalSlug&&new URLSearchParams(location.search).get('previa')==='1';
 
@@ -260,12 +261,12 @@ function openTenant(id){
 }
 // Módulos da arena (features.mjs): ligados/desligados pelo administrador da plataforma, fora do License Control.
 function modulesCard(t){
- const catalog=adminInfo.featureCatalog||[],flags=t.features||{},defaults=adminInfo.featureDefaults||{},on=f=>flags[f.key]!==false,count=catalog.filter(on).length;
+ const catalog=adminInfo.featureCatalog||[],flags=t.features||{},defaults=adminInfo.featureDefaults||{},on=f=>f.optIn?flags[f.key]===true:flags[f.key]!==false,count=catalog.filter(on).length;
  const row=(f,checked,name)=>`<label class="module-row"><span class="module-ico ${checked?'on':''}">${icon(f.icon)}</span><span class="grow"><b>${esc(f.label)}</b><small>${esc(f.description)}</small></span>${f.locked?`<span class="module-lock" title="Sempre ligado">${icon('lock-simple')}</span><input type="checkbox" class="switch" checked disabled aria-label="${esc(f.label)}">`:`<input type="checkbox" class="switch" name="${esc(f.key)}" ${checked?'checked':''} aria-label="${esc(f.label)}">`}</label>`;
- const offDefaults=catalog.filter(f=>!f.locked&&defaults[f.key]===false).map(f=>f.label);
+ const defaultOn=f=>f.locked||(f.optIn?defaults[f.key]===true:defaults[f.key]!==false),offDefaults=catalog.filter(f=>!defaultOn(f)).map(f=>f.label);
  return `<section class="card flat"><div class="card-head"><h3>Módulos da arena</h3><span class="chip no-dot" id="features-count">${count} de ${catalog.length} ligados</span></div><p class="muted" style="margin:0 0 12px">O que esta arena pode usar. Desligar esconde o menu e bloqueia a função; os dados ficam guardados e voltam ao religar. Não depende do License Control.</p>
  <form id="tenant-features"><div class="module-list">${catalog.map(f=>row(f,on(f))).join('')}</div><button class="secondary" style="margin-top:12px">${icon('floppy-disk')}Salvar módulos</button></form>
- <details class="module-defaults"><summary>Padrão para arenas novas: <b>${offDefaults.length?'desligados '+esc(offDefaults.join(', ')):'todos ligados'}</b></summary><form id="features-default"><div class="module-list">${catalog.map(f=>row(f,f.locked||defaults[f.key]!==false)).join('')}</div><button class="secondary sm" style="margin-top:10px">${icon('floppy-disk')}Salvar padrão</button></form></details></section>`;
+ <details class="module-defaults"><summary>Padrão para arenas novas: <b>${offDefaults.length?'desligados '+esc(offDefaults.join(', ')):'todos ligados'}</b></summary><form id="features-default"><div class="module-list">${catalog.map(f=>row(f,defaultOn(f))).join('')}</div><button class="secondary sm" style="margin-top:10px">${icon('floppy-disk')}Salvar padrão</button></form></details></section>`;
 }
 function licenseControlCard(){
  const i=adminInfo,sync=i.licenseSync;
@@ -333,7 +334,7 @@ const selectionKey=x=>x.date+'|'+x.court.id+'|'+x.slot.start;
 // Cor de texto legível sobre a cor escolhida pela arena (branco ou quase preto).
 const onColor=hex=>{const m=/^#([a-f0-9]{6})$/i.exec(hex||'');if(!m)return '#fff';const [r,g,b]=[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b>.45?'#0b1220':'#fff';};
 function applyPortalLook(settings){const b=document.body,color=settings.color||'#04254f',accent=settings.accent||'#4fb3ff';b.style.setProperty('--arena-color',color);b.style.setProperty('--accent',accent);b.style.setProperty('--on-arena',onColor(color));b.style.setProperty('--on-accent',onColor(accent));b.dataset.page=settings.page||'claro';b.dataset.template=settings.template||'classico';}
-const photoUrl=id=>`${location.pathname}/api/photo/${encodeURIComponent(id)}${previewMode?'?previa=1':''}`;
+const photoUrl=id=>`${portalPath}/api/photo/${encodeURIComponent(id)}${previewMode?'?previa=1':''}`;
 const courtGallery=c=>c.photos?.length?`<div class="court-photos"><img src="${photoUrl(c.photos[0])}" alt="Foto da ${esc(c.name)}" loading="lazy" data-main>${c.photos.length>1?`<div class="court-thumbs">${c.photos.map((id,i)=>`<button type="button" data-photo-src="${photoUrl(id)}" aria-label="Foto ${i+1} da ${esc(c.name)}" aria-pressed="${i===0}"><img src="${photoUrl(id)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>`:'';
 const payMode=()=>{const m=session.portal?.payment?.mode||'escolha';return portalPaymentReady?m:'local';};
 async function portalPage(){refCode();setTimeout(()=>{void loadReviews();void playerBell();},0);

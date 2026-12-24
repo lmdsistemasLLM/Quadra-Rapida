@@ -35,7 +35,7 @@ export function createIntegrations({db,vault,publicUrl,fetchImpl=fetch,smtpFacto
   if(provider==='whatsapp')return {phoneNumberId:c.phoneNumberId||'',template:c.template||'',language:c.language||'pt_BR',enabled:!!c.enabled,tokenConfigured:!!c.accessToken,appSecretConfigured:!!c.appSecret,verifyTokenConfigured:!!c.verifyToken,webhookUrl:publicUrl?publicUrl+'/api/whatsapp/'+scope:null};
   throw fail('Integração não encontrada.',404);
  };
- const paymentConfig=(scope,webhookPath,returnPath)=>({...get(scope,'mercadopago'),environment:get(scope,'mercadopago').environment||'test',publicUrl,webhookPath,returnPath});
+ const paymentConfig=(scope,webhookPath,returnPath,returnUrl='')=>({...get(scope,'mercadopago'),environment:get(scope,'mercadopago').environment||'test',publicUrl,webhookPath,returnPath,returnUrl});
  const transport=()=>{const c=get('platform','smtp');if(!c.host||!c.password)throw fail('Configure o SMTP da plataforma antes de enviar e-mails.',409);return smtpFactory({host:c.host,port:c.port,secure:c.secure,requireTLS:true,auth:{user:c.user,pass:c.password},tls:{minVersion:'TLSv1.2'},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000});};
  const enqueue=(to,subject,text,html='')=>{const id=randomUUID();db.prepare('INSERT INTO mail_outbox(id,encrypted,status,created_at) VALUES(?,?,?,?)').run(id,vault.seal(html?{to,subject,text,html}:{to,subject,text},'mail:'+id),'pending',new Date().toISOString());return id;};
  let sending=false,stopped=false;

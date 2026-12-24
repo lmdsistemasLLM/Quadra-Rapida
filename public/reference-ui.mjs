@@ -276,6 +276,11 @@ export const navigation=[
         "icon": ""
       },
       {
+        "label": "Domínio próprio",
+        "route": "dominio-proprio",
+        "icon": ""
+      },
+      {
         "label": "Avaliações",
         "route": "avaliacoes",
         "icon": ""
@@ -877,6 +882,12 @@ export const pageProfiles={
     "description": "Robô de impressão, impressora de cada destino (balcão, cozinha, bar) e últimas vias impressas.",
     "actions": [],
     "icon": "fas fa-print"
+  },
+  "dominio-proprio": {
+    "title": "Domínio próprio",
+    "description": "Sua página de reservas com o endereço da sua arena.",
+    "actions": [],
+    "icon": "fas fa-globe"
   },
   "avaliacoes": {
     "title": "Avaliações",

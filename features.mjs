@@ -5,6 +5,7 @@ export const FEATURES=[
  {key:'agenda',label:'Agenda e cadastros',description:'Quadras, tarifas, clientes. Sempre ligado.',icon:'calendar-blank',locked:true},
  {key:'reserva-online',label:'Reserva online',description:'Página de reservas para o jogador',icon:'globe',
   routes:['reserva-online','reserva-online-config','reembolsos','avaliacoes'],api:[/^\/api\/portal(\/|$)/]},
+ {key:'dominio-proprio',label:'Domínio próprio',description:'Página de reservas no endereço da arena. Começa desligado.',icon:'globe-simple',optIn:true,routes:['dominio-proprio'],api:[/^\/api\/domain(\/|$)/]},
  {key:'pagamentos-online',label:'Pagamentos online',description:'Mercado Pago e PixPDV na reserva e nas cobranças',icon:'qr-code',
   routes:['pagamentos','financeiro-config','mercadopago'],api:[/^\/api\/(payments|finance|refunds)(\/|$)/,/^\/api\/integrations\/(mercadopago|pixpdv)(\/|$)/]},
  {key:'caixa',label:'Caixa',description:'Abertura, fechamento, sangria e recebimento no balcão',icon:'cash-register',routes:['caixa'],api:[/^\/api\/cash(\/|$)/]},
@@ -21,11 +22,11 @@ export const FEATURES=[
 ];
 export const featureMap=Object.fromEntries(FEATURES.map(x=>[x.key,x]));
 
-// Guarda só os desligados; tudo o que não está na lista fica ligado (arenas antigas e módulos novos começam ligados).
+// Guarda só o que foge do padrão: os desligados e, nos módulos optIn (vendidos à parte), os ligados.
 export function normalizeFeatures(input={}){
- const out={};for(const f of FEATURES)if(!f.locked&&input[f.key]===false)out[f.key]=false;return out;
+ const out={};for(const f of FEATURES){if(f.optIn){if(input[f.key]===true)out[f.key]=true;}else if(!f.locked&&input[f.key]===false)out[f.key]=false;}return out;
 }
-export const featureOn=(flags,key)=>!flags||flags[key]!==false;
+export const featureOn=(flags,key)=>featureMap[key]?.optIn?flags?.[key]===true:!flags||flags[key]!==false;
 
 // Qual módulo desligado bloqueia esta chamada da gestão (null = liberada). Leituras de cadastros continuam abertas.
 export function blockedFeature(flags,path,method='GET'){
