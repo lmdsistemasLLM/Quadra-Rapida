@@ -14,6 +14,7 @@ import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
 import {createCash,CASH_METHODS,toCents} from './cash.mjs';
 import {createBookingPayments} from './booking-payments.mjs';
+import {importProducts} from './product-import.mjs';
 import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
@@ -616,9 +617,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     }
     if(path==='/api/products/import'&&req.method==='POST'){
      const input=await readBody(req);
-     if(!Array.isArray(input.records)||!input.records.length||input.records.length>500)throw fail('Importe entre 1 e 500 produtos por arquivo.');
-     const result=transaction(()=>input.records.map(record=>{const data=saveRecord('produtos-lanchonete',record);audit(user.id,'import','produtos-lanchonete',data.id);return data.id;}));
-     json(res,201,{created:result.length});return;
+     const list=input.groups??[];
+     if(!Array.isArray(input.records)||!Array.isArray(list)||!input.records.length&&!list.length||input.records.length>500||list.length>500)throw fail('Importe entre 1 e 500 produtos por envio.');
+     if([...input.records,...list].some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw fail('Linhas inválidas.');
+     // A conferência grava de verdade e desfaz tudo no fim: aponta os mesmos erros que a importação daria.
+     const dryRun=input.dryRun===true,undo=new Error('conferência');let result;
+     try{transaction(()=>{result=importProducts({products:input.records,groups:list,rows,transaction,update:input.update===true,save:(key,data,id)=>{const saved=saveRecord(key,data,id);audit(user.id,id?'import_update':'import',key,saved.id);return saved;}});if(dryRun)throw undo;});}catch(e){if(e!==undo)throw e;}
+     json(res,dryRun?200:201,result);return;
     }
     // Cobrança: situação do pagamento e "Receber" (dinheiro com troco, Pix ou cartão), integral, pelo caixa.
     const chargeAction=path.match(/^\/api\/records\/([a-z-]+)\/([a-zA-Z0-9-]+)\/(payment|receive)$/);
@@ -688,11 +693,11 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/product-import.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);
-   if(!/\.(html|js|css|svg|mjs|ico|png|woff2|woff|ttf)$/.test(filename))filename=join(root,'public','index.html');
+   if(!/\.(html|js|css|svg|mjs|ico|png|woff2|woff|ttf|xlsx)$/.test(filename))filename=join(root,'public','index.html');
    let content;try{content=await readFile(filename);}catch{throw fail('Arquivo não encontrado.',404);}
    const ext=filename.split('.').pop(),types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',svg:'image/svg+xml',png:'image/png',woff2:'font/woff2',woff:'font/woff',ttf:'font/ttf'};res.writeHead(200,{'content-type':(types[ext]||'application/octet-stream')+'; charset=utf-8','cache-control':'no-cache'});res.end(req.method==='HEAD'?undefined:content);
   }catch(e){json(res,e.status||500,{error:e.status?e.message:'Não foi possível concluir a operação.'});}

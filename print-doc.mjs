@@ -106,8 +106,11 @@ export function docHtml(doc){
 }
 
 const stamp=at=>new Date(at||Date.now()).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-const optionsText=x=>(x.options||[]).map(o=>`${o.fraction||''}${o.quantity>1?o.quantity+'x ':''}${o.name}`).join(', ');
+const optionsText=x=>(x.options||[]).filter(o=>!o.removed).map(o=>`${o.fraction||''}${o.quantity>1?o.quantity+'x ':''}${o.name}`).join(', ');
 const lineName=x=>[x.name,x.variantName].filter(Boolean).join(' - ');
+
+// Retiradas saem em linha própria e em maiúsculas, para a cozinha não deixar passar.
+const removedText=x=>(x.options||[]).filter(o=>o.removed).map(o=>o.name.toUpperCase()).join(', ');
 
 // Identificação do pedido na via: "Comanda nº 12 · João", "Mesa 01", "Balcão".
 export function orderLabel(order,tableName=''){
@@ -121,6 +124,7 @@ export function prepDoc({arena,sector,label,items,by,at,reprint=false}){
  for(const x of items){
   lines.push({t:'text',v:`${x.quantity}x ${lineName(x)}`,b:true,big:true});
   const opt=optionsText(x);if(opt)lines.push({t:'text',v:'  '+opt});
+  const out=removedText(x);if(out)lines.push({t:'text',v:'  '+out,b:true});
   if(x.note)lines.push({t:'text',v:'  OBS: '+x.note,b:true});
   if(x.person)lines.push({t:'text',v:'  Para: '+x.person});
  }
@@ -154,7 +158,7 @@ export function receiptDoc({arena,document,label='',banner,person,by,client,item
   {t:'center',v:banner||String(label).toUpperCase()||'BALCÃO',b:true,big:true},...(check?[{t:'center',v:'CONFERÊNCIA DE CONTA',b:true}]:copy?[{t:'center',v:'2ª VIA',b:true}]:[]),
   {t:'pair',l:'Data',r:stamp(at)},...(r.showAttendant&&by?[{t:'pair',l:'Atendente',r:by}]:[]),...(person?[{t:'pair',l:'Nome',r:person}]:[]),...(client?[{t:'pair',l:'Cliente',r:client}]:[]),
   {t:'feed'},section('ITENS DO PEDIDO')];
- for(const x of items){lines.push({t:'pair',l:`${x.quantity}x ${lineName(x)}`,r:brl(x.unitPrice*x.quantity)});const opt=optionsText(x);if(opt)lines.push({t:'text',v:'  '+opt});if(x.note)lines.push({t:'text',v:'  Obs.: '+x.note});}
+ for(const x of items){lines.push({t:'pair',l:`${x.quantity}x ${lineName(x)}`,r:brl(x.unitPrice*x.quantity)});const opt=[optionsText(x),(x.options||[]).filter(o=>o.removed).map(o=>o.name).join(', ')].filter(Boolean).join(', ');if(opt)lines.push({t:'text',v:'  '+opt});if(x.note)lines.push({t:'text',v:'  Obs.: '+x.note});}
  lines.push({t:'feed'},section('TOTAL'),{t:'pair',l:'Total dos itens',r:brl(totals.subtotal)});
  if(totals.fee)lines.push({t:'pair',l:'Taxa de serviço',r:brl(totals.fee)});
  if(totals.surcharge)lines.push({t:'pair',l:'Acréscimo',r:brl(totals.surcharge)});

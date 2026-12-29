@@ -140,6 +140,22 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Chamada por dia e turma, com cancelar aula (libera a quadra). Frequência é o resumo do mês por aluno. A aba Aulas deixou de existir.
 - Contrato: campos `{aluno}`, `{responsavel}` etc. preenchidos na impressão, pelo botão na lista de Alunos.
 
+## 16. Importação de produtos com acréscimos, complementos e retiradas (29/12)
+
+- A importação só aceitava nome, custo, valor, estoque e código de barras. Agora aceita categoria, tamanhos, descrição, setor, acréscimos, complementos, sabores e retiradas, com escolha das colunas e conferência antes de gravar.
+- Dois jeitos no mesmo arquivo: listas em uma célula (`Bacon=4,00 | Queijo=3,00`) ou uma linha por item de grupo, repetindo o nome do produto.
+- Conferência (`dryRun`) grava dentro da transação e desfaz: mostra os mesmos erros da importação. Produto com erro não entra; os demais entram.
+- Produto existente (código de barras ou nome) não duplica: recebe só o que falta. Grupo igual é aproveitado; com itens diferentes vira "Acréscimos · Produto".
+- Tipo de grupo novo, `Retiradas`: sem preço e sem limite, "Sem cebola" no PDV, e em maiúsculas e negrito na via da cozinha.
+- Sem estoque no arquivo, o produto não controla estoque.
+
+## 17. Cadastro único de adicionais (29/12)
+
+- "Grupos de Complementos" virou "Adicionais e Complementos". O produto só marca os grupos cadastrados; tocar em um item tira esse item só daquele produto (`hiddenItems`, aplicado por `productGroup` em `catalog.mjs`).
+- Marcar um grupo em produto simples transforma em Montável com o tamanho "Único", mantendo preço e estoque.
+- Importação lê `.xlsx` direto (`public/xlsx-read.mjs`, sem biblioteca) e continua lendo CSV. Modelo em `public/modelo-produtos.xlsx`: aba Adicionais (um item por linha) e aba Produtos, com a coluna `grupos` citando os nomes.
+- Grupo que já existe recebe só os itens que faltam; preço diferente é avisado e o do cadastro fica.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

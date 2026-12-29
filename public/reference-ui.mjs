@@ -109,7 +109,7 @@ export const navigation=[
             "icon": ""
           },
           {
-            "label": "Grupos de Complementos",
+            "label": "Adicionais e Complementos",
             "route": "grupos-complementos",
             "icon": ""
           },
@@ -606,13 +606,13 @@ export const pageProfiles={
     "icon": "fas fa-truck"
   },
   "grupos-complementos": {
-    "title": "Grupos de Complementos",
-    "description": "Frutas, coberturas, adicionais, sabores de pizza… Um grupo pode ser usado em vários produtos.",
+    "title": "Adicionais e Complementos",
+    "description": "Cadastre uma vez aqui e marque nos produtos. Mudou o preço aqui, muda em todos.",
     "actions": [
       {"label": "Cadastrar","icon": "fas fa-plus-circle","route": "grupos-complementos/cadastrar","primary": false},
       {"label": "Listar","icon": "fas fa-list","route": "grupos-complementos/listar","primary": true}
     ],
-    "createTitle": "Grupo de Complementos",
+    "createTitle": "Grupo de Adicionais",
     "createActions": [
       {"label": "Listar","icon": "fas fa-list","route": "grupos-complementos/listar","primary": false}
     ],
