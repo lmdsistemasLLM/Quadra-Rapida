@@ -101,10 +101,10 @@ export function seedDemoContent(business){
  // Aulas: professores, planos, turmas, matrículas, mensalidades, aulas e frequência
  if(!business.rows('escolinha').length){
   for(const [name,email] of [['Prof. Carla Mendes','carla@exemplo.invalid'],['Prof. Thiago Ramos','thiago@exemplo.invalid'],['Prof. Paula Viana','paula@exemplo.invalid']])save('professores',{name,email,phone:'(11) 97777-'+String(1000+name.length*37).slice(-4),status:'Ativo'});
-  save('planos-aulas',{name:'2 aulas por semana',value:260,lessons:8,status:'Ativo'});save('planos-aulas',{name:'1 aula por semana',value:150,lessons:4,status:'Ativo'});save('planos-aulas',{name:'Aula avulsa',value:45,lessons:1,status:'Ativo'});
+  save('planos-aulas',{name:'2 aulas por semana',value:260,lessons:2,status:'Ativo'});save('planos-aulas',{name:'1 aula por semana',value:150,lessons:1,status:'Ativo'});save('planos-aulas',{name:'Aula avulsa',value:45,lessons:1,status:'Ativo'});
   save('contratos-aulas',{name:'Contrato padrão de aulas',content:'O aluno se compromete a pagar a mensalidade até o dia 10. Aulas perdidas podem ser repostas em até 30 dias, conforme disponibilidade.',status:'Ativo'});
   const classes=[
-   save('escolinha',{name:'Beach Tennis Iniciante',teacher:'Prof. Carla Mendes',courtId:courts[0].id,sport:'Beach Tennis',day:'Segunda',start:'19:00',end:'20:00',capacity:8,value:150,status:'Ativo',notes:'Também às quartas, mesmo horário.'}),
+   save('escolinha',{name:'Beach Tennis Iniciante',teacher:'Prof. Carla Mendes',courtId:courts[0].id,sport:'Beach Tennis',days:['Segunda','Quarta'],start:'19:00',end:'20:00',capacity:8,value:150,status:'Ativo'}),
    save('escolinha',{name:'Beach Tennis Avançado',teacher:'Prof. Carla Mendes',courtId:courts[1].id,sport:'Beach Tennis',day:'Terça',start:'20:00',end:'21:00',capacity:6,value:180,status:'Ativo'}),
    save('escolinha',{name:'Futevôlei Turma da Tarde',teacher:'Prof. Thiago Ramos',courtId:(courts[2]||courts[0]).id,sport:'Futevôlei',day:'Quinta',start:'17:00',end:'18:00',capacity:10,value:140,status:'Ativo'}),
    save('escolinha',{name:'Kids Beach Tennis',teacher:'Prof. Paula Viana',courtId:courts[0].id,sport:'Beach Tennis',day:'Sábado',start:'09:00',end:'10:00',capacity:10,value:120,status:'Ativo',notes:'Crianças de 6 a 12 anos.'})].filter(Boolean);

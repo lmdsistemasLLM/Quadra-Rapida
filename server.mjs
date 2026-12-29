@@ -5,6 +5,7 @@ import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from 'node
 import {readFile,mkdir} from 'node:fs/promises';
 import path,{dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createSchool} from './school.mjs';
 import {modules,moduleMap,settings,openingHours,summarizeReport,lightingCents,classTeacher} from './modules.mjs';
 import {findCity} from './geo.mjs';
 import {loyaltyConfig,loyaltyOf,normalizeLoyalty} from './loyalty.mjs';
@@ -116,6 +117,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(booking.status==='Cancelado')throw fail('A reserva está cancelada.',409);
     if(booking.status==='Recebido'&&booking.receivedChargeId!==id)throw fail('Esta reserva já foi recebida. Não duplique o recebimento.',409);
     if(rows('cobrancas-agenda').some(x=>x.id!==id&&x.bookingId===data.bookingId&&x.status==='Recebido'))throw fail('Esta reserva já possui uma cobrança recebida.',409);
+    if(booking.counterPaid>0||booking.splitPaid>0)throw fail('Esta reserva já tem uma parte recebida. Receba o restante pela Agenda.',409);
     if(money(data.value)!==money(booking.value))throw fail('Esta versão aceita apenas o recebimento integral da reserva.');
     put('agenda',booking.id,{...booking,status:'Recebido',receivedChargeId:id});
    }
@@ -169,6 +171,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    const court=get('quadras',courtId);if(!court||court.status!=='Ativo')throw fail('A quadra está inativa.');
    const linked=new Set([courtId]);for(const x of rows('bloqueios-quadras')){if(x.primaryCourtId===courtId)linked.add(x.secondaryCourtId);if(x.secondaryCourtId===courtId)linked.add(x.primaryCourtId);}
    if(rows('agenda').some(x=>x.id!==id&&!['Cancelado','Estornado'].includes(x.status)&&linked.has(x.courtId)&&x.date===date&&minutes(start)<minutes(x.end)&&endMin>minutes(x.start)))throw fail('Já existe uma reserva para esta quadra nesse horário.',409);
+   school.assertFree(linked,date,start,end);
    const blocked=blockAt(courtId,date,start,end);if(blocked)throw fail(`Horário bloqueado: ${blocked.kind} · ${blocked.name}.`,409);
    const from=`${b.date.split('-').reverse().join('/')} ${b.start} (${get('quadras',b.courtId)?.name||'Quadra'})`,stamp=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
    const {id:_,createdAt,...data}=b,tariff=courtId===b.courtId?data.tariffId:'';
@@ -225,7 +228,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(f.type==='money')value=money(value);
    }else value=String(value).trim();
    if(f.required&&(value===''||value==null))throw fail(f.label+' é obrigatório.');
-   if(typeof value==='string'&&value.length>5000)throw fail('Texto muito longo para '+f.label+'.');
+   if(typeof value==='string'&&value.length>(f.max||5000))throw fail('Texto muito longo para '+f.label+'.');
    if(f.type==='date'&&value&&!dayValid(value))throw fail('Data inválida para '+f.label+'.');
    if(f.type==='time'&&value)minutes(value);
    if(f.type==='email'&&value&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))throw fail('E-mail inválido.');
@@ -270,6 +273,8 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(block.secondaryCourtId===d.courtId)linked.add(block.primaryCourtId);
    }
    if(d.status!=='Cancelado'&&rows('agenda').some(x=>x.id!==old?.id&&x.status!=='Cancelado'&&linked.has(x.courtId)&&x.date===d.date&&minutes(d.start)<minutes(x.end)&&minutes(d.end)>minutes(x.start)))throw fail('Já existe uma reserva para esta quadra nesse horário.',409);
+   // Horário de turma: vale para reserva nova ou que mudou de lugar; as antigas continuam editáveis.
+   if(d.status!=='Cancelado'&&(!old||old.status==='Cancelado'||['courtId','date','start','end'].some(k=>d[k]!==old[k])))school.assertFree(linked,d.date,d.start,d.end);
    const blocked=d.status!=='Cancelado'&&blockAt(d.courtId,d.date,d.start,d.end);if(blocked)throw fail(`Horário bloqueado: ${blocked.kind} · ${blocked.name}.`,409);
   }
   if(key==='cobrancas-avulso'){
@@ -303,7 +308,10 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(teacher&&teacher.status==='Inativo'&&teacher.id!==classTeacher(old,rows('professores'))?.id)throw fail('O professor '+teacher.name+' está inativo.');
    d.teacher=teacher?teacher.name:String(typeof d.teacher==='string'?d.teacher:'').trim().slice(0,200);d.teacherId=teacher?.id||'';
    if(!d.teacher&&!old)throw fail('Escolha o professor da turma.');
+   school.validateClass(d,old);
   }
+  if(key==='matriculas'){d.guardianDocument=checkedDocument(d.guardianDocument,old?.guardianDocument);school.validateEnrollment(d,old);}
+  if(key==='frequencias'&&!old&&rows('frequencias').some(x=>x.registrationId===d.registrationId&&x.date===d.date))throw fail('A presença deste aluno neste dia já foi lançada.',409);
   if(key==='matriculas'&&d.status==='Ativo'){
    const c=get('escolinha',d.classId),enrolled=rows('matriculas').filter(x=>x.classId===d.classId&&x.status==='Ativo'&&x.id!==old?.id);
    if(enrolled.some(x=>x.customerId===d.customerId))throw fail('O aluno já está matriculado nesta turma.',409);
@@ -335,9 +343,9 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  };
  // Mesa fica Ocupada enquanto houver pedido aberto nela (mesa Inativa não muda).
  const syncTable=tableId=>{const t=get('mesas-lanchonete',tableId);if(!t||t.status==='Inativa')return;const status=rows('pedidos-lanchonete').some(x=>x.tableId===tableId&&x.status==='Aberto')?'Ocupada':'Livre';if(t.status!==status)put('mesas-lanchonete',tableId,{...t,status});};
- const CHARGE_MODULES=['cobrancas-socios','cobrancas-avulso','mensalidades-aulas','cobrancas-aulas'];
- const chargePayer=(key,d)=>{const customerId=key==='cobrancas-socios'?get('socios',d.memberId)?.customerId:key==='cobrancas-avulso'?d.customerId:get('matriculas',d.registrationId)?.customerId;return get('clientes',customerId)?.name||'';};
- const chargeLabel=(key,d)=>{const who=chargePayer(key,d),name=String(d.name||'');return ({'cobrancas-socios':'Sócio','cobrancas-avulso':'Cobrança','mensalidades-aulas':'Aulas','cobrancas-aulas':'Aulas'})[key]+' · '+name+(who&&!name.includes(who)?' · '+who:'');};
+ const CHARGE_MODULES=['cobrancas-socios','cobrancas-avulso','cobrancas-agenda','mensalidades-aulas','cobrancas-aulas'];
+ const chargePayer=(key,d)=>{const customerId=key==='cobrancas-socios'?get('socios',d.memberId)?.customerId:key==='cobrancas-avulso'?d.customerId:key==='cobrancas-agenda'?get('agenda',d.bookingId)?.customerId:get('matriculas',d.registrationId)?.customerId;return get('clientes',customerId)?.name||'';};
+ const chargeLabel=(key,d)=>{const who=chargePayer(key,d),name=String(d.name||'');return ({'cobrancas-socios':'Sócio','cobrancas-avulso':'Cobrança','cobrancas-agenda':'Reserva','mensalidades-aulas':'Aulas','cobrancas-aulas':'Aulas'})[key]+' · '+name+(who&&!name.includes(who)?' · '+who:'');};
  const saveRecord=(key,input,id=randomUUID(),ctx={})=>{
   const old=get(key,id);if(old?.sourceId)throw fail('Recebimento automático: altere o registro de origem.',409);
   const d=validate(key,input,old,ctx);
@@ -384,6 +392,8 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(old?.status==='Recebido'&&d.status!=='Recebido'&&cash.forSource(key,id).length)cash.record(ctx.user,{kind:'devolucao',method:old.payment||'Dinheiro',amountCents:Math.round(old.value*100),sourceModule:key,sourceId:id,description:'Pedido desfeito · '+label,ledger:false});
   }
   put(key,id,{...d,createdAt:old?.createdAt});if(!onlineLocked)syncLedger(key,id,d);
+  if(key==='escolinha'&&old?.status==='Inativo'&&d.status!=='Inativo')school.classReactivated(id);
+  if(['matriculas','escolinha','planos-aulas'].includes(key)&&ctx.user)school.generate(true);
   // Professor: turmas marcadas no cadastro passam para ele, as desmarcadas ficam sem professor e o nome acompanha a mudança.
   if(key==='professores'){
    const chosen=input.classIds,classes=rows('escolinha');
@@ -444,6 +454,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
   db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('demo','true');
  };
  const payments=createPaymentService({db,get,rows,put,syncLedger,transaction,audit,...paymentOptions});
+ const school=createSchool({db,rows,get,put,fail,transaction,audit,save:(key,data,id)=>saveRecord(key,data,id),enabled:()=>features().aulas!==false});
  const bookings=createBookingPayments({db,get,rows,put,cash,fail,transaction,audit,policy:cancelPolicy,onlineRefund,onCancelled:(booking,reason)=>onBookingEvent?.('cancelled',booking,{reason}),onPaid:booking=>onBookingEvent?.('paid',booking,{module:'agenda'})});
  const pix=createPixService({db,get,put,syncLedger,transaction,audit,config:paymentOptions.pixConfig||(()=>({})),fetchImpl:paymentOptions.fetchImpl,onLatePayment:paymentOptions.onLatePayment});
  const readBody=async req=>{let body='';for await(const chunk of req){body+=chunk;if(body.length>256000)throw fail('Requisição muito grande.',413);}try{const value=JSON.parse(body||'{}');if(!value||typeof value!=='object'||Array.isArray(value))throw fail('JSON inválido.');return value;}catch{throw fail('JSON inválido.');}};
@@ -485,6 +496,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(req.method!=='GET'&&req.headers['x-csrf-token']!==session.csrf)throw fail('Sessão inválida. Atualize a página.',403);
     if(path==='/api/logout'&&req.method==='POST'){sessions.delete(cookie);res.setHeader('Set-Cookie','qf_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');json(res,200,{ok:true});return;}
     if(path==='/api/bootstrap'&&req.method==='GET'){
+     try{transaction(()=>school.generate());}catch(error){console.error('Mensalidades de aulas:',error.message);}
      const records=Object.fromEntries(modules.map(x=>[x.key,x.key==='usuarios'?(user.role==='Administrador'?publicUsers():[]):rows(x.key)]));
      const preferences=Object.fromEntries(db.prepare('SELECT * FROM settings').all().map(x=>[x.key,JSON.parse(x.data)]));
      preferences['pdv-config']=pdvConfig();preferences['pdv-idle-image']=db.prepare("SELECT id FROM record_photos WHERE module='pdv' AND record_id='idle'").get()?.id||null;
@@ -510,6 +522,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     const loyal=path.match(/^\/api\/loyalty\/([a-zA-Z0-9-]{1,80})(\/redeem)?$/);
     if(loyal){if(!loyal[2]&&req.method==='GET'){if(!get('clientes',loyal[1]))throw fail('Cliente não encontrado.',404);json(res,200,loyalty(loyal[1]));return;}
      if(loyal[2]&&req.method==='POST'){if(user.role==='Consulta')throw fail('Sem permissão.',403);json(res,200,redeemPoints(loyal[1],user));return;}}
+    if(path.startsWith('/api/school/')&&req.method==='POST'){
+     const input=await readBody(req),action=path.slice('/api/school/'.length);
+     if(action==='roll'){json(res,200,school.roll(input,user));return;}
+     if(action==='lesson'){json(res,200,school.lesson(input,user));return;}
+     if(action==='billing'){if(user.role!=='Administrador')throw fail('Apenas administradores podem mudar a geração das mensalidades.',403);json(res,200,transaction(()=>school.setAuto(input.auto===true)));return;}
+     throw fail('Rota não encontrada.',404);
+    }
     if(path.startsWith('/api/settings/')&&req.method==='PUT'){
      if(user.role!=='Administrador')throw fail('Apenas administradores podem alterar configurações.',403);
      const key=path.split('/')[3],def=settings.find(x=>x.key===key);if(!def)throw fail('Configuração não encontrada.',404);
@@ -612,6 +631,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
       const row=get(key,id);if(!row)throw fail('Cobrança não encontrada.',404);
       if(row.status!=='Pendente')throw fail(row.status==='Recebido'?'Esta cobrança já foi recebida.':'Esta cobrança não está pendente.',409);
       if(payments.protectedRecord(key,id))throw fail('Esta cobrança tem um pagamento online vinculado. Consulte em Pagamentos Online.',409);
+      if(key==='cobrancas-agenda'&&payments.protectedRecord('agenda',row.bookingId))throw fail('A reserva tem um pagamento online vinculado. Consulte em Pagamentos Online.',409);
       const method=String(input.method||'');if(!CASH_METHODS.includes(method))throw fail('Escolha a forma de pagamento.');
       const value=Math.round(Number(row.value||0)*100);if(value<1)throw fail('A cobrança está sem valor.');
       let change=0;if(method==='Dinheiro'&&input.given!==''&&input.given!=null){const given=toCents(input.given);if(!Number.isInteger(given)||given<value)throw fail('O valor entregue é menor que o valor da cobrança.');change=given-value;}
@@ -679,7 +699,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
  });
  let closed=false;const closeResources=()=>{if(!closed){closed=true;db.close();}};
  server.on('close',closeResources);
- server.business={db,rows,get,put,photos,pix,cash,bookings,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),couponProblem,loyalty,redeemPoints,referralCode,payments,close:closeResources,
+ server.business={db,rows,school,get,put,photos,pix,cash,bookings,transaction,audit,saveRecord:(key,input,id)=>transaction(()=>saveRecord(key,input,id)),couponProblem,loyalty,redeemPoints,referralCode,payments,close:closeResources,
   provisionUser:({id,name,email,role})=>{db.prepare('INSERT INTO users(id,name,email,password,role,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,role=excluded.role').run(id,name,email,'managed',role,new Date().toISOString());return publicUsers().find(x=>x.id===id);}};return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

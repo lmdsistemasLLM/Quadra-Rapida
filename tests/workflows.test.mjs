@@ -88,7 +88,7 @@ test('pedidos controlam estoque, não baixam novamente ao receber e cancelamento
  await f.save('pedidos-lanchonete',{...open,status:'Cancelado'},open.id);assert.equal((await f.request('/records/produtos-lanchonete')).data[0].stock,7);
 });
 test('turmas respeitam vagas e impedem matrícula duplicada',async t=>{
- const f=await fixture(t),{court,customer}=await f.base();const c=(await f.save('escolinha',{name:'Turma teste',teacher:'Professor',courtId:court.id,start:'08:00',end:'09:00',capacity:1,value:200,status:'Ativo'})).data;
+ const f=await fixture(t),{court,customer}=await f.base();const c=(await f.save('escolinha',{name:'Turma teste',teacher:'Professor',days:['Segunda'],courtId:court.id,start:'08:00',end:'09:00',capacity:1,value:200,status:'Ativo'})).data;
  const registration={classId:c.id,customerId:customer.id,date:'2026-10-20',status:'Ativo'};
  assert.equal((await f.save('matriculas',registration)).status,201);assert.equal((await f.save('matriculas',registration)).status,409);
  const other=(await f.save('clientes',{name:'Outro cliente'})).data;assert.equal((await f.save('matriculas',{...registration,customerId:other.id})).status,409);

@@ -24,7 +24,7 @@ test('turma escolhe o professor do cadastro e acompanha a troca de nome',async t
 });
 test('turmas marcadas no professor passam para ele e as desmarcadas ficam sem professor',async t=>{
  const f=await fixture(t),ana=(await f.save('professores',{name:'Ana'})).data,bia=(await f.save('professores',{name:'Bia'})).data;
- const a=(await f.turma('A',{teacherId:ana.id})).data,b=(await f.turma('B',{teacherId:ana.id})).data;
+ const a=(await f.turma('A',{teacherId:ana.id})).data,b=(await f.turma('B',{teacherId:ana.id,day:'Terça'})).data;
  assert.equal((await f.save('professores',{...bia,classIds:[b.id]},bia.id)).status,200);
  assert.equal((await f.get('escolinha',b.id)).teacher,'Bia');assert.equal((await f.get('escolinha',a.id)).teacher,'Ana');
  assert.equal((await f.save('professores',{...ana,classIds:[]},ana.id)).status,200);

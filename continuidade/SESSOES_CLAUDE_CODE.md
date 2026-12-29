@@ -128,7 +128,17 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Professor mais completo: CPF/CNPJ, nascimento, CREF, entrada na arena, esportes, observações e as turmas (`classIds` só existe no envio; quem guarda é a turma).
 - Esportes da turma passaram a incluir os mesmos da quadra (Futsal, Pádel...).
 - Frequência, Mensalidades e Cobranças de aulas mostravam só a data da matrícula na escolha do aluno; agora mostram aluno e turma (`refLabel` em `public/app.js`).
-- O dono pediu revisão completa de Gestão de Aulas: as outras abas ainda serão revistas.
+- Cobranças Agenda também recebe pela janela com forma de pagamento (entrou em `CHARGE_MODULES`). Reserva com parte já recebida é recusada ali, para não duplicar.
+
+## 15. Gestão de Aulas revisada (29/12)
+
+- Regras em `school.mjs`, telas em `public/school-view.mjs`, horários e valor em `modules.mjs` (`classSlots`, `lessonsOn`, `enrollmentValue`).
+- Turma: vários dias (`days`), horário próprio por dia (`times`), início das aulas (`from`) e se ocupa a quadra (`blockCourt`, padrão Sim). A aula não vira reserva: a ocupação é calculada na hora e vale na agenda, no remarcar e na página de reservas. Módulo Aulas desligado libera as quadras.
+- Gravar turma recusa conflito com outra turma ou com reserva futura. Reservas antigas no horário continuam editáveis.
+- Aluno: plano, valor combinado, vencimento, isento e responsável (obrigatório para menor, em matrícula nova).
+- Mensalidade automática: criada 10 dias antes do vencimento, ao abrir a gestão. Uma por aluno e mês (id `mens-aluno-mês`): a excluída não volta e a lançada à mão conta. Nunca cobra meses anteriores à ativação, matrícula ou reativação. Liga e desliga na aba Mensalidades (`settings.aulas-mensalidades`).
+- Chamada por dia e turma, com cancelar aula (libera a quadra). Frequência é o resumo do mês por aluno. A aba Aulas deixou de existir.
+- Contrato: campos `{aluno}`, `{responsavel}` etc. preenchidos na impressão, pelo botão na lista de Alunos.
 
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
