@@ -16,7 +16,7 @@ export const modules=[
  m('cobrancas-socios','Cobranças Sócios','Cadastros',[ref('memberId','Sócio','socios'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
  m('agenda','Agenda / Locações','Agenda',[ref('courtId','Quadra','quadras'),ref('customerId','Cliente','clientes'),date(),req('start','Início','time'),req('end','Fim','time'),ref('tariffId','Tarifa','tarifas',false),money(),sel('kind','Tipo',['Avulsa','Mensalista','Aula','Evento','Reposição']),sel('status','Pagamento',['Pendente','Recebido','Cancelado']),notes],['date','start','end','courtId','customerId','value','kind','status']),
  m('cobrancas-agenda','Cobranças Agenda','Agenda',[ref('bookingId','Reserva','agenda'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
- m('escolinha','Gestão de Aulas','Aulas / Escolinha',[req('name','Nome da turma'),req('teacher','Professor'),ref('courtId','Quadra','quadras'),sel('sport','Esporte',['Beach Tennis','Futebol','Tênis','Futevôlei','Vôlei','Outro']),sel('day','Dia',['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']),req('start','Início','time'),req('end','Fim','time'),f('capacity','Vagas','number'),money('value','Mensalidade (R$)'),active,notes]),
+ m('escolinha','Gestão de Aulas','Aulas / Escolinha',[req('name','Nome da turma'),ref('teacherId','Professor','professores',false),ref('courtId','Quadra','quadras'),sel('sport','Esporte',['Beach Tennis','Futebol','Tênis','Futevôlei','Vôlei','Outro']),sel('day','Dia',['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']),req('start','Início','time'),req('end','Fim','time'),f('capacity','Vagas','number'),money('value','Mensalidade (R$)'),active,notes],['name','teacher','courtId','sport','day','start','end','status']),
  m('matriculas','Matrículas','Aulas / Escolinha',[ref('classId','Turma','escolinha'),ref('customerId','Aluno','clientes'),date(),active,notes]),
  m('categorias-produtos-lanchonete','Categorias de Produtos','Lanchonete',[req('name','Nome'),active,notes]),
  m('fornecedores-lanchonete','Fornecedores','Lanchonete',[req('name','Nome'),f('document','CPF / CNPJ'),f('email','E-mail','email'),f('phone','Telefone','tel'),notes]),
@@ -41,7 +41,7 @@ export const settings=[
 
 modules.push(
  m('bloqueios-quadras','Bloqueios de Quadras','Cadastros',[ref('primaryCourtId','Quadra Principal','quadras'),ref('secondaryCourtId','Quadra Secundária','quadras')],['primaryCourtId','secondaryCourtId']),
- m('professores','Professores','Aulas / Escolinha',[req('name','Nome'),f('email','E-mail','email'),f('phone','Telefone','tel'),active]),
+ m('professores','Professores','Aulas / Escolinha',[req('name','Nome'),f('phone','Celular / WhatsApp','tel'),f('email','E-mail','email'),f('document','CPF / CNPJ'),f('birth','Nascimento','date'),f('cref','CREF (registro profissional)'),f('startDate','Na arena desde','date'),active,notes],['name','phone','email','teacherClasses','status']),
  m('planos-aulas','Planos','Aulas / Escolinha',[req('name','Nome'),money('value','Mensalidade (R$)'),f('lessons','Aulas por semana','number'),active]),
  m('frequencias','Controle de Frequência','Aulas / Escolinha',[ref('registrationId','Aluno matriculado','matriculas'),date(),sel('status','Presença',['Presente','Falta','Justificada']),notes]),
  m('noticias-centro','Notícias','Configuração',[req('name','Título'),req('content','Conteúdo','textarea'),sel('status','Situação',['Rascunho'])]),
@@ -49,6 +49,11 @@ modules.push(
 );
 const sports=['Futebol de Campo','Futebol Society','Futsal','Futebol de Areia','Showbol','Tênis','Pádel','Voleibol','Handebol','Basquete','Squash','Bocha','Beach Tennis','Futevôlei','Sinuca (Snooker)','Videogame','Peteca de Areia','Outro','Natação','Patinação','Hóquei no Gelo','Curling','Vôlei de Praia','Cross training','Funcional','Pickleball','Paintball','Câmbio','Handebol de Areia'];
 const court=modules.find(x=>x.key==='quadras');
+// Turma: teacherId liga ao cadastro do professor; teacher guarda o nome (turmas antigas só têm o nome digitado).
+const classDef=modules.find(x=>x.key==='escolinha');classDef.fields.push(f('teacher','Professor','json'));
+{const sport=classDef.fields.find(x=>x.key==='sport');sport.options=[...new Set([...sport.options.filter(x=>x!=='Outro'),...sports.filter(x=>x!=='Outro'),'Outro'])];}
+const teacherName=v=>String(v||'').replace(/\s+/g,' ').trim().toLocaleLowerCase('pt-BR');
+export const classTeacher=(row,teachers)=>teachers.find(x=>x.id===row?.teacherId)||(!row?.teacherId&&teacherName(row?.teacher)?teachers.find(x=>teacherName(x.name)===teacherName(row.teacher)):null)||null;
 court.fields.find(x=>x.key==='sport').options=sports;
 court.fields.push(f('sports','Esportes','multi',{options:sports}),sel('showNotes','Exibir campo de observação na reserva',['Não','Sim']),f('notesTitle','Título do campo de observação'),sel('notesRequired','Observação obrigatória',['Não','Sim']),f('onlineStartLimit','Limitar início das reservas online','checkbox'),f('fullDay','Permitir reserva por período integral','checkbox'),money('fullDayValue','Valor do período integral (R$)'),f('ignoreDailyLimit','Ignorar limite de horas por dia','checkbox'));
 // Estrutura: capacidade e iluminação (taxa por hora a partir de um horário, somada ao preço da tarifa).
@@ -91,6 +96,8 @@ modules.find(x=>x.key==='creditos').fields.push(f('points','Pontos trocados','js
 modules.find(x=>x.key==='tarifas').fields.push(f('days','Dias da semana','multi',{options:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']}),sel('duration','Duração',['Todas','30 minutos','1 hora','1h30','2 horas']),sel('modality','Modalidade',['Avulsa','Mensalista','Aula']));
 
 for(const key of ['agenda','cobrancas-agenda','cobrancas-avulso','cobrancas-socios','mensalidades-aulas','cobrancas-aulas','pedidos-lanchonete'])modules.find(x=>x.key===key).fields.find(x=>x.key==='status').options.push('Estornado');
+
+modules.find(x=>x.key==='professores').fields.splice(-2,0,f('sports','Esportes que ensina','multi',{options:sports}));
 
 export const moduleMap=Object.fromEntries(modules.map(x=>[x.key,x]));
 export function openingHours(records,date){

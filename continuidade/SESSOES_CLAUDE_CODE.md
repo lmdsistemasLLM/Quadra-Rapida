@@ -121,6 +121,14 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - As 3 falhas do `verify:ui` eram da revisão, que não acompanhou duas mudanças: arena nova sem licença aparece "Em demonstração" por 7 dias (só depois "Aguardando") e a URL de sincronização foi de Licenças para Integrações. A revisão agora confere as telas atuais.
 - Corrigido: a validade da licença aparecia um dia antes (31/12 virava 30/12) no `/admin` e em Minhas arenas, porque o License Control envia o dia como meia-noite UTC (`licenseDate` em `platform-ui.js`). Era só exibição; o acesso segue o campo `ativo`.
 
+## 14. Faturar na lista de locações, professores e turmas (29/12)
+
+- Agenda/Locações: o botão "$" só marcava como recebido, sem forma de pagamento e sem entrar no caixa. Agora abre a mesma janela da agenda (`bookingPanel`).
+- Turma seleciona o professor do cadastro (`teacherId`; `teacher` guarda o nome). Turma antiga com nome digitado igual ao de um cadastro é ligada sozinha (`classTeacher` em `modules.mjs`); nome sem cadastro pede a escolha ao editar.
+- Professor mais completo: CPF/CNPJ, nascimento, CREF, entrada na arena, esportes, observações e as turmas (`classIds` só existe no envio; quem guarda é a turma).
+- Esportes da turma passaram a incluir os mesmos da quadra (Futsal, Pádel...).
+- O dono pediu revisão completa de Gestão de Aulas: as outras abas ainda serão revistas.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

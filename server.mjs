@@ -5,7 +5,7 @@ import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from 'node
 import {readFile,mkdir} from 'node:fs/promises';
 import path,{dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {modules,moduleMap,settings,openingHours,summarizeReport,lightingCents} from './modules.mjs';
+import {modules,moduleMap,settings,openingHours,summarizeReport,lightingCents,classTeacher} from './modules.mjs';
 import {findCity} from './geo.mjs';
 import {loyaltyConfig,loyaltyOf,normalizeLoyalty} from './loyalty.mjs';
 import {migratePayments,createPaymentService} from './payments.mjs';
@@ -297,6 +297,13 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(clash.length)throw fail(`Existem ${clash.length} ${clash.length===1?'reserva':'reservas'} neste período (${clash.slice(0,3).map(x=>x.date.split('-').reverse().join('/')+' '+x.start).join(', ')}${clash.length>3?'…':''}). Remarque ou cancele antes de bloquear.`,409);
   }
   if(key==='escolinha'&&d.capacity&&!Number.isInteger(d.capacity))throw fail('Vagas devem ser inteiras.');
+  // Turma: o professor vem do cadastro; o nome fica gravado junto. Nome digitado que bate com um cadastro é ligado a ele.
+  if(key==='escolinha'){
+   const teacher=classTeacher(d,rows('professores'));
+   if(teacher&&teacher.status==='Inativo'&&teacher.id!==classTeacher(old,rows('professores'))?.id)throw fail('O professor '+teacher.name+' está inativo.');
+   d.teacher=teacher?teacher.name:String(typeof d.teacher==='string'?d.teacher:'').trim().slice(0,200);d.teacherId=teacher?.id||'';
+   if(!d.teacher&&!old)throw fail('Escolha o professor da turma.');
+  }
   if(key==='matriculas'&&d.status==='Ativo'){
    const c=get('escolinha',d.classId),enrolled=rows('matriculas').filter(x=>x.classId===d.classId&&x.status==='Ativo'&&x.id!==old?.id);
    if(enrolled.some(x=>x.customerId===d.customerId))throw fail('O aluno já está matriculado nesta turma.',409);
@@ -377,6 +384,16 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
    if(old?.status==='Recebido'&&d.status!=='Recebido'&&cash.forSource(key,id).length)cash.record(ctx.user,{kind:'devolucao',method:old.payment||'Dinheiro',amountCents:Math.round(old.value*100),sourceModule:key,sourceId:id,description:'Pedido desfeito · '+label,ledger:false});
   }
   put(key,id,{...d,createdAt:old?.createdAt});if(!onlineLocked)syncLedger(key,id,d);
+  // Professor: turmas marcadas no cadastro passam para ele, as desmarcadas ficam sem professor e o nome acompanha a mudança.
+  if(key==='professores'){
+   const chosen=input.classIds,classes=rows('escolinha');
+   if(chosen!==undefined&&(!Array.isArray(chosen)||chosen.some(x=>!classes.some(c=>c.id===x))))throw fail('Turma inválida.');
+   const before=rows('professores').flatMap(x=>x.id!==id?[x]:old?[{...x,name:old.name}]:[]);
+   for(const c of classes){
+    const own=!!old&&classTeacher(c,before)?.id===id,want=chosen?chosen.includes(c.id):own;
+    if(want?(c.teacherId!==id||c.teacher!==d.name):own)put('escolinha',c.id,{...c,teacherId:want?id:'',teacher:want?d.name:''});
+   }
+  }
   if(key==='agenda'&&ctx?.user&&old&&!['Cancelado','Estornado'].includes(old.status)&&d.status==='Cancelado')try{onBookingEvent?.('cancelled',{...d,id},{});}catch{}
   if(key==='pedidos-lanchonete')for(const tableId of new Set([d.tableId,old?.tableId].filter(Boolean)))syncTable(tableId);
   // Itens novos com setor de preparo (cozinha, bar) viram via de preparo. Parte paga separada não imprime de novo.

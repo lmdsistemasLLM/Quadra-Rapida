@@ -1563,3 +1563,15 @@ dialog.qr-confirm .qr-confirm-actions .qr-confirm-ok{color:#fff!important;backgr
 .dm-help{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}.dm-help summary{font-weight:700;color:var(--brand);cursor:pointer}.dm-help p{margin:10px 0 0}.dm-help ul{margin:10px 0 0;padding-left:20px;display:grid;gap:6px}
 .dm-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}.dm-foot .pr-actions{margin:0}.dm-foot small{color:var(--text-3)}
 @media(max-width:600px){.dm-steps{grid-template-columns:1fr}.dm-record>div{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.dm-record span{grid-column:1/-1}}
+
+/* Cadastro do professor: turmas que ele dá */
+#record-form .class-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+#record-form .class-pick{position:relative;display:flex;align-items:flex-start;gap:11px;margin:0;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px;background:#fff;cursor:pointer;min-width:0}
+#record-form .class-pick input{flex:none;width:18px!important;height:18px!important;min-height:0!important;margin:2px 0 0;padding:0;accent-color:var(--brand)}
+#record-form .class-pick span{display:flex;flex-direction:column;gap:3px;min-width:0}
+#record-form .class-pick b{font:700 14px/1.25 var(--body);color:var(--text)}
+#record-form .class-pick small{font:500 12.5px/1.35 var(--body);color:var(--text-3)}
+#record-form .class-pick em{font:600 12px/1.3 var(--body);color:var(--text-2)}
+#record-form .class-pick:has(input:checked){border-color:var(--brand);background:var(--brand-50)}
+#record-form .class-pick:has(input:focus-visible){outline:3px solid var(--brand-100)}
+@media(max-width:420px){#record-form .class-picks{grid-template-columns:1fr}}
