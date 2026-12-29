@@ -32,6 +32,13 @@ export function normalizeGroup(input){
  return{name,kind,min,max,repeat:kind==='Complementos'&&yes(input.repeat),pricing:input.pricing==='media'?'media':'maior',items:list};
 }
 
+// O produto pode usar só parte dos itens de um grupo: hiddenItems guarda os que não valem para ele ({grupo:[itens]}).
+export function productGroup(product,group){
+ const off=product?.hiddenItems?.[group.id];if(!off?.length)return group;
+ const items=group.items.filter(x=>!off.includes(x.id));
+ return{...group,items,min:Math.min(group.min,items.length)};
+}
+
 // Produto: kind, variants [{id,name,price,cost,maxFlavors,active}], groups [groupId], stockControl, description.
 export function normalizeProduct(d,{groupExists=()=>true}={}){
  const kind=PRODUCT_KINDS.includes(d.kind)?d.kind:'Simples';
@@ -46,6 +53,8 @@ export function normalizeProduct(d,{groupExists=()=>true}={}){
  for(const g of groups)if(!groupExists(g))throw err('Grupo de complementos não encontrado.');
  if(kind==='Montável'&&!groups.length)throw err('Produto montável precisa de ao menos um grupo de complementos.');
  out.groups=groups;
+ const hidden=d.hiddenItems&&typeof d.hiddenItems==='object'&&!Array.isArray(d.hiddenItems)?d.hiddenItems:{};
+ out.hiddenItems=Object.fromEntries(groups.filter(g=>Array.isArray(hidden[g])&&hidden[g].length).map(g=>[g,[...new Set(hidden[g].map(String))].slice(0,100)]));
  const active=out.variants.filter(v=>v.active);
  if(active.length)out.value=Math.min(...active.map(v=>v.price));
  if(active.length&&!Number(d.cost))out.cost=Math.min(...active.map(v=>v.cost));
@@ -68,7 +77,7 @@ export function priceLine(product,line,getGroup){
  if(chosen.length>200)throw err('Complementos demais.');
  const options=[];let extra=0;
  for(const gid of product.groups||[]){
-  const group=getGroup(gid);if(!group)continue;
+  const found=getGroup(gid);if(!found)continue;const group=productGroup(product,{...found,id:gid});if(!group.items.length)continue;
   const picks=chosen.filter(o=>o.groupId===gid);
   let max=group.max,min=group.min;
   if(group.kind==='Sabores'&&variant?.maxFlavors){max=variant.maxFlavors;min=Math.min(min||1,max);}

@@ -149,6 +149,13 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Tipo de grupo novo, `Retiradas`: sem preço e sem limite, "Sem cebola" no PDV, e em maiúsculas e negrito na via da cozinha.
 - Sem estoque no arquivo, o produto não controla estoque.
 
+## 17. Cadastro único de adicionais (29/12)
+
+- "Grupos de Complementos" virou "Adicionais e Complementos". O produto só marca os grupos cadastrados; tocar em um item tira esse item só daquele produto (`hiddenItems`, aplicado por `productGroup` em `catalog.mjs`).
+- Marcar um grupo em produto simples transforma em Montável com o tamanho "Único", mantendo preço e estoque.
+- Importação lê `.xlsx` direto (`public/xlsx-read.mjs`, sem biblioteca) e continua lendo CSV. Modelo em `public/modelo-produtos.xlsx`: aba Adicionais (um item por linha) e aba Produtos, com a coluna `grupos` citando os nomes.
+- Grupo que já existe recebe só os itens que faltam; preço diferente é avisado e o do cadastro fica.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

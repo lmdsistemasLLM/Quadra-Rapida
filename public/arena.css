@@ -877,6 +877,7 @@ dialog.customer-card-dialog{width:min(760px,calc(100vw - 24px));max-height:calc(
 .iw-totals .info,.iw-tag.info{background:var(--info-50);color:var(--info)}
 .iw-totals .bad,.iw-tag.bad{background:var(--bad-50);color:var(--bad)}
 .iw-totals .muted,.iw-tag.muted{color:var(--text-2)}
+.iw-sub{margin:12px 0 4px;font-size:14px;color:var(--text)}
 .iw-help{margin-top:12px;color:var(--text-2);line-height:1.5}
 .iw-help summary{cursor:pointer;font-weight:700;color:var(--brand)}
 .iw-help ul{margin:8px 0 0;padding-left:18px}.iw-help li{margin:4px 0}
@@ -939,6 +940,13 @@ dialog.customer-card-dialog{width:min(760px,calc(100vw - 24px));max-height:calc(
 .cv-grp-h h4{margin:0;font-size:14px;color:var(--text)}
 .cv-sp{flex:1}
 .cv-grp-items{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
+.cv-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.cv-pick button{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-width:0;height:auto;padding:9px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;text-align:left;cursor:pointer;color:var(--text-3)}
+.cv-pick button[aria-pressed=true]{border-color:var(--brand);background:var(--brand-50);color:var(--brand)}
+.cv-pick span{display:flex;flex-direction:column;min-width:0}.cv-pick b{font-size:14px;color:var(--text)}
+.cv-pick small{font-size:12px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-grp-items button{height:auto;min-height:32px;font:inherit;font-size:12px;border:1px solid var(--brand-100);background:var(--brand-50);border-radius:999px;padding:4px 12px;color:var(--text);cursor:pointer}
+.cv-grp-items button.is-off{background:#fff;border:1px dashed var(--line-2);color:var(--text-3);text-decoration:line-through}
 .cv-grp-items span{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--text)}
 .cv-grp-items span b{color:var(--ok);font-weight:700}
 .cv-grp-items span.out{opacity:.5;text-decoration:line-through}

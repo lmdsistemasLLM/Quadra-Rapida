@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import {createApp} from '../server.mjs';
 import {normalizeGroup,priceLine} from '../catalog.mjs';
 import {prepDoc} from '../print-doc.mjs';
-import {buildProducts,guessProductMapping,parseList,parseMoney} from '../product-import.mjs';
+import {buildProducts,buildGroups,isGroupTable,guessProductMapping,parseList,parseMoney} from '../product-import.mjs';
 
 async function fixture(t){
  const server=await createApp({databasePath:':memory:'});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{await new Promise(r=>{server.close(r);server.closeAllConnections();});});
@@ -68,4 +68,27 @@ test('completa produto que já existia sem mexer em preço e estoque',async t=>{
 test('produto com erro no meio não deixa grupo nem categoria para trás',async t=>{
  const f=await fixture(t);const r=await f.api('/products/import',{records:[{line:2,name:'Quebrado',category:'Nova',value:5,stock:-1,groups:[{name:'Molhos',kind:'Complementos',items:[{name:'Barbecue',price:1}]}]},{line:3,name:'Bom',value:5}]});
  assert.deepEqual(r.data.totals,{novo:1,completado:0,existente:0,erro:1});assert.equal((await f.list('grupos-complementos')).length,0);assert.equal((await f.list('categorias-produtos-lanchonete')).length,0);
+});
+
+const ADDONS=[['grupo','tipo','minimo','maximo','item','valor_item'],['Adicionais de lanche','','','','Bacon','4'],['','','','','Ovo','2,50'],['Retiradas de lanche','Retiradas','','','sem Cebola',''],['Cobertura','','1','1','Mel','0']];
+test('aba de adicionais cadastra uma vez e os produtos só citam o nome',async t=>{
+ assert.ok(isGroupTable(ADDONS[0]));assert.ok(!isGroupTable(['nome','grupo','item']));
+ const groups=buildGroups(ADDONS),records=buildProducts(['X-Burger','X-Salada'].map(name=>({name,value:'20',groups:'Adicionais de lanche | retiradas de LANCHE'})).concat({name:'Erro',value:'1',groups:'Não existe'}));
+ assert.deepEqual(groups.map(g=>[g.name,g.kind,g.items.map(i=>i.name).join()]),[['Adicionais de lanche','Complementos','Bacon,Ovo'],['Retiradas de lanche','Retiradas','Cebola'],['Cobertura','Complementos','Mel']]);
+ const f=await fixture(t),r=(await f.api('/products/import',{records,groups,update:true})).data;
+ assert.equal(r.groups.totals.novo,3);assert.deepEqual([r.totals.novo,r.totals.erro],[2,1]);assert.match(r.rows[2].message,/Não existe/);
+ const list=await f.list('grupos-complementos'),products=await f.list('produtos-lanchonete');assert.equal(list.length,3);assert.deepEqual(products[0].groups,products[1].groups);assert.equal(products[0].groups.length,2);
+ // Reenviar: inclui o item novo, não troca o preço que já está cadastrado.
+ const again=(await f.api('/products/import',{records:[],groups:buildGroups([ADDONS[0],['Adicionais de lanche','','','','Bacon','9'],['','','','','Queijo','3']]),update:true})).data;
+ assert.equal(again.groups.totals.completado,1);assert.match(again.groups.rows[0].message,/Queijo.*mantido em Bacon/);
+ const g=(await f.list('grupos-complementos')).find(x=>x.name==='Adicionais de lanche');assert.deepEqual(g.items.map(i=>i.price),[4,2.5,3]);assert.equal(g.max,3);
+ assert.match(buildGroups([ADDONS[0],['A','','','','X','1'],['B','','','','Y','abc']])[1].errors[0],/inválido em Y/);
+});
+
+test('produto usa só parte dos itens do grupo',async t=>{
+ const f=await fixture(t),g=(await f.api('/records/grupos-complementos',{name:'Adicionais',kind:'Complementos',min:2,max:2,status:'Ativo',items:[{id:'bac',name:'Bacon',price:4},{id:'ovo',name:'Ovo',price:2}]})).data;
+ const p=(await f.api('/records/produtos-lanchonete',{name:'X-Bacon',kind:'Montável',status:'Ativo',stockControl:'Não',variants:[{id:'u',name:'Único',price:20}],groups:[g.id],hiddenItems:{[g.id]:['bac'],outro:['x']}})).data;
+ assert.deepEqual(p.hiddenItems,{[g.id]:['bac']});
+ const order=item=>f.api('/records/pedidos-lanchonete',{orderType:'Balcão',date:'2026-12-29',status:'Aberto',items:[{productId:p.id,variantId:'u',quantity:1,options:[{groupId:g.id,itemId:item}]}]});
+ assert.equal((await order('bac')).status,400);const ok=await order('ovo');assert.equal(ok.status,201,JSON.stringify(ok.data));assert.equal(ok.data.value,22);
 });

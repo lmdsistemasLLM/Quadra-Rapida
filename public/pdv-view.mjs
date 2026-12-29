@@ -1,7 +1,7 @@
 // PDV da lanchonete em tela cheia: balcão, comanda, mesa ou viagem; produtos montáveis; tela "Caixa livre".
 // Grava pedidos comuns (pedidos-lanchonete). O servidor recalcula preço, estoque, taxa, desconto e caixa.
 import {receiptDoc,orderLabel,orderBanner} from '/print-doc.mjs';
-import {groupRepeats,removalLabel,priceLine,orderSubtotal,lineLabel,optionsLabel,PDV_DEFAULTS,ORDER_TYPES,PAYMENTS} from '/catalog.mjs';
+import {groupRepeats,productGroup,removalLabel,priceLine,orderSubtotal,lineLabel,optionsLabel,PDV_DEFAULTS,ORDER_TYPES,PAYMENTS} from '/catalog.mjs';
 
 const MODE_ICON={'Balcão':'fas fa-cash-register','Comanda':'fas fa-receipt','Mesa':'fas fa-chair','Viagem':'fas fa-bag-shopping'};
 const PAY_ICON={'Dinheiro':'fas fa-money-bill-wave','Pix':'fas fa-qrcode','Cartão de débito':'far fa-credit-card','Cartão de crédito':'fas fa-credit-card'};
@@ -135,7 +135,7 @@ ${any?`<button type="button" class="px-clear" data-act="clear">${o?'Sair desta '
 
  // ---------- montar produto ----------
  function builder(p,edit){
-  const variants=(p.variants||[]).filter(v=>v.active!==false),groups=(p.groups||[]).map(group).filter(Boolean);
+  const variants=(p.variants||[]).filter(v=>v.active!==false),groups=(p.groups||[]).map(group).filter(Boolean).map(g=>productGroup(p,g)).filter(g=>g.items.length);
   const b={variantId:edit?.variantId||variants[0]?.id||'',picks:{},note:edit?.note||'',quantity:edit?.quantity||1};
   for(const o of edit?.options||[])(b.picks[o.groupId]||={})[o.itemId]=o.quantity||1;
   const limit=g=>{const v=variants.find(x=>x.id===b.variantId);return g.kind==='Sabores'&&v?.maxFlavors?{min:Math.min(g.min||1,v.maxFlavors),max:v.maxFlavors}:{min:g.min,max:g.max};};
