@@ -127,6 +127,7 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Turma seleciona o professor do cadastro (`teacherId`; `teacher` guarda o nome). Turma antiga com nome digitado igual ao de um cadastro é ligada sozinha (`classTeacher` em `modules.mjs`); nome sem cadastro pede a escolha ao editar.
 - Professor mais completo: CPF/CNPJ, nascimento, CREF, entrada na arena, esportes, observações e as turmas (`classIds` só existe no envio; quem guarda é a turma).
 - Esportes da turma passaram a incluir os mesmos da quadra (Futsal, Pádel...).
+- Frequência, Mensalidades e Cobranças de aulas mostravam só a data da matrícula na escolha do aluno; agora mostram aluno e turma (`refLabel` em `public/app.js`).
 - O dono pediu revisão completa de Gestão de Aulas: as outras abas ainda serão revistas.
 
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
