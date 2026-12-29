@@ -12,7 +12,7 @@ export const FEATURES=[
  {key:'lanchonete',label:'Lanchonete e PDV',description:'Produtos, comandas, mesas e PDV',icon:'fork-knife',group:'Lanchonete',
   records:['categorias-produtos-lanchonete','fornecedores-lanchonete','produtos-lanchonete','grupos-complementos','estoque-lanchonete','mesas-lanchonete','pedidos-lanchonete'],api:[/^\/api\/(pdv|products)(\/|$)/,/^\/api\/photos\/produtos-lanchonete(\/|$)/]},
  {key:'aulas',label:'Aulas / Escolinha',description:'Turmas, alunos e mensalidades',icon:'graduation-cap',group:'Aulas / Escolinha',
-  records:['escolinha','matriculas','professores','planos-aulas','frequencias','mensalidades-aulas','cobrancas-aulas','contratos-aulas','aulas']},
+  records:['escolinha','matriculas','professores','planos-aulas','frequencias','mensalidades-aulas','cobrancas-aulas','contratos-aulas','aulas'],api:[/^\/api\/school(\/|$)/]},
  {key:'socios',label:'Sócios',description:'Sócios e cobranças mensais',icon:'users-three',routes:['socios','cobrancas-socios','planos-socios'],records:['socios','cobrancas-socios','planos-socios'],api:[/^\/api\/memberships(\/|$)/]},
  {key:'financeiro',label:'Financeiro completo',description:'Lançamentos, contas bancárias, cobranças avulsas',icon:'chart-line-up',
   routes:['fluxo-de-caixa','resumo-cobrancas','movimentacoes-financeiras','lancamentos','contas-bancarias','categorias-financeiro','contatos-financeiro','cobrancas-avulso','transacoes-financeiras'],records:['lancamentos','contas-bancarias','categorias-financeiro','contatos-financeiro','cobrancas-avulso']},

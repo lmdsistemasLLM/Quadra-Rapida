@@ -16,8 +16,8 @@ export const modules=[
  m('cobrancas-socios','Cobranças Sócios','Cadastros',[ref('memberId','Sócio','socios'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
  m('agenda','Agenda / Locações','Agenda',[ref('courtId','Quadra','quadras'),ref('customerId','Cliente','clientes'),date(),req('start','Início','time'),req('end','Fim','time'),ref('tariffId','Tarifa','tarifas',false),money(),sel('kind','Tipo',['Avulsa','Mensalista','Aula','Evento','Reposição']),sel('status','Pagamento',['Pendente','Recebido','Cancelado']),notes],['date','start','end','courtId','customerId','value','kind','status']),
  m('cobrancas-agenda','Cobranças Agenda','Agenda',[ref('bookingId','Reserva','agenda'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
- m('escolinha','Gestão de Aulas','Aulas / Escolinha',[req('name','Nome da turma'),req('teacher','Professor'),ref('courtId','Quadra','quadras'),sel('sport','Esporte',['Beach Tennis','Futebol','Tênis','Futevôlei','Vôlei','Outro']),sel('day','Dia',['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']),req('start','Início','time'),req('end','Fim','time'),f('capacity','Vagas','number'),money('value','Mensalidade (R$)'),active,notes]),
- m('matriculas','Matrículas','Aulas / Escolinha',[ref('classId','Turma','escolinha'),ref('customerId','Aluno','clientes'),date(),active,notes]),
+ m('escolinha','Gestão de Aulas','Aulas / Escolinha',[req('name','Nome da turma'),ref('teacherId','Professor','professores',false),ref('courtId','Quadra','quadras'),sel('sport','Esporte',['Beach Tennis','Futebol','Tênis','Futevôlei','Vôlei','Outro']),f('days','Dias da semana','multi',{options:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']}),req('start','Início','time'),req('end','Fim','time'),f('capacity','Vagas','number'),money('value','Mensalidade (R$)'),f('from','Aulas a partir de','date'),sel('blockCourt','Ocupa a quadra na agenda',['Sim','Não']),active,notes],['name','teacher','courtId','schedule','seats','value','status']),
+ m('matriculas','Matrículas','Aulas / Escolinha',[ref('classId','Turma','escolinha'),ref('customerId','Aluno','clientes'),date('date','Início'),sel('billing','Mensalidade',['Mensal','Isento']),ref('planId','Plano','planos-aulas',false),f('value','Valor por mês (R$)','money'),f('dueDay','Dia do vencimento','number'),f('guardianName','Nome do responsável'),f('guardianPhone','Celular do responsável','tel'),f('guardianDocument','CPF do responsável'),active,notes],['customerId','classId','planId','value','dueDay','status']),
  m('categorias-produtos-lanchonete','Categorias de Produtos','Lanchonete',[req('name','Nome'),active,notes]),
  m('fornecedores-lanchonete','Fornecedores','Lanchonete',[req('name','Nome'),f('document','CPF / CNPJ'),f('email','E-mail','email'),f('phone','Telefone','tel'),notes]),
  m('produtos-lanchonete','Produtos','Lanchonete',[req('name','Nome do produto'),ref('categoryId','Categoria','categorias-produtos-lanchonete',false),ref('supplierId','Fornecedor','fornecedores-lanchonete',false),f('barcode','Código de barras'),money('cost','Custo (R$)'),money('value','Preço de venda (R$)'),f('stock','Estoque inicial','number'),f('minimum','Estoque mínimo','number'),active,notes],['name','categoryId','cost','value','stock','status']),
@@ -41,7 +41,7 @@ export const settings=[
 
 modules.push(
  m('bloqueios-quadras','Bloqueios de Quadras','Cadastros',[ref('primaryCourtId','Quadra Principal','quadras'),ref('secondaryCourtId','Quadra Secundária','quadras')],['primaryCourtId','secondaryCourtId']),
- m('professores','Professores','Aulas / Escolinha',[req('name','Nome'),f('email','E-mail','email'),f('phone','Telefone','tel'),active]),
+ m('professores','Professores','Aulas / Escolinha',[req('name','Nome'),f('phone','Celular / WhatsApp','tel'),f('email','E-mail','email'),f('document','CPF / CNPJ'),f('birth','Nascimento','date'),f('cref','CREF (registro profissional)'),f('startDate','Na arena desde','date'),active,notes],['name','phone','email','teacherClasses','status']),
  m('planos-aulas','Planos','Aulas / Escolinha',[req('name','Nome'),money('value','Mensalidade (R$)'),f('lessons','Aulas por semana','number'),active]),
  m('frequencias','Controle de Frequência','Aulas / Escolinha',[ref('registrationId','Aluno matriculado','matriculas'),date(),sel('status','Presença',['Presente','Falta','Justificada']),notes]),
  m('noticias-centro','Notícias','Configuração',[req('name','Título'),req('content','Conteúdo','textarea'),sel('status','Situação',['Rascunho'])]),
@@ -49,6 +49,12 @@ modules.push(
 );
 const sports=['Futebol de Campo','Futebol Society','Futsal','Futebol de Areia','Showbol','Tênis','Pádel','Voleibol','Handebol','Basquete','Squash','Bocha','Beach Tennis','Futevôlei','Sinuca (Snooker)','Videogame','Peteca de Areia','Outro','Natação','Patinação','Hóquei no Gelo','Curling','Vôlei de Praia','Cross training','Funcional','Pickleball','Paintball','Câmbio','Handebol de Areia'];
 const court=modules.find(x=>x.key==='quadras');
+// Turma: teacherId liga ao cadastro do professor; teacher guarda o nome (turmas antigas só têm o nome digitado).
+const classDef=modules.find(x=>x.key==='escolinha');classDef.fields.push(f('teacher','Professor','json'),f('day','Dia','json'),f('times','Horários por dia','json'));
+modules.find(x=>x.key==='matriculas').fields.push(f('billFrom','Cobrar a partir de','json'));
+{const sport=classDef.fields.find(x=>x.key==='sport');sport.options=[...new Set([...sport.options.filter(x=>x!=='Outro'),...sports.filter(x=>x!=='Outro'),'Outro'])];}
+const teacherName=v=>String(v||'').replace(/\s+/g,' ').trim().toLocaleLowerCase('pt-BR');
+export const classTeacher=(row,teachers)=>teachers.find(x=>x.id===row?.teacherId)||(!row?.teacherId&&teacherName(row?.teacher)?teachers.find(x=>teacherName(x.name)===teacherName(row.teacher)):null)||null;
 court.fields.find(x=>x.key==='sport').options=sports;
 court.fields.push(f('sports','Esportes','multi',{options:sports}),sel('showNotes','Exibir campo de observação na reserva',['Não','Sim']),f('notesTitle','Título do campo de observação'),sel('notesRequired','Observação obrigatória',['Não','Sim']),f('onlineStartLimit','Limitar início das reservas online','checkbox'),f('fullDay','Permitir reserva por período integral','checkbox'),money('fullDayValue','Valor do período integral (R$)'),f('ignoreDailyLimit','Ignorar limite de horas por dia','checkbox'));
 // Estrutura: capacidade e iluminação (taxa por hora a partir de um horário, somada ao preço da tarifa).
@@ -64,9 +70,9 @@ modules.push(
  m('creditos','Créditos','Financeiro',[ref('customerId','Cliente','clientes'),date(),money(),sel('kind','Movimento',['Entrada','Uso']),notes]),
  m('planos-socios','Planos','Cadastros',[req('name','Nome do plano'),money('value','Mensalidade (R$)'),f('description','Descrição','textarea'),active]),
  m('mensalidades-aulas','Mensalidades','Aulas / Escolinha',[ref('registrationId','Aluno matriculado','matriculas'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
- m('cobrancas-aulas','Cobranças','Aulas / Escolinha',[ref('registrationId','Aluno matriculado','matriculas'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
- m('contratos-aulas','Modelo de Contrato','Aulas / Escolinha',[req('name','Título'),req('content','Conteúdo do contrato','textarea'),active]),
- m('aulas','Aulas','Aulas / Escolinha',[ref('classId','Turma','escolinha'),date(),req('start','Horário inicial','time'),req('end','Horário final','time'),notes])
+ m('cobrancas-aulas','Cobranças Extras','Aulas / Escolinha',[ref('registrationId','Aluno matriculado','matriculas'),req('name','Descrição'),money(),date('dueDate','Vencimento'),sel('status','Situação',['Pendente','Recebido','Cancelado']),notes]),
+ m('contratos-aulas','Modelo de Contrato','Aulas / Escolinha',[req('name','Título'),req('content','Conteúdo do contrato','textarea',{max:40000}),active]),
+ m('aulas','Aulas','Aulas / Escolinha',[ref('classId','Turma','escolinha'),date(),req('start','Horário inicial','time'),req('end','Horário final','time'),sel('status','Situação',['Prevista','Realizada','Cancelada']),notes])
 );
 modules.find(x=>x.key==='materiais').fields.push(sel('online','Exibido na Reserva Online',['Sim','Não']));
 // Lanchonete: produtos com tamanhos/sabores e grupos de complementos (regras em catalog.mjs). Campos 'json' têm tela própria.
@@ -91,6 +97,23 @@ modules.find(x=>x.key==='creditos').fields.push(f('points','Pontos trocados','js
 modules.find(x=>x.key==='tarifas').fields.push(f('days','Dias da semana','multi',{options:['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo']}),sel('duration','Duração',['Todas','30 minutos','1 hora','1h30','2 horas']),sel('modality','Modalidade',['Avulsa','Mensalista','Aula']));
 
 for(const key of ['agenda','cobrancas-agenda','cobrancas-avulso','cobrancas-socios','mensalidades-aulas','cobrancas-aulas','pedidos-lanchonete'])modules.find(x=>x.key===key).fields.find(x=>x.key==='status').options.push('Estornado');
+
+modules.find(x=>x.key==='professores').fields.splice(-2,0,f('sports','Esportes que ensina','multi',{options:sports}));
+
+// Horários da turma. day/start/end vêm das turmas antigas (um dia só); times guarda o horário dos dias que fogem do padrão.
+export const WEEK_DAYS=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+export const weekdayOf=date=>WEEK_DAYS[(new Date(date+'T12:00:00Z').getUTCDay()+6)%7];
+export const classDays=c=>c?.days?.length?WEEK_DAYS.filter(x=>c.days.includes(x)):typeof c?.day==='string'&&c.day?[c.day]:[];
+export const classSlots=c=>classDays(c).map(day=>({day,start:c.times?.[day]?.start||c.start,end:c.times?.[day]?.end||c.end}));
+export function classSchedule(c){const groups=[];for(const s of classSlots(c)){const g=groups.find(x=>x.start===s.start&&x.end===s.end);if(g)g.days.push(s.day);else groups.push({...s,days:[s.day]});}return groups.map(g=>`${g.days.map(x=>g.days.length>1?x.slice(0,3):x).join(', ')} · ${g.start} às ${g.end}`).join(' | ');}
+// Aulas de um dia: turmas ativas com aula nesse dia da semana. lessons = registros de "aulas" (realizada, cancelada).
+export function lessonsOn({classes,lessons,date}){
+ const day=weekdayOf(date);
+ return classes.filter(c=>c.status!=='Inativo'&&!(c.from&&date<c.from)).flatMap(c=>{const slot=classSlots(c).find(s=>s.day===day);if(!slot)return [];const row=lessons.find(x=>x.classId===c.id&&x.date===date);
+  return [{classId:c.id,name:c.name,courtId:c.courtId,teacher:c.teacher||'',start:slot.start,end:slot.end,occupies:c.blockCourt!=='Não',cancelled:row?.status==='Cancelada',lesson:row||null}];}).sort((a,b)=>a.start.localeCompare(b.start));
+}
+// Mensalidade do aluno: valor combinado na matrícula, senão o do plano, senão o da turma.
+export const enrollmentValue=(reg,{turma,plan}={})=>reg?.billing==='Isento'?0:Number(reg?.value)||Number(plan?.value)||Number(turma?.value)||0;
 
 export const moduleMap=Object.fromEntries(modules.map(x=>[x.key,x]));
 export function openingHours(records,date){

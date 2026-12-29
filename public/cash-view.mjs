@@ -5,7 +5,7 @@ const CREDIT='Crédito do cliente';
 const ph=n=>`<i class="ph-light ph-${n}" aria-hidden="true"></i>`;
 const num=v=>{const n=Number(String(v??'').replace(/[R$\s]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return Number.isFinite(n)?n:NaN;};
 // Cobranças que podem ser recebidas pelo painel: ícone e nome do tipo.
-const CHARGE_KIND={'cobrancas-socios':['users-three','Mensalidade de sócio'],'cobrancas-avulso':['receipt','Cobrança avulsa'],'mensalidades-aulas':['graduation-cap','Mensalidade de aulas'],'cobrancas-aulas':['graduation-cap','Cobrança de aulas']};
+const CHARGE_KIND={'cobrancas-socios':['users-three','Mensalidade de sócio'],'cobrancas-avulso':['receipt','Cobrança avulsa'],'cobrancas-agenda':['calendar-blank','Cobrança de reserva'],'mensalidades-aulas':['graduation-cap','Mensalidade de aulas'],'cobrancas-aulas':['graduation-cap','Cobrança de aulas']};
 const short=m=>({'Cartão de débito':'Débito','Cartão de crédito':'Crédito'})[m]||m;
 
 export function createCashUI({api,esc,money,toast,refresh,state,get,dialog,go,canEdit,pageHeader,printUI}){
