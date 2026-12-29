@@ -156,6 +156,8 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Importação lê `.xlsx` direto (`public/xlsx-read.mjs`, sem biblioteca) e continua lendo CSV. Modelo em `public/modelo-produtos.xlsx`: aba Adicionais (um item por linha) e aba Produtos, com a coluna `grupos` citando os nomes.
 - Grupo que já existe recebe só os itens que faltam; preço diferente é avisado e o do cadastro fica.
 
+- PDV: com muitos produtos os cartões ficavam achatados, porque as linhas da grade encolhiam para caber na tela. Agora a linha tem a altura do cartão e a lista rola (`grid-auto-rows:max-content`).
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.
