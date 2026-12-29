@@ -40,7 +40,7 @@ npm run check          # sintaxe de todos os arquivos
 npm test               # 162 testes (node --test tests/*.test.mjs)
 npm run demo:start     # demonstração em http://127.0.0.1:3100 (fica no ar sem terminal aberto)
 npm run demo:status | demo:stop
-npm run review:arena   # revisão Playwright da gestão e da página de reservas (36 verificações)
+npm run review:arena   # revisão Playwright da gestão e da página de reservas (37 verificações)
 npm run verify:ui      # revisão Playwright do /admin e do portal
 npm run platform:admin # cria o superadministrador (terminal interativo; só na 1ª instalação)
 npm start              # plataforma real (usa data/)
