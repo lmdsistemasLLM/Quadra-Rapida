@@ -14,6 +14,7 @@ import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
 import {createCash,CASH_METHODS,toCents} from './cash.mjs';
 import {createBookingPayments} from './booking-payments.mjs';
+import {importProducts} from './product-import.mjs';
 import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
@@ -617,8 +618,11 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     if(path==='/api/products/import'&&req.method==='POST'){
      const input=await readBody(req);
      if(!Array.isArray(input.records)||!input.records.length||input.records.length>500)throw fail('Importe entre 1 e 500 produtos por arquivo.');
-     const result=transaction(()=>input.records.map(record=>{const data=saveRecord('produtos-lanchonete',record);audit(user.id,'import','produtos-lanchonete',data.id);return data.id;}));
-     json(res,201,{created:result.length});return;
+     if(input.records.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw fail('Linhas inválidas.');
+     // A conferência grava de verdade e desfaz tudo no fim: aponta os mesmos erros que a importação daria.
+     const dryRun=input.dryRun===true,undo=new Error('conferência');let result;
+     try{transaction(()=>{result=importProducts({products:input.records,rows,transaction,update:input.update===true,save:(key,data,id)=>{const saved=saveRecord(key,data,id);audit(user.id,id?'import_update':'import',key,saved.id);return saved;}});if(dryRun)throw undo;});}catch(e){if(e!==undo)throw e;}
+     json(res,dryRun?200:201,result);return;
     }
     // Cobrança: situação do pagamento e "Receber" (dinheiro com troco, Pix ou cartão), integral, pelo caixa.
     const chargeAction=path.match(/^\/api\/records\/([a-z-]+)\/([a-zA-Z0-9-]+)\/(payment|receive)$/);
@@ -688,7 +692,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/product-import.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);

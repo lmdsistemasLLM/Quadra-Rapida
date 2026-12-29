@@ -686,6 +686,8 @@ dialog.pb-dialog::backdrop,dialog.px-dialog::backdrop{background:rgba(3,12,28,.6
 .pb-item{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .pb-item.is-on{border-color:var(--brand);background:var(--brand-50)}
 .pb-item.is-off{opacity:.5}
+.pb-item.is-removal.is-on{border-color:var(--bad);background:var(--bad-50)}
+.pb-item.is-removal.is-on .pb-mark{background:var(--bad);border-color:var(--bad)}
 .pb-pick{flex:1;display:flex;align-items:center;gap:10px;border:0;background:none;padding:10px 12px;font:inherit;text-align:left;cursor:pointer;min-width:0;white-space:normal}
 .pb-pick:disabled{cursor:not-allowed;opacity:.55}
 .pb-mark{width:22px;height:22px;border-radius:7px;border:2px solid var(--line-2);display:grid;place-items:center;flex:none;font-size:11px;color:#fff}
@@ -875,6 +877,10 @@ dialog.customer-card-dialog{width:min(760px,calc(100vw - 24px));max-height:calc(
 .iw-totals .info,.iw-tag.info{background:var(--info-50);color:var(--info)}
 .iw-totals .bad,.iw-tag.bad{background:var(--bad-50);color:var(--bad)}
 .iw-totals .muted,.iw-tag.muted{color:var(--text-2)}
+.iw-help{margin-top:12px;color:var(--text-2);line-height:1.5}
+.iw-help summary{cursor:pointer;font-weight:700;color:var(--brand)}
+.iw-help ul{margin:8px 0 0;padding-left:18px}.iw-help li{margin:4px 0}
+.iw-help code{background:var(--surface-2);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
 .iw-note{font-size:13px;color:var(--text-3)}
 @media (max-width:640px){.iw-mapping .iw-sample,.iw-mapping th:nth-child(2){display:none}.iw-step{grid-template-columns:minmax(0,1fr);padding:14px}.iw-num{width:28px;height:28px}.iw-map-table select{min-width:130px}}
 
@@ -922,6 +928,7 @@ dialog.customer-card-dialog{width:min(760px,calc(100vw - 24px));max-height:calc(
 .cv-ghost{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;border:1.5px dashed var(--brand-100);background:var(--brand-50);color:var(--brand);border-radius:11px;padding:9px 14px;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
 .cv-items{display:flex;flex-direction:column;gap:6px}
 .cv-item{display:grid;grid-template-columns:22px minmax(0,1fr) 130px 100px 34px;gap:8px;align-items:center}
+.cv-item.no-price input{grid-column:span 2}
 .cv-money{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding-left:8px;background:#fff}
 .cv-money span{font-size:12px;font-weight:800;color:var(--ok);white-space:nowrap}
 .cv-money input{border:0!important;min-height:38px}

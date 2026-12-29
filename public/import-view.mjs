@@ -18,7 +18,7 @@ export function parseTable(text){
  if(value||row.length){row.push(value);if(row.some(x=>x.trim()))rows.push(row);}
  return rows;
 }
-async function readText(file){
+export async function readText(file){
  const bytes=new Uint8Array(await file.arrayBuffer());
  try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/^﻿/,'');}
  catch{return new TextDecoder('windows-1252').decode(bytes);}// Excel brasileiro costuma salvar em ANSI

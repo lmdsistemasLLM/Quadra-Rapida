@@ -1,7 +1,7 @@
 // Catálogo da lanchonete: produtos simples, com tamanhos ou montáveis (grupos de complementos e sabores).
 // Usado pelo servidor (valida e calcula o preço que vale) e pelo navegador (mostra o preço enquanto monta).
 export const PRODUCT_KINDS=['Simples','Tamanhos','Montável'];
-export const GROUP_KINDS=['Complementos','Sabores'];
+export const GROUP_KINDS=['Complementos','Sabores','Retiradas'];
 export const ORDER_TYPES=['Balcão','Comanda','Mesa','Viagem'];
 export const PAYMENTS=['Dinheiro','Pix','Cartão de débito','Cartão de crédito'];
 const cents=n=>Math.round(Number(n||0)*100);
@@ -13,20 +13,22 @@ const err=message=>Object.assign(new Error(message),{status:400});
 const priceOf=(v,label)=>{const n=Number(String(v??0).toString().replace(',','.'));if(!Number.isFinite(n)||n<0||n>100000)throw err('Preço inválido em '+label+'.');return money(n);};
 const yes=v=>v===true||v==='true'||v==='on'||v==='Sim';
 // O cadastro guarda repeat como 'Sim'/'Não'; a string 'Não' não pode contar como verdadeira.
-export const groupRepeats=g=>g?.kind!=='Sabores'&&yes(g?.repeat);
+export const groupRepeats=g=>!['Sabores','Retiradas'].includes(g?.kind)&&yes(g?.repeat);
+// Retirada: o item é um ingrediente que vem no produto e o cliente pede para tirar. Não muda o preço.
+export const removalLabel=name=>/^sem\s/i.test(name)?name:'Sem '+name.replace(/^./,c=>c.toLowerCase());
 
 // Grupo: {name,kind,min,max,repeat,pricing,items:[{id,name,price,available}]}
 export function normalizeGroup(input){
  const name=text(input.name,80);if(!name)throw err('Dê um nome ao grupo.');
  const kind=GROUP_KINDS.includes(input.kind)?input.kind:'Complementos';
- const min=Number(input.min??0),max=Number(input.max??1);
+ const removal=kind==='Retiradas',items=Array.isArray(input.items)?input.items:[];
+ const min=removal?0:Number(input.min??0),max=removal?Math.max(1,Math.min(50,items.length)):Number(input.max??1);
  if(!Number.isInteger(min)||min<0||min>50)throw err('Mínimo de escolhas inválido.');
  if(!Number.isInteger(max)||max<1||max>50)throw err('Máximo de escolhas inválido.');
  if(min>max)throw err('O mínimo não pode ser maior que o máximo.');
- const items=Array.isArray(input.items)?input.items:[];
  if(!items.length)throw err('Adicione ao menos um item ao grupo.');if(items.length>100)throw err('Use até 100 itens por grupo.');
  const seen=new Set();
- const list=items.map(x=>{const id=safeId(x.id);if(seen.has(id))throw err('Item repetido no grupo.');seen.add(id);const n=text(x.name,80);if(!n)throw err('Há um item sem nome no grupo.');return{id,name:n,price:priceOf(x.price,n),available:x.available!==false&&x.available!=='false'};});
+ const list=items.map(x=>{const id=safeId(x.id);if(seen.has(id))throw err('Item repetido no grupo.');seen.add(id);const n=text(x.name,80);if(!n)throw err('Há um item sem nome no grupo.');return{id,name:n,price:removal?0:priceOf(x.price,n),available:x.available!==false&&x.available!=='false'};});
  return{name,kind,min,max,repeat:kind==='Complementos'&&yes(input.repeat),pricing:input.pricing==='media'?'media':'maior',items:list};
 }
 
@@ -75,7 +77,7 @@ export function priceLine(product,line,getGroup){
   if(new Set(picks.map(o=>o.itemId)).size!==picks.length)throw err(`Item repetido em ${group.name}.`);
   if(total<min)throw err(`${product.name}: escolha ${min===1?'1 opção':'ao menos '+min} em ${group.name}.`);
   if(total>max)throw err(`${product.name}: escolha até ${max} em ${group.name}.`);
-  const items=picks.map(o=>{const it=group.items.find(x=>x.id===o.itemId);if(!it)throw err(`Opção inválida em ${group.name}.`);if(it.available===false)throw err(`${it.name} está em falta.`);const q=repeat?Math.max(1,Math.min(10,Number(o.quantity)||1)):1;return{groupId:gid,groupName:group.name,itemId:it.id,name:it.name,price:money(it.price),quantity:q};});
+  const items=picks.map(o=>{const it=group.items.find(x=>x.id===o.itemId);if(!it)throw err(`Opção inválida em ${group.name}.`);if(it.available===false)throw err(`${it.name} está em falta.`);const q=repeat?Math.max(1,Math.min(10,Number(o.quantity)||1)):1;return{groupId:gid,groupName:group.name,itemId:it.id,name:group.kind==='Retiradas'?removalLabel(it.name):it.name,price:group.kind==='Retiradas'?0:money(it.price),quantity:q,...(group.kind==='Retiradas'?{removed:true}:{})};});
   if(group.kind==='Sabores'&&items.length){
    const prices=items.map(i=>i.price);
    const add=group.pricing==='media'?prices.reduce((a,b)=>a+b,0)/prices.length:Math.max(...prices);

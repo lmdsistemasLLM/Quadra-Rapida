@@ -139,11 +139,11 @@ test('mensalidades são geradas uma vez por sócio e mês com vencimento válido
  assert.equal(charges.length,1);assert.equal(charges[0].dueDate,'2027-02-28');assert.equal(charges[0].value,130);
  assert.equal((await f.request('/memberships/generate',{period:'2027-13'})).status,400);
 });
-test('importação de produtos é atômica e não deixa importação parcial',async t=>{
+test('importação de produtos aponta o erro, grava os demais e não duplica',async t=>{
  const f=await fixture(t);await f.setup();const product={name:'Produto CSV',cost:2,value:5,stock:10,status:'Ativo'};
- assert.equal((await f.request('/products/import',{records:[product,{...product,stock:-1}]})).status,400);
- assert.equal((await f.request('/records/produtos-lanchonete')).data.length,0);
- assert.deepEqual((await f.request('/products/import',{records:[product,{...product,name:'Segundo'}]})).data,{created:2});
+ assert.equal((await f.request('/products/import',{records:[]})).status,400);
+ assert.deepEqual((await f.request('/products/import',{records:[product,{...product,name:'Ruim',stock:-1}]})).data.totals,{novo:1,completado:0,existente:0,erro:1});
+ assert.deepEqual((await f.request('/products/import',{records:[product,{...product,name:'Segundo'}]})).data.totals,{novo:1,completado:0,existente:1,erro:0});
  assert.equal((await f.request('/records/produtos-lanchonete')).data.length,2);
 });
 test('arquivos de relatório preservam o retrato gerado, filtros e resumo',async t=>{

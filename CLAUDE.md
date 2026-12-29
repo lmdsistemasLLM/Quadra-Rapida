@@ -37,10 +37,10 @@ O projeto nasceu reconstruindo as funções do Quadra Fácil (sistema.quadrafaci
 ```
 npm ci
 npm run check          # sintaxe de todos os arquivos
-npm test               # 130 testes (node --test tests/*.test.mjs)
+npm test               # 160 testes (node --test tests/*.test.mjs)
 npm run demo:start     # demonstração em http://127.0.0.1:3100 (fica no ar sem terminal aberto)
 npm run demo:status | demo:stop
-npm run review:arena   # revisão Playwright da gestão e da página de reservas (22 verificações)
+npm run review:arena   # revisão Playwright da gestão e da página de reservas (35 verificações)
 npm run verify:ui      # revisão Playwright do /admin e do portal
 npm run platform:admin # cria o superadministrador (terminal interativo; só na 1ª instalação)
 npm start              # plataforma real (usa data/)
@@ -87,6 +87,7 @@ A demonstração guarda os dados em `%TEMP%\quadra-rapida-preview` e mantém o q
 - Aulas: `school.mjs` (turma ocupa a quadra sem virar reserva, chamada, aula cancelada, mensalidade automática; rotas `/api/school/*`) + `public/school-view.mjs`. Horários da turma sempre por `classSlots`/`lessonsOn` de `modules.mjs`, nunca pelo campo antigo `day`.
 - `weather.mjs`: previsão do tempo (Open-Meteo) com cache. Lista de espera e divisão do valor ficam em `public-booking.mjs` (tabelas `waitlist`, `booking_splits`, `split_shares`; partes pagas em `cotas-reserva`).
 - `bi-data.mjs` (compartilhado em `/bi-data.mjs`) + `public/results-view.mjs`: Resultados e Indicadores (financeiro dia/semana/mês, planilha CSV, PDF pela impressão, ocupação por dia × hora, horários ociosos, ticket médio, recorrentes).
+- Lanchonete: `catalog.mjs` (produto, grupos Complementos/Sabores/Retiradas, preço da linha; compartilhado em `/catalog.mjs`), `public/catalog-view.mjs`, `public/pdv-view.mjs`. Importação em `product-import.mjs` (monta produtos a partir das linhas no navegador e grava no servidor, compartilhado em `/product-import.mjs`) + `public/product-import-view.mjs`.
 - Promoções: cupons (`cupons`, regra em `couponProblem` no `server.mjs`, aplicado só em reserva com tarifa; uso = pedido distinto não cancelado), pacotes (`pacotes` vendidos como cobrança avulsa com `packageId`; crédito liberado no `syncLedger` quando recebida) e fidelidade (`loyalty.mjs`: pontos calculados das reservas pagas + indicação; trocas gravadas em `creditos.points`; configuração em Configurações › `fidelidade`).
 - Impressão: `printing.mjs` (fila, robôs pareados, impressora por destino; tabelas `print_*` no banco mestre), `print-doc.mjs` (documento da via, layout 58/80 mm, ESC/POS; compartilhado em `/print-doc.mjs`), `zip.mjs` (zip do download), `agent/windows/` (robô em PowerShell: `Instalar.cmd`, `instalar.ps1`, `agente.ps1`), `public/print-view.mjs` (Configuração › Impressão, personalização do cupom em `/api/printing/receipt`, envio ao robô, navegador e RawBT no Android). Rotas do robô: `/api/print-agent/{pair,hello,jobs}` e `/downloads/robo-impressao-windows.zip`. Vias de preparo saem de `onOrderItems` (setor do produto).
 - Domínio próprio: `custom-domain.mjs` (tabela `tenant_domains` no banco mestre, conferência do DNS, HTTPS sob demanda no Caddy, visita pelo `Host`) + `public/domain-view.mjs` (Configuração › Domínio próprio). Módulo `dominio-proprio` é `optIn` em `features.mjs`: começa desligado e só vale para a página de reservas. Links ao jogador saem de `store.domains.pageUrl`. Destino do CNAME em `CUSTOM_DOMAIN_TARGET` (vazio = indisponível).

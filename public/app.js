@@ -8,6 +8,7 @@ import {createPdv} from '/pdv-view.mjs';
 import {monthSummary,monthView} from '/agenda-month.mjs';
 import {customerCard} from '/customer-card.mjs';
 import {createImportUI} from '/import-view.mjs';
+import {createProductImportUI} from '/product-import-view.mjs';
 import {createCatalogUI} from '/catalog-view.mjs';
 import {createCashUI} from '/cash-view.mjs';
 import {createPrintUI} from '/print-view.mjs';
@@ -82,7 +83,7 @@ function render(){
  if(state.restoreDraft?.modal)edit(state.restoreDraft.key,{},'dialog');
 }
 setInterval(()=>{const node=document.querySelector('#clock-time');if(node)node.textContent=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}).replaceAll(':',' : ');},1000);
-let pdvUI,importUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after),printUI})).page(),bind:()=>pdvUI.bind()};
+let pdvUI,importUI,productImportUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after),printUI})).page(),bind:()=>pdvUI.bind()};
 // Pedido aberto: "alterar" abre direto no PDV com o pedido carregado.
 let pdvPending='';
 const openInPdv=id=>{pdvPending=id;if(state.route==='pedidos-lanchonete'&&state.view==='pdv')renderView();else go('pedidos-lanchonete/pdv');};
@@ -128,7 +129,7 @@ function renderView(){
  if(['produtos-lanchonete','grupos-complementos'].includes(state.route)&&['cadastrar','editar'].includes(state.view)){catalogUI||=createCatalogUI({api,esc,money,icon,toast,refresh,pageHeader,go,all,get,canEdit,mountPhotos,dialog,apiBase});catalogUI.render(view,state.route,state.view,state.recordId);return;}
  if(state.route==='clientes'&&state.view==='importacao'){importUI||=createImportUI({api,esc,toast,refresh,pageHeader,go,canEdit});view.innerHTML=importUI.page();importUI.bind();return;}
  if(state.route==='pedidos-lanchonete'&&state.view==='pdv'){view.innerHTML=pdv.page();pdv.bind();if(pdvPending){pdvUI.openOrder(pdvPending);pdvPending='';}return;}
- if(state.route==='produtos-lanchonete'&&state.view==='importacao'){view.innerHTML=importPage();bindImport();return;}
+ if(state.route==='produtos-lanchonete'&&state.view==='importacao'){productImportUI||=createProductImportUI({api,esc,toast,refresh,pageHeader,canEdit});view.innerHTML=productImportUI.page();productImportUI.bind();return;}
  if(state.route==='horarios'){view.innerHTML=hoursPage();bindHours();return;}
  if(['escolinha','socios'].includes(state.route)){
   const def=pageDefinition();
@@ -444,17 +445,6 @@ function blocksPage(){
  return pageHeader('quadras','Bloqueios de Quadras')+'<div class="notice block-notice">Se houver uma reserva na Quadra Principal, a Quadra Secundária ficará indisponível naquele horário.</div>'+`<form id="block-form" class="reference-form-fields block-form">${def.fields.map(f=>fieldHtml(f)).join('')}<button class="legacy-button" type="submit">Cadastrar Bloqueio</button><div id="block-error" class="error" role="alert" hidden></div></form>`+(all(def.key).length?referenceTable(def,all(def.key)):'');
 }
 function bindBlocks(){bindList(moduleMap['bloqueios-quadras']);document.querySelector('#block-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{await api('/records/bloqueios-quadras',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await refresh();renderView();toast('Bloqueio cadastrado.');}catch(error){const node=document.querySelector('#block-error');node.textContent=error.message;node.hidden=false;}finally{button.disabled=false;}};}
-function parseCsv(text){
- const rows=[];let row=[],value='',quoted=false;const delimiter=text.split(/\r?\n/)[0].includes(';')?';':',';
- for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){value+='"';i++;}else quoted=!quoted;}else if(!quoted&&c===delimiter){row.push(value);value='';}else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(value);if(row.some(x=>x.trim()))rows.push(row);row=[];value='';}else value+=c;}
- if(quoted)throw new Error('CSV inválido: aspas sem fechamento.');if(value||row.length){row.push(value);rows.push(row);}return rows;
-}
-function importPage(){return pageHeader('produtos-lanchonete','Importação de Produtos')+`<section class="import-panel"><h2>Importação de Produtos</h2><p>Selecione um arquivo CSV para importar os produtos.</p><p>Colunas: <b>nome; custo; valor; estoque; codigo_barras</b>.</p><button id="csv-template" class="legacy-button">Baixar modelo</button><form id="import-form"><label for="csv-file">Arquivo CSV</label><input id="csv-file" type="file" accept=".csv,text/csv" required><button class="legacy-button" type="submit">Importar</button><div id="import-error" class="error" role="alert" hidden></div></form></section>`;}
-function downloadText(name,content,type='text/csv;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function bindImport(){
- document.querySelector('#csv-template').onclick=()=>downloadText('modelo-produtos.csv','\uFEFFnome;custo;valor;estoque;codigo_barras\r\nÁgua mineral;2,00;5,00;20;\r\n');
- document.querySelector('#import-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const file=document.querySelector('#csv-file').files[0];if(file.size>200000)throw new Error('Use um CSV com até 200 KB.');const rows=parseCsv((await file.text()).replace(/^\uFEFF/,''));const header=rows.shift().map(x=>x.trim().toLowerCase());if(!['nome','custo','valor','estoque'].every(x=>header.includes(x)))throw new Error('Use as colunas do arquivo modelo.');const records=rows.map((row,index)=>{const get=name=>row[header.indexOf(name)]?.trim()||'';const decimal=name=>{const value=get(name);return Number(value.includes(',')?value.replaceAll('.','').replace(',','.'):value);};return{name:get('nome'),cost:decimal('custo'),value:decimal('valor'),stock:decimal('estoque'),barcode:get('codigo_barras'),status:'Ativo'};});const result=await api('/products/import',{method:'POST',body:{records}});await refresh();toast(`${result.created} produto(s) importado(s).`);go('produtos-lanchonete/listar');}catch(error){const node=document.querySelector('#import-error');node.textContent=error.message;node.hidden=false;}finally{button.disabled=false;}};
-}
 function monthlyDialog(){dialog.innerHTML=`<div class="dialog-header"><h2>Gerar Mensalidades</h2><button class="icon" id="close-monthly" aria-label="Fechar">×</button></div><form id="monthly-form"><div class="form-grid"><div class="field"><label for="monthly-period">Mês de referência</label><input id="monthly-period" name="period" type="month" required value="${today().slice(0,7)}"></div><div id="monthly-error" class="error" hidden role="alert"></div></div><div class="dialog-footer"><button type="submit" class="legacy-button">Gerar Mensalidades</button></div></form>`;dialog.querySelector('#close-monthly').onclick=()=>dialog.close();dialog.querySelector('#monthly-form').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;try{const result=await api('/memberships/generate',{method:'POST',body:Object.fromEntries(new FormData(e.target))});dialog.close();await refresh();renderView();toast(`${result.created} mensalidade(s) gerada(s). ${result.skipped} já existente(s).`);}catch(error){const node=dialog.querySelector('#monthly-error');node.textContent=error.message;node.hidden=false;}finally{btn.disabled=false;}};dialog.showModal();}
 function hoursPage(){
  const days=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];return pageHeader('horarios')+`<form id="hours-form" class="hours-form"><h2>Horários de Funcionamento</h2>${days.map((day,index)=>{const row=all('horarios').find(x=>x.day===day)||{};return `<div class="hours-row"><label><input type="checkbox" name="active-${index}" ${row.status!=='Inativo'?'checked':''}> ${day}</label><label>Das <input aria-label="Abertura ${day}" name="start-${index}" type="time" value="${esc(row.start||'07:00')}" required></label><label>às <input aria-label="Fechamento ${day}" name="end-${index}" type="time" value="${esc(row.end||'23:00')}" required></label></div>`;}).join('')}<button class="legacy-button" type="submit">Alterar</button><div id="hours-error" class="error" hidden role="alert"></div></form>`;
