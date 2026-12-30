@@ -9,7 +9,7 @@ const round=n=>Math.round((Number(n)||0)*100)/100;
 const num=v=>{const n=Number(String(v??'').replace(/\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return Number.isFinite(n)?n:0;};
 const key=()=>globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)+Date.now().toString(36);
 
-export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage,openCash,printUI}){
+export function createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage,openCash,openHelp,printUI}){
  const cfg=()=>({...PDV_DEFAULTS,...(state.settings?.['pdv-config']||{})});
  const isAdmin=()=>state.user?.role==='Administrador';
  const group=id=>{const g=get('grupos-complementos',id);return g&&g.status!=='Inativo'?g:null;};
@@ -113,7 +113,7 @@ ${any?`<button type="button" class="px-clear" data-act="clear">${o?'Sair desta '
   const chip=(act,ic,label,on)=>`<button type="button" class="px-chip${on?' is-set':''}" data-act="${act}">${icon(ic)}<span>${esc(label)}</span>${icon('fas fa-chevron-down')}</button>`;
   return `<div class="px-modes" role="tablist" aria-label="Tipo de venda">${ORDER_TYPES.map(m=>`<button type="button" role="tab" data-mode="${esc(m)}" aria-selected="${m===s.mode}">${icon(MODE_ICON[m])}<span>${esc(m)}</span></button>`).join('')}</div>
 <div class="px-chips">${s.mode==='Comanda'?chip('comanda','fas fa-receipt',s.comanda?`Comanda ${s.comanda}`:'Comanda',!!s.comanda):''}${s.mode==='Mesa'?chip('mesa','fas fa-chair',get('mesas-lanchonete',s.tableId)?.name||'Mesa',!!s.tableId):''}${['Comanda','Mesa'].includes(s.mode)?chip('pessoa','fas fa-user-tag',s.who||'Pessoa',!!s.who):''}${c.askCustomer!=='Não'?chip('cliente','fas fa-user',client?client.name:'Cliente',!!client):''}</div>
-<div class="px-actions"><span class="px-who" title="Operador"><b id="px-topclock"></b><small>${esc(state.user?.name||'')}</small></span><button type="button" class="px-icon" data-act="orders" title="Comandas e mesas abertas" aria-label="Comandas e mesas abertas">${icon('fas fa-layer-group')}${busy?`<span class="px-dot">${busy}</span>`:''}</button><button type="button" class="px-icon" data-act="full" title="Tela cheia (F11)" aria-label="Tela cheia">${icon(document.fullscreenElement?'fas fa-compress':'fas fa-expand')}</button>${isAdmin()?`<button type="button" class="px-icon" data-act="config" title="Configurar PDV" aria-label="Configurar PDV">${icon('fas fa-gear')}</button>`:''}<button type="button" class="px-icon" data-act="exit" title="Sair do PDV" aria-label="Sair do PDV">${icon('fas fa-right-from-bracket')}</button></div>`;
+<div class="px-actions"><span class="px-who" title="Operador"><b id="px-topclock"></b><small>${esc(state.user?.name||'')}</small></span><button type="button" class="px-icon" data-act="orders" title="Comandas e mesas abertas" aria-label="Comandas e mesas abertas">${icon('fas fa-layer-group')}${busy?`<span class="px-dot">${busy}</span>`:''}</button><button type="button" class="px-icon" data-act="full" title="Tela cheia (F11)" aria-label="Tela cheia">${icon(document.fullscreenElement?'fas fa-compress':'fas fa-expand')}</button>${isAdmin()?`<button type="button" class="px-icon" data-act="config" title="Configurar PDV" aria-label="Configurar PDV">${icon('fas fa-gear')}</button>`:''}<button type="button" class="px-icon" data-act="help" title="Como usar o PDV" aria-label="Como usar o PDV">${icon('fas fa-circle-question')}</button><button type="button" class="px-icon" data-act="exit" title="Sair do PDV" aria-label="Sair do PDV">${icon('fas fa-right-from-bracket')}</button></div>`;
  }
  function draw(){
   const host=document.querySelector('#pdv');if(!host)return;const c=cfg();
@@ -390,7 +390,7 @@ ${all?'<p class="px-hint is-warn">Isso é o pedido inteiro. Feche e use "Fechar 
     if(d.pay){s.pay=d.pay;host.querySelectorAll('[data-pay]').forEach(x=>x.setAttribute('aria-pressed',String(x===t)));host.querySelector('.px-cash').hidden=s.pay!=='Dinheiro';return;}
     switch(d.act){
      case 'pessoa':return personPicker();case 'split':return splitPicker();case 'comanda':return comandaPicker();case 'mesa':return mesaPicker();case 'cliente':return clientePicker();case 'orders':return ordersPicker();
-     case 'discount':return discountPicker();case 'surcharge':return surchargePicker();case 'config':return config();case 'full':return toggleFull();
+     case 'discount':return discountPicker();case 'surcharge':return surchargePicker();case 'config':return config();case 'help':return openHelp();case 'full':return toggleFull();
      case 'exit':if(document.fullscreenElement)document.exitFullscreen?.();return go('pedidos-lanchonete/listar');
      case 'fee':s.feeOn=t.checked;draw();return;
      case 'launch':return save('Aberto',t);case 'finish':return save('Recebido',t);

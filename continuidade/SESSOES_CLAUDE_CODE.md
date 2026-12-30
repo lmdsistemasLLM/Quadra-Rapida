@@ -173,6 +173,16 @@ Pedido do dono: "a planilha poderia trazer os proprios produtos cadastrados no s
 - **Exportar meus produtos** (Lanchonete › Produtos › Exportar / Importar planilha): abas Produtos, Adicionais e Como alterar, com o `id` de cada um.
 - **Importar de volta**: a opção de atualizar preços e dados vem marcada quando o arquivo tem `id`. A conferência mostra o antes e o depois. Em branco não muda, apagar linha não apaga produto e o estoque continua só na planilha do estoque. O mesmo `id` com dois nomes é recusado, para uma linha copiada não trocar o produto errado.
 
+## 20. Tutorial no botão de interrogação (30/12/2026)
+
+Pedido do dono: "ao clicar no botao de interrogacao informar as informacoes [da página] como se fosse um tutorialzinho, entao mudaria de acordo com a pagina".
+
+- O painel abre ao lado da tela, com para que serve, passo a passo, dicas e páginas relacionadas. Continua aberto e troca sozinho ao mudar de página ou de aba. Esc fecha.
+- O dono pediu em seguida "opcao visual mostrando na tela o que esta fazendo". O botão passou a abrir o **tutorial visual**: escurece a tela, destaca o botão ou os campos de cada passo e mostra um balão com Voltar e Próximo. Ele abre a tela de cadastro quando o passo é lá e, no fim, volta para onde a pessoa estava. Nada é clicado nem gravado. Quem já está preenchendo um cadastro não sai dele. "Ver em texto" abre o painel.
+- Há texto para todas as páginas do menu, as 9 abas da Gestão de Aulas e as telas próprias (PDV, planilhas, gerar mesas). O PDV ganhou o seu botão, porque esconde o topo.
+- No celular o botão, antes escondido, agora aparece e o painel ocupa a tela toda.
+- Corrigido junto: em Produtos, no celular, o botão "Exportar / Importar planilha" saía cortado.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.
