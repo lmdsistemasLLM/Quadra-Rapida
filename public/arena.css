@@ -1658,3 +1658,23 @@ dialog.contract-dialog{width:min(860px,calc(100vw - 24px));max-width:none}
 }
 .booking[data-lesson]::before,.booking[data-lesson]::after{display:none!important}
 #record-form .form-grid .field-content textarea{min-height:300px!important}
+
+/* Tutorial da página (botão de interrogação) */
+#help-panel{position:fixed;z-index:9999;top:12px;right:12px;bottom:12px;width:min(400px,calc(100vw - 24px));display:flex;flex-direction:column;background:var(--surface);color:var(--text-2);border:1px solid var(--line);border-radius:20px;box-shadow:0 30px 70px -20px rgba(4,37,79,.45);overflow:hidden}
+#help-panel[hidden]{display:none}
+#help-panel header{display:flex;align-items:center;gap:12px;padding:16px;background:var(--brand);color:#fff}
+#help-panel header>div{flex:1;min-width:0}#help-panel header small{display:block;font-size:12px;opacity:.85}
+#help-panel h2{margin:0;font:700 19px/1.25 var(--display);color:#fff;outline:none;overflow-wrap:anywhere}
+.hp-icon{font-size:22px}.hp-close{width:40px;height:40px;border:0;border-radius:12px;background:rgba(255,255,255,.16);color:#fff;font-size:18px;cursor:pointer;flex:none}.hp-close:hover{background:rgba(255,255,255,.28)}
+.hp-body{overflow-y:auto;padding:16px 18px 22px;line-height:1.5;font-size:14.5px;overscroll-behavior:contain}
+.hp-body h3{margin:20px 0 10px;font:700 15px/1.3 var(--display);color:var(--text)}.hp-body b{color:var(--text)}
+.hp-what{margin:0;font-size:15px;color:var(--text)}
+.hp-body ol{list-style:none;counter-reset:hp;margin:0;padding:0;display:grid;gap:12px}
+.hp-body ol li{counter-increment:hp;display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px}
+.hp-body ol li::before{content:counter(hp);width:26px;height:26px;border-radius:999px;background:var(--brand-50);color:var(--brand);font-weight:800;font-size:13px;display:grid;place-items:center}
+.hp-tips{margin:0;padding:12px 14px 12px 30px;background:var(--surface-2);border-radius:14px;display:grid;gap:8px}
+.hp-links{display:flex;flex-wrap:wrap;gap:8px}.hp-links a{border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700;font-size:13px;color:var(--brand);text-decoration:none;background:var(--surface)}.hp-links a:hover{background:var(--brand-50)}
+@media(max-width:520px){.topbar-actions #help{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px}#help-panel{inset:0;width:100%;border:0;border-radius:0}}
+@media print{#help-panel{display:none}}
+/* Botões do topo da página: texto comprido ocupa a linha inteira em vez de ser cortado. */
+@media(max-width:520px){.page-header-actions .page-header-btn{flex:1 1 auto;width:auto;min-width:calc(50% - 5px);max-width:100%}}
