@@ -3,14 +3,15 @@
 // importProducts grava no servidor, um produto por vez: o que tem erro não entra pela metade.
 import {normalizeGroup,normalizeProduct} from './catalog.mjs';
 
-export const PRODUCT_FIELDS=[['name','Nome do produto'],['category','Categoria'],['size','Tamanho'],['value','Preço de venda'],['cost','Custo'],['stock','Estoque'],['barcode','Código de barras / SKU'],['description','Descrição'],['sector','Setor de preparo'],['maxFlavors','Máx. de sabores do tamanho'],
+export const PRODUCT_FIELDS=[['id','Código do sistema (id)'],['name','Nome do produto'],['category','Categoria'],['size','Tamanho'],['value','Preço de venda'],['cost','Custo'],['stock','Estoque'],['barcode','Código de barras / SKU'],['description','Descrição'],['sector','Setor de preparo'],['maxFlavors','Máx. de sabores do tamanho'],
  ['groups','Adicionais já cadastrados (nomes dos grupos)'],['addons','Acréscimos (lista)'],['complements','Complementos (lista)'],['removals','Retiradas (lista)'],['flavors','Sabores (lista)'],
  ['group','Grupo: nome'],['groupKind','Grupo: tipo'],['min','Grupo: mínimo'],['max','Grupo: máximo'],['repeat','Grupo: pode repetir'],['item','Item do grupo: nome'],['itemPrice','Item do grupo: preço']];
 const LISTS={addons:['Acréscimos','Complementos'],complements:['Complementos','Complementos'],removals:['Retiradas','Retiradas'],flavors:['Sabores','Sabores']};
 const SYNONYMS={
+ id:['id','id do sistema'],
  name:['nome','produto','nome do produto','nome produto','item do cardapio','descricao do produto','titulo'],category:['categoria','grupo de produto','grupo de produtos','secao','departamento','familia'],
  size:['tamanho','variacao','variacoes','tamanho variacao','opcao de tamanho'],value:['valor','preco','preco de venda','preco venda','valor de venda','valor venda','preco unitario','valor unitario'],
- cost:['custo','preco de custo','preco custo','valor de custo','valor custo'],stock:['estoque','quantidade','qtd','saldo','estoque atual','quantidade em estoque'],
+ cost:['custo','preco de custo','preco custo','valor de custo','valor custo'],stock:['estoque','quantidade','qtd','saldo','estoque atual','quantidade em estoque','estoque inicial'],
  barcode:['codigo barras','codigo de barras','ean','gtin','sku','codigo','cod barras','cod'],description:['descricao','detalhes','ingredientes'],sector:['setor','setor de preparo','impressora','local de preparo'],
  maxFlavors:['max sabores','maximo de sabores','maximo sabores','qtd sabores'],
  addons:['acrescimos','acrescimo','adicionais','adicional','extras','extra'],complements:['complementos','complemento','opcionais','opcoes'],removals:['retiradas','retirada','retirar','remover','sem','pode retirar','ingredientes removiveis'],flavors:['sabores'],
@@ -45,6 +46,8 @@ export function parseList(value,{removal=false}={}){
   return m?{name:m[1].replace(/[\s=:(+–-]+$/,''),price:parseMoney(m[2])}:{name:part,price:0};
  });
 }
+// Com "|" na célula, só ele separa: nome de grupo pode ter vírgula.
+const groupNames=v=>String(v??'').split(String(v).includes('|')?/\|/:/[;\n,]/).map(clean).filter(Boolean);
 function kindOf(value,groupName){
  const k=nameKey(value)||nameKey(groupName);
  if(/retir|remov|^sem\b|tirar/.test(k))return 'Retiradas';
@@ -53,7 +56,7 @@ function kindOf(value,groupName){
 
 // rows: linhas já mapeadas para PRODUCT_FIELDS. Linha sem nome continua o produto de cima.
 export function buildProducts(rows){
- const list=[],byName=new Map();let current=null;
+ const list=[],byName=new Map(),byId=new Map();let current=null;
  rows.forEach((raw,index)=>{
   const line=index+2,r={};for(const [k] of PRODUCT_FIELDS)r[k]=LISTS[k]||k==='groups'?String(raw?.[k]??'').trim():clean(raw?.[k]);
   if(!Object.values(r).some(Boolean))return;
@@ -61,15 +64,20 @@ export function buildProducts(rows){
   let p=current,created=false;
   if(r.name){
    p=byName.get(nameKey(r.name));
+   // Com o id da planilha exportada, vale o id: nomes iguais com ids diferentes são produtos diferentes.
+   if(r.id&&byId.has(r.id))p=byId.get(r.id);else if(p?.id&&r.id)p=null;
    // Mesmo nome com outro código de barras e sem tamanho nem grupo: são produtos diferentes.
    if(p&&!extra&&r.barcode&&p.barcode&&r.barcode!==p.barcode)p=null;
    else if(p&&!extra&&current!==p){list.push({line,name:r.name,repeated:p.line});return;}
    else if(p&&!extra){if(r.value===p.rawValue||!r.value)return list.push({line,name:r.name,repeated:p.line});}
-   if(!p){p={line,name:r.name,category:'',barcode:'',description:'',sector:'',value:null,cost:null,stock:null,variants:[],groups:[],errors:[]};created=true;list.push(p);if(!byName.has(nameKey(r.name)))byName.set(nameKey(r.name),p);}
+   if(!p){p={line,id:'',name:r.name,category:'',barcode:'',description:'',sector:'',value:null,cost:null,stock:null,variants:[],groups:[],errors:[]};created=true;list.push(p);if(!byName.has(nameKey(r.name)))byName.set(nameKey(r.name),p);}
+   if(r.id&&!p.id){p.id=r.id;byId.set(r.id,p);}
    current=p;
   }
   if(!p){list.push({line,name:'',errors:['Linha sem o nome do produto.']});return;}
   const bad=message=>{const m=line===p.line?message:`Linha ${line}: ${message}`;if(!p.errors.includes(m))p.errors.push(m);};
+  if(r.id&&r.name&&nameKey(r.name)!==nameKey(p.name))bad(`o mesmo id está com dois nomes (${p.name} e ${r.name}). Em produto novo, deixe o id em branco.`);
+  if(r.id&&p.category&&r.category&&nameKey(r.category)!==nameKey(p.category))bad('o produto está com duas categorias.');
   const number=(k,label)=>{const n=parseMoney(r[k]);if(Number.isNaN(n)||n<0){bad(`${label} inválido: ${r[k]}`);return null;}return n;};
   const whole=(k,label)=>{const key=nameKey(r[k]);if(k==='min'&&YES.includes(key)&&key!=='1')return 1;if(k==='min'&&NO.includes(key))return 0;const n=number(k,label);if(n!=null&&!Number.isInteger(n)){bad(`${label} precisa ser um número inteiro.`);return null;}return n;};
   for(const k of ['category','barcode','description','sector'])if(!p[k]&&r[k])p[k]=r[k];
@@ -77,7 +85,7 @@ export function buildProducts(rows){
   if(p.stock==null)p.stock=stock;
   if(r.size){
    const v=p.variants.find(x=>nameKey(x.name)===nameKey(r.size)),flavors=whole('maxFlavors','Máximo de sabores');
-   if(!v)p.variants.push({name:r.size,price:value,cost:cost??0,maxFlavors:flavors||0,line});
+   if(!v)p.variants.push({name:r.size,price:value,cost,maxFlavors:flavors||0,line});
    else{if(value!=null&&v.price!=null&&value!==v.price)bad(`o tamanho ${r.size} está com dois preços.`);v.price??=value;}
   }else{
    if(value!=null&&p.value!=null&&value!==p.value)bad('o produto está com dois preços. Se são tamanhos, use a coluna Tamanho.');
@@ -93,7 +101,7 @@ export function buildProducts(rows){
   };
   for(const [field,[name,kind]] of Object.entries(LISTS))if(r[field]){const g=group(name,kind);for(const it of parseList(r[field],{removal:kind==='Retiradas'}))add(g,it.name,it.price);}
   // Só o nome do grupo: usa o que está na aba de adicionais ou no cadastro.
-  for(const it of parseList(r.groups))group(it.name,'Complementos');
+  for(const n of groupNames(r.groups))group(n,'Complementos');
   if(r.group||r.item){
    const kind=kindOf(r.groupKind,r.group),g=group(r.group||(kind==='Retiradas'?'Retiradas':kind==='Sabores'?'Sabores':'Complementos'),kind);
    if(r.groupKind)g.kind=kind;
@@ -108,19 +116,24 @@ export function buildProducts(rows){
 // Aba (ou arquivo) só de adicionais: uma linha por item; linha sem o grupo continua o de cima.
 export const isGroupTable=header=>{const m=guessProductMapping(header);return !m.includes('name')&&m.includes('group')&&m.includes('item');};
 export function buildGroups([header,...body]){
- const mapping=guessProductMapping(header).map((f,i)=>f==='value'?'itemPrice':nameKey(header[i])==='tipo'?'groupKind':f),groups=new Map(),out=[];let last='';
+ const mapping=guessProductMapping(header).map((f,i)=>f==='value'?'itemPrice':nameKey(header[i])==='tipo'?'groupKind':f),groups=new Map(),out=[],ids=new Map();let last='',lastId='';
+ const read=row=>{const r={};mapping.forEach((f,c)=>{const v=clean(row[c]);if(f&&v)r[f]=v;});return r;};
+ for(const r of body.map(read))if(r.id&&r.group&&!ids.has(nameKey(r.group)))ids.set(nameKey(r.group),r.id);
  body.forEach((row,i)=>{
-  const line=i+2,r={};mapping.forEach((f,c)=>{const v=clean(row[c]);if(f&&v)r[f]=v;});if(!r.group&&!r.item)return;
-  last=r.group=r.group||last;const key=nameKey(r.group);
+  const line=i+2,r=read(row);if(!r.group&&!r.item)return;
+  if(r.group){last=r.group;lastId=r.id||ids.get(nameKey(r.group))||'';}else r.group=last;
+  const id=r.id||lastId,key=id?'id:'+id:nameKey(r.group);delete r.id;
   if(!key){out.push({line,name:r.item,errors:['Linha sem o nome do grupo.']});return;}
-  if(!groups.has(key)){groups.set(key,{line,rows:[]});out.push(groups.get(key));}
+  if(!groups.has(key)){groups.set(key,{line,id,rows:[]});out.push(groups.get(key));}
   groups.get(key).rows.push({line,r});
  });
  return out.map(g=>{
   if(!g.rows)return g;
+  const names=[...new Set(g.rows.map(({r})=>nameKey(r.group)))],title=g.rows[0].r.group;
+  if(names.length>1)return{line:g.line,id:g.id,name:title,items:[],errors:['O mesmo id está com dois nomes. Em grupo novo, deixe o id em branco.']};
   const [p]=buildProducts(g.rows.map(({r},i)=>({...r,name:i?'':r.group}))),built=p.groups[0],errors=p.errors.map(m=>m.replace(/^Linha (\d+): /,(_,n)=>`Linha ${g.rows[Number(n)-2].line}: `));
   if(!built.items.length)errors.push('Grupo sem itens.');
-  return{line:g.line,...built,errors};
+  return{line:g.line,id:g.id,...built,errors};
  });
 }
 
@@ -134,10 +147,11 @@ export function describeProduct(p){
 }
 
 // products: saída de buildProducts. save(key,data,id?) grava e valida; transaction aceita aninhamento (savepoint).
-export function importProducts({products,groups:sheet=[],rows,save,transaction,update=false}){
+export function importProducts({products,groups:sheet=[],rows,save,transaction,update=false,overwrite=false}){
+ update||=overwrite;
  const totals={novo:0,completado:0,existente:0,erro:0},result=[],push=(p,action,extra={})=>{totals[action]++;result.push({line:p.line,action,name:clean(p.name),...extra});};
  const byName=new Map(),byCode=new Map(),index=p=>{const n=nameKey(p.name);if(!byName.has(n))byName.set(n,p);if(clean(p.barcode))byCode.set(clean(p.barcode),p);};
- rows('produtos-lanchonete').forEach(index);
+ const byId=new Map(rows('produtos-lanchonete').map(p=>[p.id,p]));rows('produtos-lanchonete').forEach(p=>{index(byId.get(p.id));});
  let categories=rows('categorias-produtos-lanchonete'),groups=rows('grupos-complementos');
  const problem=message=>Object.assign(new Error(message),{status:400});
  // Mínimo e máximo em branco: adicionais são opcionais e sem limite; sabores pedem ao menos um.
@@ -160,16 +174,72 @@ export function importProducts({products,groups:sheet=[],rows,save,transaction,u
   const saved=save('categorias-produtos-lanchonete',{name:clean(name),status:'Ativo'});categories=[...categories,saved];return saved.id;
  }
  const sectorOf=v=>{const k=nameKey(v);return k==='cozinha'?'Cozinha':k==='bar'?'Bar':'Nenhum';};
+ // Atualização completa: o que veio preenchido e diferente troca o cadastro; em branco não muda e nada é apagado.
+ const cents=v=>Math.round(Number(v||0)*100),differs=(a,b)=>b!=null&&cents(a)!==cents(b),price=v=>cents(v)/100;
+ function productChanges(found,p,known){
+  const next={...found},changes=[],set=(key,label,from,to)=>{next[key]=to;changes.push({label,from:from||'',to});};
+  const name=clean(p.name),code=clean(p.barcode),about=clean(p.description);
+  if(known&&name!==clean(found.name)){const other=byName.get(nameKey(name));if(other&&other.id!==found.id&&nameKey(name)!==nameKey(found.name))throw problem(`Já existe outro produto com o nome ${name}.`);set('name','Nome',found.name,name);}
+  if(code&&code!==clean(found.barcode)){const other=byCode.get(code);if(other&&other.id!==found.id)throw problem(`O código de barras ${code} já é do produto ${other.name}.`);set('barcode','Código de barras',found.barcode,code);}
+  if(about&&about!==clean(found.description))set('description','Descrição',found.description,about);
+  const category=categories.find(c=>c.id===found.categoryId)?.name||'';
+  if(clean(p.category)&&nameKey(p.category)!==nameKey(category))set('category','Categoria',category,clean(p.category));
+  if(clean(p.sector)&&sectorOf(p.sector)!==(found.sector||'Nenhum'))set('sector','Setor',found.sector||'Nenhum',sectorOf(p.sector));
+  const sizes=(found.variants||[]).map(v=>({...v})),incoming=Array.isArray(p.variants)?p.variants:[];let costs=false;
+  const apply=(v,data,label)=>{
+   if(differs(v.price,data.price)){changes.push({label:label||'Preço',from:price(v.price),to:price(data.price),money:true});v.price=price(data.price);}
+   if(differs(v.cost,data.cost)){changes.push({label:label?`Custo de ${label}`:'Custo',from:price(v.cost),to:price(data.cost),money:true});v.cost=price(data.cost);costs=true;}
+   if(data.maxFlavors&&data.maxFlavors!==(v.maxFlavors||0)){changes.push({label:label?`Máx. de sabores de ${label}`:'Máx. de sabores',from:String(v.maxFlavors||0),to:String(data.maxFlavors)});v.maxFlavors=data.maxFlavors;}
+  };
+  if(incoming.length)for(const x of incoming){
+   const v=sizes.find(y=>nameKey(y.name)===nameKey(x.name));
+   if(v)apply(v,x,v.name);
+   else{if(x.price==null)throw problem('Há um tamanho sem preço.');sizes.push({name:clean(x.name),price:x.price,cost:x.cost||0,maxFlavors:x.maxFlavors||0});changes.push({label:`Novo tamanho ${clean(x.name)}`,from:'',to:price(x.price),money:true});}
+  }else if(sizes.length===1)apply(sizes[0],{price:p.value,cost:p.cost,maxFlavors:p.maxFlavors});
+  else if(sizes.length){if(p.value!=null||p.cost!=null)throw problem('Este produto tem tamanhos. Informe o tamanho de cada preço.');}
+  else{
+   if(differs(found.value,p.value)){changes.push({label:'Preço',from:price(found.value),to:price(p.value),money:true});next.value=price(p.value);}
+   if(differs(found.cost,p.cost)){changes.push({label:'Custo',from:price(found.cost),to:price(p.cost),money:true});next.cost=price(p.cost);}
+  }
+  const have=(found.groups||[]).map(id=>groups.find(g=>g.id===id)).filter(Boolean),add=(Array.isArray(p.groups)?p.groups:[]).filter(g=>{
+   if(have.some(x=>nameKey(x.name)===nameKey(g.name)))return false;
+   // Só o nome: vale o grupo exato. Com itens no arquivo, o grupo já ligado ao produto é o mesmo.
+   const exact=!g.items?.length&&groups.some(x=>nameKey(x.name)===nameKey(g.name));return exact||!have.some(x=>groupBase(x.name)===groupBase(g.name));});
+  for(const g of add)changes.push({label:'Novo grupo',from:'',to:clean(g.name)});
+  // Produto que era simples guarda o preço no tamanho "Único", como o cadastro faz.
+  if(add.length&&!sizes.length)sizes.push({name:'Único',price:next.value||0,cost:next.cost||0,maxFlavors:p.maxFlavors||0});
+  next.variants=sizes;if(costs)next.cost=0;// o cadastro recalcula o custo pelos tamanhos
+  if(add.length)next.kind='Montável';else if(sizes.length&&(next.kind||'Simples')==='Simples')next.kind='Tamanhos';
+  return{next,changes,add,sizes};
+ }
+ function groupChanges(found,input,missing){
+  const next={...found,items:found.items.map(x=>({...x}))},changes=[],name=clean(input.name);
+  if(clean(input.id)===found.id&&name!==clean(found.name)){changes.push({label:'Nome',from:found.name,to:name});next.name=name;}
+  if(found.kind!=='Retiradas')for(const x of input.items){const y=next.items.find(i=>nameKey(i.name)===nameKey(x.name));if(y&&differs(y.price,x.price)){changes.push({label:y.name,from:price(y.price),to:price(x.price),money:true});y.price=price(x.price);}}
+  for(const x of missing){next.items.push(x);changes.push(found.kind==='Retiradas'?{label:'Novo item',from:'',to:x.name}:{label:`Novo item ${x.name}`,from:'',to:price(x.price),money:true});}
+  if(found.kind!=='Retiradas'){
+   if(input.min!=null&&input.min!==found.min){changes.push({label:'Mínimo',from:String(found.min),to:String(input.min)});next.min=input.min;}
+   if(input.max!=null&&input.max!==found.max){changes.push({label:'Máximo',from:String(found.max),to:String(input.max)});next.max=input.max;}
+   // Grupo sem limite (máximo igual ao total de itens) continua sem limite.
+   else if(missing.length&&found.kind==='Complementos'&&found.max===found.items.length&&found.max>1)next.max=Math.min(50,next.items.length);
+  }
+  return{next,changes};
+ }
  // Aba de adicionais: cria os grupos novos e, nos que já existem, só inclui os itens que faltam.
  const groupTotals={novo:0,completado:0,existente:0,erro:0},groupRows=[];
  for(const input of sheet){
-  const note=(action,message)=>{groupTotals[action]++;groupRows.push({line:input.line,action,name:clean(input.name),message});};
+  const note=(action,message,changes)=>{groupTotals[action]++;groupRows.push({line:input.line,action,name:clean(input.name),message,...(changes?{changes}:{})});};
   if(input.errors?.length){note('erro',input.errors.join(' '));continue;}
   try{
    if(!Array.isArray(input.items)||!input.items.length)throw problem('Grupo sem itens.');
-   const found=groups.find(g=>nameKey(g.name)===nameKey(input.name));
+   const found=(clean(input.id)&&groups.find(g=>g.id===clean(input.id)))||groups.find(g=>nameKey(g.name)===nameKey(input.name));
    if(!found){const g=complete(input),saved=transaction(()=>save('grupos-complementos',{...g,repeat:g.repeat?'Sim':'Não',status:'Ativo'}));groups=[...groups,saved];note('novo',g.items.map(x=>x.name).join(', '));continue;}
    const twin=x=>found.items.find(y=>nameKey(y.name)===nameKey(x.name)),missing=input.items.filter(x=>!twin(x));
+   if(overwrite){
+    const {next,changes}=groupChanges(found,input,missing);if(!changes.length){note('existente','');continue;}
+    if(next.name!==found.name&&groups.some(g=>g.id!==found.id&&nameKey(g.name)===nameKey(next.name)))throw problem('Já existe outro grupo com este nome.');
+    const saved=transaction(()=>save('grupos-complementos',next,found.id));groups=groups.map(g=>g.id===saved.id?saved:g);note('completado','',changes);continue;
+   }
    const kept=found.kind==='Retiradas'?[]:input.items.filter(x=>twin(x)&&Number(twin(x).price)!==Number(x.price)).map(x=>x.name),warn=kept.length?`Preço do cadastro mantido em ${kept.join(', ')}.`:'';
    if(!update||!missing.length){note('existente',warn);continue;}
    // Grupo sem limite (máximo igual ao total de itens) continua sem limite.
@@ -184,8 +254,22 @@ export function importProducts({products,groups:sheet=[],rows,save,transaction,u
   try{
    const name=clean(p.name);if(!name)throw problem('Nome em branco.');if(name.length>120)throw problem('Nome muito longo.');
    const variants=Array.isArray(p.variants)?p.variants:[],list=Array.isArray(p.groups)?p.groups:[];
-   const found=(clean(p.barcode)&&byCode.get(clean(p.barcode)))||byName.get(nameKey(name));
-   if(found&&!(clean(p.barcode)&&clean(found.barcode)&&clean(p.barcode)!==clean(found.barcode))){
+   const known=clean(p.id)&&byId.get(clean(p.id));
+   if(overwrite){
+    const found=known||(clean(p.barcode)&&byCode.get(clean(p.barcode)))||byName.get(nameKey(name));
+    if(found&&(known||!(clean(p.barcode)&&clean(found.barcode)&&clean(p.barcode)!==clean(found.barcode)))){
+     const {next,changes,add,sizes}=productChanges(found,p,!!known);
+     if(!changes.length){push(p,'existente',{match:found.name});continue;}
+     const saved=transaction(()=>{
+      if(next.category!=null){next.categoryId=categoryId(next.category);delete next.category;}
+      if(add.length)next.groups=[...(found.groups||[]),...add.map(g=>groupId(g,name,sizes))];
+      return save('produtos-lanchonete',next,found.id);
+     });
+     Object.assign(found,saved);index(found);push(p,'completado',{match:found.name,changes});continue;
+    }
+   }
+   const found=known||(clean(p.barcode)&&byCode.get(clean(p.barcode)))||byName.get(nameKey(name));
+   if(found&&(known||!(clean(p.barcode)&&clean(found.barcode)&&clean(p.barcode)!==clean(found.barcode)))){
     const have=new Set((found.groups||[]).map(id=>groups.find(g=>g.id===id)).filter(Boolean).map(g=>groupBase(g.name)));
     const add=list.filter(g=>!have.has(groupBase(g.name))),sizes=found.variants?.length?[]:variants,fields=[];
     const fill={category:!found.categoryId&&clean(p.category),barcode:!clean(found.barcode)&&clean(p.barcode),description:!clean(found.description)&&clean(p.description)};
@@ -216,4 +300,19 @@ export function importProducts({products,groups:sheet=[],rows,save,transaction,u
   }catch(e){if(e.status&&e.status>=500||!e.status)throw e;({categories,groups}=before);push(p,'erro',{message:e.message});}
  }
  return{totals,rows:result,groups:{totals:groupTotals,rows:groupRows}};
+}
+
+// Planilha com os produtos e adicionais do sistema, no formato que a importação lê de volta.
+export function productSheet({products,categories,groups}){
+ const byText=(a,b)=>String(a).localeCompare(String(b),'pt-BR',{numeric:true}),category=id=>categories.find(c=>c.id===id)?.name||'',num=v=>Number(v)?Number(v):'';
+ const rows=products.filter(p=>p.status!=='Inativo').sort((a,b)=>byText(category(a.categoryId),category(b.categoryId))||byText(a.name,b.name)).flatMap(p=>{
+  const sizes=(p.variants||[]).filter(v=>v.active!==false),single=!sizes.length||sizes.length===1&&(p.variants||[]).length===1&&nameKey(sizes[0].name)==='unico';
+  const names=(p.groups||[]).map(id=>groups.find(g=>g.id===id)?.name).filter(Boolean),linked=names.length===1&&/[,;]/.test(names[0])?names[0]+' |':names.join(' | ');
+  return(sizes.length?sizes:[{price:p.value,cost:p.cost}]).map((v,i)=>[p.name,category(p.categoryId),single?'':v.name,Number(v.price||0),num(v.cost),'',i?'':p.barcode||'',i?'':p.description||'',i||!p.sector||p.sector==='Nenhum'?'':p.sector,i?'':linked,num(v.maxFlavors),p.id]);
+ });
+ const addons=groups.filter(g=>g.status!=='Inativo').sort((a,b)=>byText(a.name,b.name)).flatMap(g=>{const free=g.kind==='Retiradas';return(g.items||[]).map((x,i)=>[g.name,i?'':g.kind||'Complementos',i||free?'':Number(g.min||0),i||free?'':Number(g.max||1),x.name,free?'':Number(x.price||0),g.id]);});
+ const col=(title,width,highlight)=>({title,width,...(highlight?{highlight}:{})});
+ return[{name:'Produtos',columns:[col('nome',34),col('categoria',20),col('tamanho',14),col('valor',12,true),col('custo',12,true),col('estoque_inicial',15),col('codigo_barras',18),col('descricao',36),col('setor',12),col('grupos',40),col('max_sabores',13),col('id',38)],rows},
+  {name:'Adicionais',columns:[col('grupo',32),col('tipo',16),col('minimo',10),col('maximo',10),col('item',30),col('valor_item',12,true),col('id',38)],rows:addons},
+  {name:'Como alterar',columns:[col('Como alterar',115)],rows:[['1. Mude os preços na coluna valor (aba Produtos) e na coluna valor_item (aba Adicionais).'],['2. Célula em branco não muda nada no sistema. Apagar uma linha não apaga o produto.'],['3. Produto novo: escreva em uma linha nova e deixe a coluna id em branco. Para outro tamanho, repita o nome do produto.'],['4. estoque_inicial vale só para produto novo. O estoque dos outros muda em Lanchonete › Estoque.'],['5. Não altere a coluna id. É ela que liga a linha ao produto certo, mesmo quando você troca o nome.'],['6. Para trocar o nome de um tamanho ou de um item, ou tirar um grupo do produto, use o cadastro no sistema.'],['7. Salve e envie em Lanchonete › Produtos › Importação. Você vê o antes e o depois antes de gravar.']]}];
 }

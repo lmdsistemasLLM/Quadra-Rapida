@@ -14,10 +14,10 @@ import {createPixService} from './pixpdv.mjs';
 import {importCustomers} from './customer-import.mjs';
 import {createCash,CASH_METHODS,toCents} from './cash.mjs';
 import {createBookingPayments} from './booking-payments.mjs';
-import {importProducts} from './product-import.mjs';
+import {importProducts,productSheet} from './product-import.mjs';
 import {importStock,stockSheet} from './stock-sheet.mjs';
 import {makeXlsx} from './xlsx-write.mjs';
-import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
+import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES,planTables} from './catalog.mjs';
 const dayInBrazil=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
@@ -602,6 +602,16 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      let data;try{data=normalizePdvConfig(await readBody(req));}catch(e){throw fail(e.message);}
      db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run('pdv-config',JSON.stringify(data));audit(user.id,'save','pdv-config','pdv');json(res,200,data);return;
     }
+    // Gerador de mesas: cria de uma vez as que faltam na sequência.
+    if(path==='/api/pdv/tables'&&req.method==='POST'){
+     const input=await readBody(req);
+     const result=transaction(()=>{
+      const plan=planTables(input,rows('mesas-lanchonete').map(x=>x.name));
+      for(const x of plan.filter(x=>!x.exists)){const saved=saveRecord('mesas-lanchonete',{name:x.name,status:'Livre',notes:''});audit(user.id,'create','mesas-lanchonete',saved.id);}
+      return{created:plan.filter(x=>!x.exists).map(x=>x.name),existing:plan.filter(x=>x.exists).map(x=>x.name)};
+     });
+     json(res,201,result);return;
+    }
     if(path==='/api/pdv/idle-image'){
      if(user.role!=='Administrador')throw fail('Apenas administradores podem trocar a imagem do PDV.',403);
      if(req.method==='DELETE'){db.prepare("DELETE FROM record_photos WHERE module='pdv' AND record_id='idle'").run();json(res,200,{image:null});return;}
@@ -623,6 +633,10 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      const file=makeXlsx(stockSheet({products:rows('produtos-lanchonete'),categories:rows('categorias-produtos-lanchonete')}));
      res.writeHead(200,{'content-type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','content-disposition':`attachment; filename="estoque-${dayInBrazil()}.xlsx"`,'cache-control':'no-store'});res.end(file);return;
     }
+    if(path==='/api/products/sheet'&&req.method==='GET'){
+     const file=makeXlsx(productSheet({products:rows('produtos-lanchonete'),categories:rows('categorias-produtos-lanchonete'),groups:rows('grupos-complementos')}));
+     res.writeHead(200,{'content-type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','content-disposition':`attachment; filename="produtos-${dayInBrazil()}.xlsx"`,'cache-control':'no-store'});res.end(file);return;
+    }
     if(path==='/api/products/stock'&&req.method==='POST'){
      const input=await readBody(req);
      if(!Array.isArray(input.records)||!input.records.length||input.records.length>500||input.records.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw fail('Envie entre 1 e 500 linhas por vez.');
@@ -637,7 +651,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      if([...input.records,...list].some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw fail('Linhas inválidas.');
      // A conferência grava de verdade e desfaz tudo no fim: aponta os mesmos erros que a importação daria.
      const dryRun=input.dryRun===true,undo=new Error('conferência');let result;
-     try{transaction(()=>{result=importProducts({products:input.records,groups:list,rows,transaction,update:input.update===true,save:(key,data,id)=>{const saved=saveRecord(key,data,id);audit(user.id,id?'import_update':'import',key,saved.id);return saved;}});if(dryRun)throw undo;});}catch(e){if(e!==undo)throw e;}
+     try{transaction(()=>{result=importProducts({products:input.records,groups:list,rows,transaction,update:input.update===true,overwrite:input.overwrite===true,save:(key,data,id)=>{const saved=saveRecord(key,data,id);audit(user.id,id?'import_update':'import',key,saved.id);return saved;}});if(dryRun)throw undo;});}catch(e){if(e!==undo)throw e;}
      json(res,dryRun?200:201,result);return;
     }
     // Cobrança: situação do pagamento e "Receber" (dinheiro com troco, Pix ou cartão), integral, pelo caixa.

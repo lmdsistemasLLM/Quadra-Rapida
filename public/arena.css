@@ -883,6 +883,11 @@ dialog.customer-card-dialog{width:min(760px,calc(100vw - 24px));max-height:calc(
 .iw-help summary{cursor:pointer;font-weight:700;color:var(--brand)}
 .iw-help ul{margin:8px 0 0;padding-left:18px}.iw-help li{margin:4px 0}
 .iw-help code{background:var(--surface-2);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+.iw-update input{flex:none}
+.iw-changes{margin:0;padding:0;list-style:none}.iw-changes li{margin:2px 0;overflow-wrap:anywhere}.iw-changes s{color:var(--text-3)}.iw-changes i{font-size:11px;color:var(--text-3)}
+.tb-form{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;max-width:560px}.tb-form label{display:grid;gap:6px;font-weight:700;font-size:13px;color:var(--text-2)}.tb-form input{width:100%;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font:inherit;background:#fff}
+.tb-list{display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow:auto;margin:10px 0}.tb-list span{border:1px solid var(--brand-100);background:var(--brand-50);color:var(--brand);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700}.tb-list .has{border-color:var(--line);background:var(--surface-2);color:var(--text-3);text-decoration:line-through}
+@media (max-width:640px){.tb-form{grid-template-columns:1fr 1fr}.tb-form label:first-child{grid-column:1/-1}}
 .iw-note{font-size:13px;color:var(--text-3)}
 @media (max-width:640px){.iw-mapping .iw-sample,.iw-mapping th:nth-child(2){display:none}.iw-step{grid-template-columns:minmax(0,1fr);padding:14px}.iw-num{width:28px;height:28px}.iw-map-table select{min-width:130px}}
 

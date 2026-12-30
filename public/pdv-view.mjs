@@ -1,7 +1,7 @@
 // PDV da lanchonete em tela cheia: balcão, comanda, mesa ou viagem; produtos montáveis; tela "Caixa livre".
 // Grava pedidos comuns (pedidos-lanchonete). O servidor recalcula preço, estoque, taxa, desconto e caixa.
 import {receiptDoc,orderLabel,orderBanner} from '/print-doc.mjs';
-import {groupRepeats,productGroup,removalLabel,priceLine,orderSubtotal,lineLabel,optionsLabel,PDV_DEFAULTS,ORDER_TYPES,PAYMENTS} from '/catalog.mjs';
+import {groupRepeats,productGroup,removalLabel,priceLine,orderSubtotal,lineLabel,optionsLabel,PDV_DEFAULTS,ORDER_TYPES,PAYMENTS,tableOrder} from '/catalog.mjs';
 
 const MODE_ICON={'Balcão':'fas fa-cash-register','Comanda':'fas fa-receipt','Mesa':'fas fa-chair','Viagem':'fas fa-bag-shopping'};
 const PAY_ICON={'Dinheiro':'fas fa-money-bill-wave','Pix':'fas fa-qrcode','Cartão de débito':'far fa-credit-card','Cartão de crédito':'fas fa-credit-card'};
@@ -185,7 +185,7 @@ ${groups.map(g=>{const{max}=limit(g),n=taken(g),full=n>=max;return `<section><h3
   const form=box.querySelector('.px-typed');form.onsubmit=e=>{e.preventDefault();choose(form.n.value);};setTimeout(()=>form.n.focus(),30);
  }
  function mesaPicker(){
-  const tables=all('mesas-lanchonete').filter(t=>t.status!=='Inativa');
+  const tables=all('mesas-lanchonete').filter(t=>t.status!=='Inativa').sort(tableOrder);
   const busy=t=>openOrders().filter(o=>o.tableId===t.id);
   const box=sheet('Escolher mesa',tables.length?`<div class="px-legend"><span class="free">Livre</span><span class="busy">Ocupada</span></div><div class="px-cells px-tables">${tables.map(t=>{const list=busy(t),sum=list.reduce((v,o)=>v+Number(o.value||0),0);return `<button type="button" data-t="${esc(t.id)}" class="${list.length?'is-busy':''}${s.tableId===t.id?' is-current':''}">${icon('fas fa-chair')}<b>${esc(t.name)}</b>${list.length?`<small>${money(sum)}${list.length>1?` · ${list.length} pedidos`:''}</small>`:'<small>Livre</small>'}</button>`;}).join('')}</div>`:`<div class="px-empty"><p>Nenhuma mesa cadastrada.</p>${isAdmin()?'<a href="#mesas-lanchonete/cadastrar">Cadastrar mesas</a>':''}</div>`,'px-wide');
   const fresh=t=>{s.openId='';s.tableId=t.id;s.mode='Mesa';s.person='';s.who='';};

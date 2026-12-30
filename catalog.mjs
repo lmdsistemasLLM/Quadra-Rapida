@@ -127,3 +127,15 @@ export function normalizePdvConfig(input={}){
  c.showFeatured=input.showFeatured===undefined?true:yes(input.showFeatured);
  return c;
 }
+
+// Gerador de mesas: "Mesa" de 1 a 20. "Mesa 1" e "Mesa 01" são a mesma mesa, então não se repetem.
+const tableKey=name=>String(name??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\d+/g,n=>String(Number(n))).replace(/\s+/g,' ').trim();
+export const tableOrder=(a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR',{numeric:true});
+export function planTables(input,names=[]){
+ const prefix=text(input?.prefix,40),from=Number(input?.from),to=Number(input?.to),valid=n=>Number.isInteger(n)&&n>=1&&n<=9999;
+ if(!valid(from)||!valid(to))throw err('Informe o primeiro e o último número, de 1 a 9999.');
+ if(to<from)throw err('O último número deve ser maior ou igual ao primeiro.');
+ if(to-from>=200)throw err('Gere até 200 mesas por vez.');
+ const size=yes(input?.zeros)?Math.max(2,String(to).length):0,have=new Set(names.map(tableKey));
+ return Array.from({length:to-from+1},(_,i)=>{const name=`${prefix} ${String(from+i).padStart(size,'0')}`.trim();return{name,exists:have.has(tableKey(name))};});
+}

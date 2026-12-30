@@ -3,14 +3,16 @@ import {readSheets} from '/import-view.mjs';
 import {PRODUCT_FIELDS,guessProductMapping,buildProducts,buildGroups,isGroupTable} from '/product-import.mjs';
 
 const LISTS=['groups','addons','complements','removals','flavors'];
-const ACTIONS={novo:['Novo','ok'],completado:['Completado','info'],existente:['Já existe','muted'],erro:['Erro','bad']};
+const ACTIONS={novo:['Novo','ok'],completado:['Atualizar','info'],existente:['Sem mudança','muted'],erro:['Erro','bad']};
 const many=(n,one,more)=>`${n} ${n===1?one:more}`;
 
-export function createProductImportUI({api,esc,toast,refresh,pageHeader,canEdit}){
- let table=null,mapping=[],groups=[];
- const page=()=>pageHeader('produtos-lanchonete','Importar produtos',[{label:'Lista de Produtos',icon:'fas fa-list',route:'produtos-lanchonete/listar'},{label:'Adicionais',icon:'fas fa-layer-group',route:'grupos-complementos/listar'}])+`<section class="import-wizard">
-<div class="iw-step"><span class="iw-num">1</span><div><h2>Escolha o arquivo</h2><p>Baixe o modelo, preencha e envie de volta. Aceita a planilha do Excel (<b>.xlsx</b>) e arquivo CSV.</p>
-<div class="iw-row"><label class="iw-file"><input id="iw-file" type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><i class="fas fa-file-arrow-up" aria-hidden="true"></i><span id="iw-file-name">Selecionar planilha</span></label><a id="iw-template" class="cc-btn" href="/modelo-produtos.xlsx" download="modelo-produtos.xlsx"><i class="fas fa-download" aria-hidden="true"></i> Baixar modelo do Excel</a></div>
+export function createProductImportUI({api,apiBase,esc,money,toast,refresh,pageHeader,canEdit}){
+ let table=null,mapping=[],groups=[],exported=false;
+ const page=()=>pageHeader('produtos-lanchonete','Planilha de produtos',[{label:'Lista de Produtos',icon:'fas fa-list',route:'produtos-lanchonete/listar'},{label:'Adicionais',icon:'fas fa-layer-group',route:'grupos-complementos/listar'}])+`<section class="import-wizard">
+<div class="iw-step"><span class="iw-num">1</span><div><h2>Baixe a planilha</h2><p>A exportação já vem com os nomes, tamanhos, preços e adicionais cadastrados. Mude o que quiser e envie de volta. Se ainda não tem produtos, use o modelo.</p>
+<div class="iw-row"><a id="iw-export" class="legacy-button" href="${esc(apiBase)}/products/sheet" download><i class="fas fa-file-arrow-down" aria-hidden="true"></i>&nbsp;Exportar meus produtos</a><a id="iw-template" class="cc-btn" href="/modelo-produtos.xlsx" download="modelo-produtos.xlsx"><i class="fas fa-download" aria-hidden="true"></i> Baixar modelo do Excel</a></div></div></div>
+<div class="iw-step"><span class="iw-num">2</span><div><h2>Envie a planilha</h2><p>Aceita a planilha do Excel (<b>.xlsx</b>) e arquivo CSV. Você confere tudo antes de gravar.</p>
+<div class="iw-row"><label class="iw-file"><input id="iw-file" type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><i class="fas fa-file-arrow-up" aria-hidden="true"></i><span id="iw-file-name">Selecionar planilha</span></label></div>
 <details class="iw-help"><summary>Como preencher adicionais e retiradas</summary><ul>
 <li><b>Aba Adicionais:</b> escreva cada grupo uma vez, com um item por linha. Ex.: grupo <code>Adicionais de lanche</code>, item <code>Bacon</code>, preço <code>4,00</code>.</li>
 <li><b>Aba Produtos:</b> na coluna <b>grupos</b>, escreva só o nome dos grupos que o produto usa: <code>Adicionais de lanche | Retiradas de lanche</code>. Valem também os grupos já cadastrados no sistema.</li>
@@ -31,22 +33,24 @@ export function createProductImportUI({api,esc,toast,refresh,pageHeader,canEdit}
  }
  function drawMap(){
   const box=document.querySelector('#iw-map');box.hidden=false;
-  box.innerHTML=`<span class="iw-num">2</span><div><h2>${table?'Confira as colunas':'Confira os adicionais'}</h2>
+  box.innerHTML=`<span class="iw-num">3</span><div><h2>${table?'Confira as colunas':'Confira os adicionais'}</h2>
 ${groups.length?`<p>${many(groups.length,'grupo','grupos')} de adicionais: <b>${groups.map(g=>esc(g.name)).join(', ')}</b>.</p>`:''}${table?columnsHtml():''}
-<label class="checkline iw-update"><input type="checkbox" id="iw-update" checked> Se o produto ou o grupo já existir, incluir só o que falta nele. O estoque e o que já está cadastrado não mudam; ao ganhar tamanhos, o produto passa a usar os preços deles.</label>
+<label class="checkline iw-update"><input type="checkbox" id="iw-update" checked> Se o produto ou o grupo já existir, incluir o que falta nele.</label>
+<label class="checkline iw-update"><input type="checkbox" id="iw-overwrite" ${exported?'checked':''}> Atualizar também os preços e os dados que estiverem diferentes na planilha. Célula em branco não muda nada, e o estoque de quem já existe não muda por aqui.</label>
 <div class="iw-row"><button type="button" id="iw-check" class="legacy-button"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>&nbsp;Conferir antes de importar</button></div></div>`;
   box.querySelectorAll('[data-map]').forEach(s=>s.onchange=()=>{mapping[Number(s.dataset.map)]=s.value;stale();});
-  box.querySelector('#iw-update').onchange=stale;
+  const fill=box.querySelector('#iw-update'),over=box.querySelector('#iw-overwrite');
+  fill.onchange=()=>{if(!fill.checked)over.checked=false;stale();};over.onchange=()=>{if(over.checked)fill.checked=true;stale();};
   box.querySelector('#iw-check').onclick=e=>run(true,e.currentTarget);
  }
  // O servidor aceita até 256 KB por envio: manda os produtos em lotes. Os grupos vão em todos,
  // porque a conferência de cada lote é desfeita; o resultado deles conta uma vez.
- async function send(list,dryRun,update){
+ async function send(list,dryRun,update,overwrite){
   const totals={novo:0,completado:0,existente:0,erro:0},rows=[],size=x=>new Blob([JSON.stringify(x)]).size,base=size(groups);let addons=null;
   if(base>150000)throw new Error('Há adicionais demais no arquivo. Divida em dois.');
   for(let i=0;i<list.length||!addons;){
    const part=[];let bytes=base;while(i<list.length&&part.length<200&&(!part.length||bytes+size(list[i])<200000)){bytes+=size(list[i]);part.push(list[i++]);}
-   const result=await api('/products/import',{method:'POST',body:{records:part,groups,dryRun,update}});
+   const result=await api('/products/import',{method:'POST',body:{records:part,groups,dryRun,update,overwrite}});
    for(const k of Object.keys(totals))totals[k]+=result.totals[k]||0;rows.push(...result.rows);addons||=result.groups;
   }
   return{totals,rows,groups:addons};
@@ -56,27 +60,29 @@ ${groups.length?`<p>${many(groups.length,'grupo','grupos')} de adicionais: <b>${
   if(table&&!mapping.includes('name'))return showError('Indique qual coluna tem o nome do produto.');
   const list=products();if(!list.length&&!groups.length)return showError('O arquivo não tem linhas de produtos.');
   if(list.length>3000)return showError('Importe até 3.000 produtos por arquivo. Divida o arquivo em partes.');
-  const update=document.querySelector('#iw-update').checked;button.disabled=true;
+  const update=document.querySelector('#iw-update').checked,overwrite=document.querySelector('#iw-overwrite').checked;button.disabled=true;
   try{
-   const result=await send(list,dryRun,update);
+   const result=await send(list,dryRun,update,overwrite);
    if(!dryRun)await refresh();
    drawResult(result,dryRun);
    if(!dryRun)toast('Importação concluída.');
   }catch(error){showError(error.message);}
   finally{button.disabled=false;}
  }
- const totalsHtml=(t,preview)=>`<div class="iw-totals"><span class="ok"><b>${t.novo}</b> ${preview?'novos':'importados'}</span><span class="info"><b>${t.completado}</b> ${preview?'a completar':'completados'}</span><span class="muted"><b>${t.existente}</b> já existem</span><span class="bad"><b>${t.erro}</b> com erro</span></div>`;
+ const totalsHtml=(t,preview)=>`<div class="iw-totals"><span class="ok"><b>${t.novo}</b> ${preview?'novos':'importados'}</span><span class="info"><b>${t.completado}</b> ${preview?'a atualizar':'atualizados'}</span><span class="muted"><b>${t.existente}</b> sem mudança</span><span class="bad"><b>${t.erro}</b> com erro</span></div>`;
+ const show=(c,v)=>c.money?money(v):v;
+ const changesHtml=list=>`<ul class="iw-changes">${list.map(c=>`<li>${esc(c.label)}: ${c.from===''?'':`<s>${esc(show(c,c.from))}</s> <i class="fas fa-arrow-right" aria-label="para"></i> `}<b>${esc(show(c,c.to))}</b></li>`).join('')}</ul>`;
  const order=['erro','completado','novo','existente'];
  const tableHtml=(label,rows,detail)=>{const shown=[...rows].sort((a,b)=>order.indexOf(a.action)-order.indexOf(b.action)||a.line-b.line).slice(0,300);
-  return `<div class="iw-table-wrap"><table class="iw-map-table"><thead><tr><th>Linha</th><th>${label}</th><th>Situação</th><th>Detalhe</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${r.line}</td><td>${esc(r.name||'—')}</td><td><span class="iw-tag ${ACTIONS[r.action][1]}">${ACTIONS[r.action][0]}</span></td><td>${esc(detail(r))}</td></tr>`).join('')}</tbody></table></div>${rows.length>shown.length?`<p class="iw-note">Mostrando ${shown.length} de ${rows.length}.</p>`:''}`;};
+  return `<div class="iw-table-wrap"><table class="iw-map-table"><thead><tr><th>Linha</th><th>${label}</th><th>Situação</th><th>Detalhe</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${r.line}</td><td>${esc(r.name||'—')}</td><td><span class="iw-tag ${ACTIONS[r.action][1]}">${ACTIONS[r.action][0]}</span></td><td>${r.changes?changesHtml(r.changes):esc(detail(r))}</td></tr>`).join('')}</tbody></table></div>${rows.length>shown.length?`<p class="iw-note">Mostrando ${shown.length} de ${rows.length}.</p>`:''}`;};
  const productDetail=r=>r.message||(r.fields?'Inclui: '+r.fields.join(', '):r.detail||(r.action==='existente'?'Nada a incluir':'Produto simples'));
  function drawResult(result,preview){
   const box=document.querySelector('#iw-result'),t=result.totals,g=result.groups.totals,both=result.groups.rows.length&&result.rows.length;box.hidden=false;
   const todo=[g.novo+g.completado?many(g.novo+g.completado,'grupo','grupos'):'',t.novo+t.completado?many(t.novo+t.completado,'produto','produtos'):''].filter(Boolean).join(' e ');
-  box.innerHTML=`<span class="iw-num">${preview?3:'✓'}</span><div><h2>${preview?'Resultado da conferência':'Importação concluída'}</h2>
+  box.innerHTML=`<span class="iw-num">${preview?4:'✓'}</span><div><h2>${preview?'Confira antes de gravar':'Importação concluída'}</h2>
 ${result.groups.rows.length?`<h3 class="iw-sub">Adicionais</h3>${totalsHtml(g,preview)}${tableHtml('Grupo',result.groups.rows,r=>r.message||'Nada a incluir')}`:''}
 ${result.rows.length?`${both?'<h3 class="iw-sub">Produtos</h3>':''}${totalsHtml(t,preview)}${tableHtml('Produto',result.rows,productDetail)}`:''}
-${preview?(t.erro+g.erro?'<p class="iw-note">O que está com erro não é importado. Corrija no arquivo e envie de novo, ou importe o restante agora.</p>':'')+`<div class="iw-row">${todo&&canEdit()?`<button type="button" id="iw-go" class="legacy-button"><i class="fas fa-file-import" aria-hidden="true"></i>&nbsp;Importar ${todo}</button>`:'<p class="iw-note">Nada novo para importar.</p>'}</div>`:`<div class="iw-row"><a class="legacy-button" href="#${result.rows.length?'produtos-lanchonete':'grupos-complementos'}/listar">Ver ${result.rows.length?'produtos':'adicionais'}</a></div>`}</div>`;
+${preview?(t.erro+g.erro?'<p class="iw-note">O que está com erro não é importado. Corrija no arquivo e envie de novo, ou importe o restante agora.</p>':'')+`<div class="iw-row">${todo&&canEdit()?`<button type="button" id="iw-go" class="legacy-button"><i class="fas fa-file-import" aria-hidden="true"></i>&nbsp;Gravar ${todo}</button>`:'<p class="iw-note">Nada para mudar.</p>'}</div>`:`<div class="iw-row"><a class="legacy-button" href="#${result.rows.length?'produtos-lanchonete':'grupos-complementos'}/listar">Ver ${result.rows.length?'produtos':'adicionais'}</a></div>`}</div>`;
   box.querySelector('#iw-go')?.addEventListener('click',e=>run(false,e.currentTarget));
   box.scrollIntoView({behavior:'smooth',block:'start'});
  }
@@ -89,9 +95,10 @@ ${preview?(t.erro+g.erro?'<p class="iw-note">O que está com erro não é import
   if(table&&groups.length&&!table.slice(1).some(r=>r.some(v=>String(v).trim())))table=null;
   if(!table&&!groups.length)throw new Error('Preencha a aba Produtos ou a aba Adicionais.');
   mapping=table?guessProductMapping(table[0]):[];
+  exported=mapping.includes('id')||groups.some(g=>g.id);
  }
  return{page,bind(){
-  table=null;mapping=[];groups=[];
+  table=null;mapping=[];groups=[];exported=false;
   document.querySelector('#iw-file').onchange=async e=>{
    showError('');stale();const file=e.target.files[0];if(!file)return;document.querySelector('#iw-file-name').textContent=file.name;
    try{await load(file);drawMap();}
