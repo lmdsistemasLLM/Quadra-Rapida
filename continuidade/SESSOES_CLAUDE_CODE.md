@@ -164,6 +164,15 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 - Cada mudança vira entrada ou saída com a observação "Planilha de estoque". Produto sem controle passa a controlar.
 - A conferência avisa quando o saldo mudou depois que a planilha foi baixada.
 
+## 19. Gerador de mesas e planilha com os produtos cadastrados (30/12/2026)
+
+Pedido do dono: "a planilha poderia trazer os proprios produtos cadastrados no sistema" e "colocar um gerador de mesas/comandas".
+
+- **Gerar várias mesas** (Lanchonete › Mesas / Comandas): nome, do número, até o número e zero à esquerda, com prévia. Até 200 por vez. "Mesa 1" e "Mesa 01" contam como a mesma. A lista e o PDV passam a mostrar as mesas em ordem numérica.
+- Comanda não precisa de cadastro: o PDV aceita qualquer número ou nome. O que é gerado aqui aparece no PDV como mesa.
+- **Exportar meus produtos** (Lanchonete › Produtos › Exportar / Importar planilha): abas Produtos, Adicionais e Como alterar, com o `id` de cada um.
+- **Importar de volta**: a opção de atualizar preços e dados vem marcada quando o arquivo tem `id`. A conferência mostra o antes e o depois. Em branco não muda, apagar linha não apaga produto e o estoque continua só na planilha do estoque. O mesmo `id` com dois nomes é recusado, para uma linha copiada não trocar o produto errado.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

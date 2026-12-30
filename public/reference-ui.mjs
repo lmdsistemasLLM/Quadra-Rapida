@@ -623,7 +623,7 @@ export const pageProfiles={
     "description": "",
     "actions": [
       {
-        "label": "Importação",
+        "label": "Exportar / Importar planilha",
         "icon": "fas fa-file-import",
         "route": "produtos-lanchonete/importacao",
         "primary": false
@@ -704,6 +704,12 @@ export const pageProfiles={
         "icon": "fas fa-list",
         "route": "mesas-lanchonete/listar",
         "primary": true
+      },
+      {
+        "label": "Gerar várias",
+        "icon": "fas fa-layer-group",
+        "route": "mesas-lanchonete/gerar",
+        "primary": false
       }
     ],
     "icon": "fas fa-chair"

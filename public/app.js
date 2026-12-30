@@ -10,6 +10,8 @@ import {customerCard} from '/customer-card.mjs';
 import {createImportUI} from '/import-view.mjs';
 import {createProductImportUI} from '/product-import-view.mjs';
 import {createStockUI} from '/stock-view.mjs';
+import {createTablesUI} from '/tables-view.mjs';
+import {tableOrder} from '/catalog.mjs';
 import {createCatalogUI} from '/catalog-view.mjs';
 import {createCashUI} from '/cash-view.mjs';
 import {createPrintUI} from '/print-view.mjs';
@@ -84,7 +86,7 @@ function render(){
  if(state.restoreDraft?.modal)edit(state.restoreDraft.key,{},'dialog');
 }
 setInterval(()=>{const node=document.querySelector('#clock-time');if(node)node.textContent=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}).replaceAll(':',' : ');},1000);
-let pdvUI,importUI,productImportUI,stockUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after),printUI})).page(),bind:()=>pdvUI.bind()};
+let pdvUI,importUI,productImportUI,stockUI,tablesUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after),printUI})).page(),bind:()=>pdvUI.bind()};
 // Pedido aberto: "alterar" abre direto no PDV com o pedido carregado.
 let pdvPending='';
 const openInPdv=id=>{pdvPending=id;if(state.route==='pedidos-lanchonete'&&state.view==='pdv')renderView();else go('pedidos-lanchonete/pdv');};
@@ -130,7 +132,8 @@ function renderView(){
  if(['produtos-lanchonete','grupos-complementos'].includes(state.route)&&['cadastrar','editar'].includes(state.view)){catalogUI||=createCatalogUI({api,esc,money,icon,toast,refresh,pageHeader,go,all,get,canEdit,mountPhotos,dialog,apiBase});catalogUI.render(view,state.route,state.view,state.recordId);return;}
  if(state.route==='clientes'&&state.view==='importacao'){importUI||=createImportUI({api,esc,toast,refresh,pageHeader,go,canEdit});view.innerHTML=importUI.page();importUI.bind();return;}
  if(state.route==='pedidos-lanchonete'&&state.view==='pdv'){view.innerHTML=pdv.page();pdv.bind();if(pdvPending){pdvUI.openOrder(pdvPending);pdvPending='';}return;}
- if(state.route==='produtos-lanchonete'&&state.view==='importacao'){productImportUI||=createProductImportUI({api,esc,toast,refresh,pageHeader,canEdit});view.innerHTML=productImportUI.page();productImportUI.bind();return;}
+ if(state.route==='produtos-lanchonete'&&state.view==='importacao'){productImportUI||=createProductImportUI({api,apiBase,esc,money,toast,refresh,pageHeader,canEdit});view.innerHTML=productImportUI.page();productImportUI.bind();return;}
+ if(state.route==='mesas-lanchonete'&&state.view==='gerar'){tablesUI||=createTablesUI({api,esc,toast,refresh,go,pageHeader,canEdit,all});view.innerHTML=tablesUI.page();tablesUI.bind();return;}
  if(state.route==='estoque-lanchonete'&&state.view==='planilha'){stockUI||=createStockUI({api,apiBase,esc,toast,refresh,pageHeader,canEdit});view.innerHTML=stockUI.page();stockUI.bind();return;}
  if(state.route==='horarios'){view.innerHTML=hoursPage();bindHours();return;}
  if(['escolinha','socios'].includes(state.route)){
@@ -262,7 +265,7 @@ function referenceTable(def,rows,{selection=false}={}){
  return `<div class="tablewrap"><table class="reference-table ${def.key==='quadras'?'court-table':''}"><thead><tr>${selection?'<th class="selection-col"><input id="select-all" type="checkbox" aria-label="Selecionar todas as tarifas"></th>':''}${keys.map(key=>`<th>${esc(def.key==='clientes'&&key==='name'?'Cliente':def.key==='materiais'&&key==='name'?'Material':columnNames[key]||def.fields.find(x=>x.key===key)?.label||'Valor')}</th>`).join('')}<th>Opções</th></tr></thead><tbody>${visible.map(row=>`<tr>${selection?`<td><input type="checkbox" data-selected="${esc(row.id)}" aria-label="Selecionar tarifa ${esc(row.name)}"></td>`:''}${keys.map(key=>`<td>${key==='status'?badge(row[key]):key==='name'&&def.key==='clientes'?`<button type="button" class="customer-name" data-info="${esc(row.id)}" title="Abrir ficha de ${esc(row.name)}"><i class="fas fa-id-card" aria-hidden="true"></i> ${esc(cellValue(def,key,row))}</button>`:esc(cellValue(def,key,row))}</td>`).join('')}<td class="actions">${rowActions(def,row)}</td></tr>`).join('')||`<tr><td class="empty" colspan="${keys.length+(selection?2:1)}">Nenhum registro encontrado.</td></tr>`}</tbody></table></div>${pages>1?`<div class="reference-pagination"><div><button data-page="1" aria-label="Primeira página">«</button><button data-page="${Math.max(1,state.page-1)}" aria-label="Página anterior">‹</button>${Array.from({length:Math.min(pages,5)},(_,i)=>`<button data-page="${i+1}" class="${state.page===i+1?'selected':''}">${i+1}</button>`).join('')}<button data-page="${Math.min(pages,state.page+1)}" aria-label="Próxima página">›</button><button data-page="${pages}" aria-label="Última página">»</button></div><span>Página ${state.page} de ${pages}</span></div>`:''}`;
 }
 function listPage(def,{inner=false}={}){
- const rows=filtered(def),base=inner?'':pageHeader(state.route,state.view==='visualizar-historico'?'Histórico · '+routeTitle():undefined);
+ const rows=def.key==='mesas-lanchonete'?filtered(def).sort(tableOrder):filtered(def),base=inner?'':pageHeader(state.route,state.view==='visualizar-historico'?'Histórico · '+routeTitle():undefined);
  if(!all(def.key).length&&!['agenda','escolinha','socios','professores','lancamentos'].includes(def.key))return base+`<div class="reference-empty"><span>📝</span><div><strong>Ainda não existem dados cadastrados!</strong><br><a href="#${def.key}/cadastrar">Cadastre</a> agora mesmo o primeiro.</div></div>`;
  if(CHARGES.includes(def.key))return base+chargeSummary(def)+listFilters(def)+chargesTable(def,rows);
  return base+listFilters(def)+referenceTable(def,rows,{selection:def.key==='tarifas'&&state.view==='deletar'})+(def.key==='tarifas'&&state.view==='deletar'&&canEdit()?'<div class="form-actions"><button id="delete-selected" class="legacy-button danger">Excluir selecionadas</button></div>':'');
