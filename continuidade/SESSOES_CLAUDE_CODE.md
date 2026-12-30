@@ -158,6 +158,12 @@ Plano aprovado pelo dono (modelo só licença, sem comissão; sem vitrine, favor
 
 - PDV: com muitos produtos os cartões ficavam achatados, porque as linhas da grade encolhiam para caber na tela. Agora a linha tem a altura do cartão e a lista rola (`grid-auto-rows:max-content`).
 
+## 18. Planilha do estoque (30/12)
+
+- Lanchonete › Estoque › Exportar / Importar planilha. Exporta `.xlsx` com o saldo e importa a coluna `novo_estoque` (quantidade final, não soma). Em branco não muda.
+- Cada mudança vira entrada ou saída com a observação "Planilha de estoque". Produto sem controle passa a controlar.
+- A conferência avisa quando o saldo mudou depois que a planilha foi baixada.
+
 ## Como o trabalho foi verificado (repita nas próximas mudanças)
 
 1. `npm run check` e `npm test`.

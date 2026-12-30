@@ -679,6 +679,12 @@ export const pageProfiles={
         "icon": "fas fa-list",
         "route": "estoque-lanchonete/listar",
         "primary": true
+      },
+      {
+        "label": "Exportar / Importar planilha",
+        "icon": "fas fa-file-arrow-down",
+        "route": "estoque-lanchonete/planilha",
+        "primary": false
       }
     ],
     "icon": "fas fa-boxes-stacked"

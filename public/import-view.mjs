@@ -24,6 +24,14 @@ export async function readText(file){
  catch{return new TextDecoder('windows-1252').decode(bytes);}// Excel brasileiro costuma salvar em ANSI
 }
 
+// Abas com conteúdo de uma planilha .xlsx ou de um CSV. O tipo sai do conteúdo: PK é .xlsx e D0CF é o Excel antigo.
+export async function readSheets(file){
+ const [a,b]=new Uint8Array(await file.slice(0,2).arrayBuffer()),xlsx=a===0x50&&b===0x4b;
+ if(a===0xd0&&b===0xcf)throw new Error('Este é o formato antigo do Excel. Salve como .xlsx e envie de novo.');
+ if(file.size>5000000)throw new Error('Use um arquivo de até 5 MB.');
+ return(xlsx?await (await import('/xlsx-read.mjs')).readXlsx(await file.arrayBuffer()):[{rows:parseTable(await readText(file))}]).filter(s=>s.rows.length>1&&s.rows[0].length);
+}
+
 export function createImportUI({api,esc,toast,refresh,pageHeader,go,canEdit}){
  let table=null,mapping=[],checked=null;
  const ACTIONS={novo:['Novo','ok'],completado:['Completado','info'],existente:['Já existe','muted'],erro:['Erro','bad']};

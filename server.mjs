@@ -15,7 +15,10 @@ import {importCustomers} from './customer-import.mjs';
 import {createCash,CASH_METHODS,toCents} from './cash.mjs';
 import {createBookingPayments} from './booking-payments.mjs';
 import {importProducts} from './product-import.mjs';
+import {importStock,stockSheet} from './stock-sheet.mjs';
+import {makeXlsx} from './xlsx-write.mjs';
 import {normalizeGroup,normalizeProduct,priceLine,orderSubtotal,normalizePdvConfig,ORDER_TYPES} from './catalog.mjs';
+const dayInBrazil=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 const root=dirname(fileURLToPath(import.meta.url));
 export function isWithinDirectory(directory,filename,paths=path){
  const relative=paths.relative(paths.resolve(directory),paths.resolve(filename));
@@ -615,6 +618,18 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
      const dryRun=input.dryRun===true,run=()=>importCustomers({rows:input.records,existing:rows('clientes'),update:input.update===true,dryRun,save:(data,id)=>{const saved=saveRecord('clientes',data,id);audit(user.id,id?'import_update':'import','clientes',saved.id);return saved;}});
      json(res,dryRun?200:201,dryRun?run():transaction(run));return;
     }
+    // Planilha do estoque: exportar com o saldo atual e importar a quantidade nova.
+    if(path==='/api/products/stock-sheet'&&req.method==='GET'){
+     const file=makeXlsx(stockSheet({products:rows('produtos-lanchonete'),categories:rows('categorias-produtos-lanchonete')}));
+     res.writeHead(200,{'content-type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','content-disposition':`attachment; filename="estoque-${dayInBrazil()}.xlsx"`,'cache-control':'no-store'});res.end(file);return;
+    }
+    if(path==='/api/products/stock'&&req.method==='POST'){
+     const input=await readBody(req);
+     if(!Array.isArray(input.records)||!input.records.length||input.records.length>500||input.records.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw fail('Envie entre 1 e 500 linhas por vez.');
+     const dryRun=input.dryRun===true,undo=new Error('conferência'),store=key=>(data,id)=>{const saved=saveRecord(key,data,id);audit(user.id,id?'import_update':'import',key,saved.id);return saved;};let result;
+     try{transaction(()=>{result=importStock({records:input.records,products:rows('produtos-lanchonete'),date:dayInBrazil(),transaction,saveMovement:store('estoque-lanchonete'),saveProduct:store('produtos-lanchonete')});if(dryRun)throw undo;});}catch(e){if(e!==undo)throw e;}
+     json(res,dryRun?200:201,result);return;
+    }
     if(path==='/api/products/import'&&req.method==='POST'){
      const input=await readBody(req);
      const list=input.groups??[];
@@ -693,7 +708,7 @@ const transaction=fn=>{if(depth){const point='sp'+depth;db.exec('SAVEPOINT '+poi
     });json(res,req.method==='POST'?201:200,result);return;
    }
    if(req.method!=='GET'&&req.method!=='HEAD')throw fail('Método não permitido.',405);
-   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/product-import.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);
+   const sharedFiles=new Set(['/modules.mjs','/dashboard-data.mjs','/document.mjs','/catalog.mjs','/product-import.mjs','/stock-sheet.mjs','/features.mjs','/bi-data.mjs','/loyalty.mjs','/print-doc.mjs']);
    const staticPath=sharedFiles.has(path)?join(root,path.slice(1)):join(root,'public',path==='/'?'index.html':path.slice(1));
    const publicRoot=resolve(root,'public');let filename=staticPath;
    if(!sharedFiles.has(path)&&!isWithinDirectory(publicRoot,staticPath))throw fail('Arquivo não encontrado.',404);

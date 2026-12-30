@@ -9,6 +9,7 @@ import {monthSummary,monthView} from '/agenda-month.mjs';
 import {customerCard} from '/customer-card.mjs';
 import {createImportUI} from '/import-view.mjs';
 import {createProductImportUI} from '/product-import-view.mjs';
+import {createStockUI} from '/stock-view.mjs';
 import {createCatalogUI} from '/catalog-view.mjs';
 import {createCashUI} from '/cash-view.mjs';
 import {createPrintUI} from '/print-view.mjs';
@@ -83,7 +84,7 @@ function render(){
  if(state.restoreDraft?.modal)edit(state.restoreDraft.key,{},'dialog');
 }
 setInterval(()=>{const node=document.querySelector('#clock-time');if(node)node.textContent=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}).replaceAll(':',' : ');},1000);
-let pdvUI,importUI,productImportUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after),printUI})).page(),bind:()=>pdvUI.bind()};
+let pdvUI,importUI,productImportUI,stockUI,catalogUI,cashUI;const pdv={page:()=>(pdvUI||=createPdv({api,apiBase,esc,money,state,all,get,toast,refresh,go,canEdit,icon,dialog,shrinkImage:file=>tenantUI.shrinkImage(file,'photo'),openCash:after=>cash().openDialog(after),printUI})).page(),bind:()=>pdvUI.bind()};
 // Pedido aberto: "alterar" abre direto no PDV com o pedido carregado.
 let pdvPending='';
 const openInPdv=id=>{pdvPending=id;if(state.route==='pedidos-lanchonete'&&state.view==='pdv')renderView();else go('pedidos-lanchonete/pdv');};
@@ -130,6 +131,7 @@ function renderView(){
  if(state.route==='clientes'&&state.view==='importacao'){importUI||=createImportUI({api,esc,toast,refresh,pageHeader,go,canEdit});view.innerHTML=importUI.page();importUI.bind();return;}
  if(state.route==='pedidos-lanchonete'&&state.view==='pdv'){view.innerHTML=pdv.page();pdv.bind();if(pdvPending){pdvUI.openOrder(pdvPending);pdvPending='';}return;}
  if(state.route==='produtos-lanchonete'&&state.view==='importacao'){productImportUI||=createProductImportUI({api,esc,toast,refresh,pageHeader,canEdit});view.innerHTML=productImportUI.page();productImportUI.bind();return;}
+ if(state.route==='estoque-lanchonete'&&state.view==='planilha'){stockUI||=createStockUI({api,apiBase,esc,toast,refresh,pageHeader,canEdit});view.innerHTML=stockUI.page();stockUI.bind();return;}
  if(state.route==='horarios'){view.innerHTML=hoursPage();bindHours();return;}
  if(['escolinha','socios'].includes(state.route)){
   const def=pageDefinition();
