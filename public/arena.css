@@ -1678,3 +1678,22 @@ dialog.contract-dialog{width:min(860px,calc(100vw - 24px));max-width:none}
 @media print{#help-panel{display:none}}
 /* Botões do topo da página: texto comprido ocupa a linha inteira em vez de ser cortado. */
 @media(max-width:520px){.page-header-actions .page-header-btn{flex:1 1 auto;width:auto;min-width:calc(50% - 5px);max-width:100%}}
+
+/* Tutorial visual: escurece a tela e destaca o botão ou campo de cada passo */
+.hp-tour{width:100%;min-height:44px;margin:0 0 14px;border:0;border-radius:12px;background:var(--brand);color:#fff;font:700 14px/1.2 inherit;font-family:inherit;cursor:pointer}
+#help-tour{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;overflow:hidden;box-shadow:none}
+#help-tour::backdrop{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.ht-hole{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}.ht-dim{fill:rgba(4,20,45,.62)}.ht-ring{fill:none;stroke:#4fb3ff;stroke-width:3}
+.ht-hand{position:fixed;font-size:26px;color:#fff;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));transition:left .55s,top .55s;pointer-events:none}.ht-hand[hidden]{display:none}
+.ht-hand::before{content:"";position:absolute;left:-16px;top:-16px;width:32px;height:32px;border-radius:999px;border:3px solid #4fb3ff;opacity:0}
+.ht-hand.tap::before{animation:ht-tap 1.2s .5s 3 ease-out}
+@keyframes ht-tap{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.7);opacity:0}}
+.ht-card{position:fixed;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--surface);color:var(--text);border-radius:18px;padding:14px 18px 16px;box-shadow:0 24px 60px -12px rgba(0,0,0,.5);font-size:15px;line-height:1.5}
+.ht-card header{display:flex;align-items:center;justify-content:space-between}.ht-card header small{font-size:12.5px;font-weight:700;color:var(--brand)}
+.ht-card header button{width:36px;height:36px;margin-right:-8px;border:0;border-radius:10px;background:transparent;color:var(--text-2);font-size:16px;cursor:pointer}
+.ht-card h2{margin:0 0 6px;font:700 19px/1.25 var(--display);color:var(--text)}.ht-card p{margin:0}.ht-card ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.ht-bar{height:4px;border-radius:9px;background:var(--surface-2);margin:14px 0 12px;overflow:hidden}.ht-bar i{display:block;height:100%;background:var(--brand);transition:width .3s}
+.ht-card footer{display:flex;align-items:center;justify-content:space-between;gap:10px}.ht-card footer span{display:flex;gap:8px}
+.ht-card footer button{min-height:40px;border-radius:11px;padding:0 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.ht-card footer .ht-next{background:var(--brand);border-color:var(--brand);color:#fff}.ht-card footer .ht-link{border:0;padding:0;color:var(--brand);background:transparent;font-size:13px}
+@media(prefers-reduced-motion:reduce){.ht-hand,.ht-bar i{transition:none}}

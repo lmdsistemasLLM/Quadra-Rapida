@@ -120,7 +120,7 @@ function bindDashboard(){
 }
 
 // Tutorial da página no botão de interrogação (help-content.mjs). Links para módulo desligado não aparecem.
-const help=createHelpUI({state,esc,icon,allowed:route=>!hiddenRoute(state.features,route)&&(route!=='usuarios'||state.user?.role==='Administrador')});
+const help=createHelpUI({state,esc,icon,allowed:route=>!hiddenRoute(state.features,route)&&(route!=='usuarios'||state.user?.role==='Administrador'),canEdit});
 function renderView(){
  help.sync();
  document.body.classList.toggle("pdv-full",state.route==="pedidos-lanchonete"&&state.view==="pdv");

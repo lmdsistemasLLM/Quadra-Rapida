@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {HELP,helpFor,helpHref,helpKey} from '../public/help-content.mjs';
+import {TOUR} from '../public/help-targets.mjs';
 import {navigation} from '../public/reference-ui.mjs';
 
 const routes=(items,out=[])=>{for(const x of items){if(!x.route.startsWith('javascript:')&&x.route!=='sair')out.push(x.route);if(x.children)routes(x.children,out);}return out;};
@@ -28,4 +29,10 @@ test('textos completos e links válidos',()=>{
   for(const link of h.links)assert.ok(HELP[link],`${key}: link ${link} não existe`);
  }
  assert.equal(helpHref('escolinha?aulas'),'#escolinha/listar?tab=aulas');assert.equal(helpHref('quadras/bloqueios'),'#quadras/bloqueios');
+});
+
+test('tutorial visual: cada passo tem o seu alvo, na mesma ordem do texto',()=>{
+ assert.deepEqual(Object.keys(TOUR).sort(),Object.keys(HELP).sort());
+ for(const [key,targets] of Object.entries(TOUR)){assert.equal(targets.length,HELP[key].steps.length,key);
+  targets.forEach((x,i)=>{if(x===null)assert.match(HELP[key].steps[i],/\*\*/,`${key}: passo ${i+1} sem negrito para procurar`);else assert.ok([].concat(x).every(y=>y),`${key}: passo ${i+1}`);});}
 });
