@@ -877,6 +877,7 @@ dialog.customer-card-dialog{width:min(760px,calc(100vw - 24px));max-height:calc(
 .iw-totals .info,.iw-tag.info{background:var(--info-50);color:var(--info)}
 .iw-totals .bad,.iw-tag.bad{background:var(--bad-50);color:var(--bad)}
 .iw-totals .muted,.iw-tag.muted{color:var(--text-2)}
+.st-change{white-space:nowrap}.st-change i{color:var(--text-3);font-size:11px;margin:0 4px}
 .iw-sub{margin:12px 0 4px;font-size:14px;color:var(--text)}
 .iw-help{margin-top:12px;color:var(--text-2);line-height:1.5}
 .iw-help summary{cursor:pointer;font-weight:700;color:var(--brand)}

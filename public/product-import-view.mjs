@@ -1,6 +1,5 @@
 // Importação de produtos e adicionais (Excel ou CSV): escolhe o arquivo, confere e só então grava.
-import {parseTable,readText} from '/import-view.mjs';
-import {readXlsx} from '/xlsx-read.mjs';
+import {readSheets} from '/import-view.mjs';
 import {PRODUCT_FIELDS,guessProductMapping,buildProducts,buildGroups,isGroupTable} from '/product-import.mjs';
 
 const LISTS=['groups','addons','complements','removals','flavors'];
@@ -82,11 +81,7 @@ ${preview?(t.erro+g.erro?'<p class="iw-note">O que está com erro não é import
   box.scrollIntoView({behavior:'smooth',block:'start'});
  }
  async function load(file){
-  // O tipo sai do conteúdo, não do nome: PK é .xlsx e D0CF é o Excel antigo.
-  const [a,b]=new Uint8Array(await file.slice(0,2).arrayBuffer()),xlsx=a===0x50&&b===0x4b;
-  if(a===0xd0&&b===0xcf)throw new Error('Este é o formato antigo do Excel. Salve como .xlsx e envie de novo.');
-  if(file.size>5000000)throw new Error('Use um arquivo de até 5 MB.');
-  const sheets=(xlsx?await readXlsx(await file.arrayBuffer()):[{rows:parseTable(await readText(file))}]).filter(s=>s.rows.length>1&&s.rows[0].length);
+  const sheets=await readSheets(file);
   if(!sheets.length)throw new Error('O arquivo precisa da linha de títulos e ao menos um produto.');
   const addons=sheets.filter(s=>isGroupTable(s.rows[0])),others=sheets.filter(s=>!addons.includes(s));
   groups=addons.flatMap(s=>buildGroups(s.rows));
